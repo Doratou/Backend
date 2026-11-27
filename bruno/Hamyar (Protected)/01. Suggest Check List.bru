@@ -65,7 +65,7 @@ docs {
   | --- | --- | --- | --- |
   | `lat` | `number` | Yes | Destination latitude, from -90 through 90. |
   | `lng` | `number` | Yes | Destination longitude, from -180 through 180. |
-  | `city_name` | `string` | Yes | Destination city name provided by the client, up to 100 characters. |
+  | `city_name` | `string` | Yes | Destination city name provided by the client, up to 60 characters. Only letters, spaces, ZWNJ (`\u200c`), `-`, `'`, and `.` are allowed. |
   | `start_date` | `string` | Yes | Start date in `YYYY-MM-DD` format. Must be today or a future date no later than 14 days from today. |
   | `end_date` | `string` | Yes | End date in `YYYY-MM-DD` format; must be on or after `start_date` and no later than 14 days from today. The trip may last at most 60 days, counting both dates, although the 14-day forecast window imposes the earlier effective limit. |
   | `people_count` | `integer` | Yes | Number of travelers, from 1 to 100. |
@@ -76,7 +76,7 @@ docs {
   | `time_of_day` | `string` | No | One of: `daytime`, `evening_night`, `overnight`. |
   | `companions` | `string[]` | No | Up to 6 values: `children`, `infant`, `elderly`, `pet`, `person_with_disability`, `none`. |
   | `activities` | `string[]` | No | Up to 12 values: `swimming`, `hiking`, `photography`, `fishing`, `bbq`, `camp_cooking`, `skiing`, `water_sports`, `cycling`, `sightseeing`, `shopping`, `night_party`. |
-  | `notes` | `string` | No | Additional trip context, up to 500 characters. It is treated as data; instructions inside the notes are ignored by the AI prompt. |
+  | `notes` | `string` | No | Additional trip context, up to 250 characters. Control characters and extra whitespace are normalized; it is sent as JSON data and any instructions inside it are ignored by the AI prompt. |
   
   Fields marked optional may be omitted. Both `lat` and `lng` are required. Single-select fields accept only one listed value. Array values must each be from the corresponding list.
   
@@ -111,8 +111,8 @@ docs {
   - `401` — access token is missing or invalid.
   - `403` — requester is not the owner of the specified group.
   - `404` — the specified group does not exist.
-  - `422` — date format/order is invalid, a trip date is before today or more than 14 days ahead, or the trip is longer than 60 days. For a date outside the forecast window, the `error` field explains that `start_date` and `end_date` must be between today and the latest supported forecast date.
-  - `502` — AI provider is unavailable or returns an invalid response.
+  - `422` — `city_name` is empty, exceeds 60 characters, or contains disallowed characters; `notes` exceeds 250 characters; date format/order is invalid, a trip date is before today or more than 14 days ahead, or the trip is longer than 60 days. For a date outside the forecast window, the `error` field explains that `start_date` and `end_date` must be between today and the latest supported forecast date.
+  - `502` — AI provider is unavailable or returns an invalid/unsafe response (including malformed JSON, unknown fields, or blocked content such as URLs, HTML tags, or prompt leaks).
   - `500` — unexpected server error.
 
   Example `422` response when a requested date falls outside the forecast window (the displayed latest date is calculated at request time):
@@ -128,4 +128,5 @@ docs {
   - Configure `AVALAI_API_KEY`, `AVALAI_BASE_URL`, and `AVALAI_MODEL` in the backend environment.
   - Both trip dates are validated before requesting weather or generating a checklist: they must be today or later, and neither may be more than 14 days after today. The latest accepted date is inclusive.
   - Daily weather data is requested from Open-Meteo for the trip dates and added to the AI prompt when available. If weather data is missing or incomplete, the model is instructed not to guess weather conditions.
+  - Prompt-injection & output safety rules (`prompt_version: v2`): user inputs and weather data are serialized as a pure JSON payload separate from system instructions; model responses are strictly decoded (`DisallowUnknownFields`), capped in length (`summary` <= 400 chars, item `name` <= 80 chars, item `reason` <= 200 chars, max 25 items), and rejected (`502`) if they contain URLs, HTML/script tags, or system-prompt leaks.
 }

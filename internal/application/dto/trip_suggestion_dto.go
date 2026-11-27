@@ -3,7 +3,7 @@ package dto
 import "time"
 
 type TripSuggestionRequest struct {
-	CityName      string   `json:"city_name" binding:"required,max=100"`
+	CityName      string   `json:"city_name" binding:"required,max=60"`
 	Latitude      *float64 `json:"lat" binding:"required,min=-90,max=90"`
 	Longitude     *float64 `json:"lng" binding:"required,min=-180,max=180"`
 	StartDate     string   `json:"start_date" binding:"required"`
@@ -16,7 +16,7 @@ type TripSuggestionRequest struct {
 	TimeOfDay     string   `json:"time_of_day" binding:"omitempty,oneof=daytime evening_night overnight"`
 	Companions    []string `json:"companions" binding:"omitempty,max=6,dive,oneof=children infant elderly pet person_with_disability none"`
 	Activities    []string `json:"activities" binding:"omitempty,max=12,dive,oneof=swimming hiking photography fishing bbq camp_cooking skiing water_sports cycling sightseeing shopping night_party"`
-	Notes         string   `json:"notes" binding:"omitempty,max=500"`
+	Notes         string   `json:"notes" binding:"omitempty,max=250"`
 }
 
 type TripSuggestionItem struct {

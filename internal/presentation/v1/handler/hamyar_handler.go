@@ -128,9 +128,12 @@ func (h *HamyarHandler) Suggest(c *gin.Context) {
 		switch {
 		case errors.Is(err, exception.ErrInvalidTripInput):
 			c.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})
-		case errors.Is(err, exception.ErrAIUnavailable), errors.Is(err, exception.ErrAIBadResponse):
+		case errors.Is(err, exception.ErrAIUnavailable):
 			log.Printf("trip suggestion ai error: %v", err)
 			c.JSON(http.StatusBadGateway, gin.H{"error": "ai service is currently unavailable, please try again"})
+		case errors.Is(err, exception.ErrAIBadResponse):
+			log.Printf("trip suggestion ai bad response: %v", err)
+			c.JSON(http.StatusBadGateway, gin.H{"error": "ai service returned an invalid response, please try again"})
 		default:
 			log.Printf("trip suggestion error: %v", err)
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
