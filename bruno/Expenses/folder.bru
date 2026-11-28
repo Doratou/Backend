@@ -49,13 +49,13 @@ docs {
 
   PUT is a full replacement of title, description, total_amount_toman, split_type and shares. Omitted/null description clears it; omitted/null occurred_at preserves it. Do not send a payer ID, creator ID, group ID or expense_type. New expenses use expense_type=NORMAL; NORMAL/PREMIUM is distinct from EQUAL/EXACT/PERCENTAGE/WEIGHTED.
 
-  All expense and share writes are transactional. Invalid updates cannot partially change allocations. Concurrent PUTs produce one complete set, never a mix; the last applied update wins. This version has no optimistic version check or POST idempotency key. Prevent duplicate form submissions in the client. Deletion soft-deletes the expense and shares; it does not physically delete receipts or wipe any user's existing settlement.
+  All expense and share writes are transactional. Invalid updates cannot partially change allocations. Concurrent PUTs produce one complete set, never a mix; the last applied update wins. This version has no optimistic version check or POST idempotency key. Prevent duplicate form submissions in the client. Deletion soft-deletes the expense, shares, and linked expense receipts together and releases the receipts' group storage quota.
 
   PATCH changes only supplied fields; description:null clears it. Other nulls are invalid. Amount-only changes recalculate EQUAL/PERCENTAGE/WEIGHTED shares; EXACT must still sum to the new total. Changing split_type requires sending shares. PUT/PATCH preserve receipts when attachment_ids is omitted; [] detaches all; a non-empty list replaces the whole set.
 
   ## Receipts
 
-  1. Open 07. Upload Expense Receipt, select an image or PDF and Send. Maximum size is 10 MiB. Do not send expense_id. Files are private regardless of is_public.
+  1. Open 07. Upload Expense Receipt, select an image or PDF and Send. Maximum size is 5 MiB. Do not send expense_id. Files are private regardless of is_public.
   2. Copy each response data.id into the manual expenseAttachmentIds array, for example [1201,1202]. No script sets these IDs.
   3. Create with attachment_ids or attach to an existing expense using PATCH {"attachment_ids":[1201,1202]}. The saved PUT example omits this optional field so it preserves files.
   4. Before linking, only the uploader can access a receipt. After linking, active group members can read it; only the active expense creator or current group owner can replace/unlink/delete it. Former members lose access. Group freeze also blocks receipt changes/deletion.

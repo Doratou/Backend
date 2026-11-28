@@ -77,6 +77,9 @@ func (r *expenseRepository) DeleteByID(ctx context.Context, groupID, expenseID i
 		if err := tx.Where("expense_id = ?", expense.ID).Delete(&entity.ExpenseShare{}).Error; err != nil {
 			return err
 		}
+		if err := tx.Where("expense_id = ? AND type = ?", expense.ID, enum.AttachmentTypeExpenseReceipt).Delete(&entity.Attachment{}).Error; err != nil {
+			return err
+		}
 		return tx.Where("id = ? AND group_id = ?", expense.ID, groupID).Delete(&entity.Expense{}).Error
 	})
 }

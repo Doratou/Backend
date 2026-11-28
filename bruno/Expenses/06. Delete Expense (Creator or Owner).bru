@@ -23,7 +23,7 @@ docs {
 
   ## Description
 
-  Soft-deletes the expense and its shares together. The record disappears from expense lists and its shares stop contributing to raw reports and the current expense obligations. Existing payment records and stored receipt files remain. The server preserves linked receipt records.
+  Soft-deletes the expense, its shares, and its linked expense receipts in one transaction. The expense disappears from lists and its shares stop contributing to expense reports and obligations. The deleted receipts disappear from attachment reads and their bytes no longer count against the group storage quota. An already issued signed link can still be used until it expires.
 
   An active original creator or the current group owner can make this request while the group is `ACTIVE`. Ownership changes do not change the recorded payer. Example IDs are illustrative. Use IDs from your own group.
 

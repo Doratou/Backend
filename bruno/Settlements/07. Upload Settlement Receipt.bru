@@ -32,7 +32,7 @@ docs {
 
   Uploads one private file for an active caller and returns the attachment ID. Add `data.id` to `attachment_ids` in Create Settlement. Only the uploader can bind an unlinked file, and a linked payment receipt is locked for direct edits or deletion. Before linking, access belongs to the uploader. Bruno prompts for a local file when you open the multipart form.
 
-  The server detects MIME from the bytes. It accepts detected `image/*` or `application/pdf`, with a limit of 10 MiB (10,485,760 bytes). If you include `group_id`, the caller must be an active member and the group must be `ACTIVE` or `SETTLING`. Omit the field entirely for a staged receipt without group context.
+  The server detects MIME from the bytes. It accepts detected `image/*` or `application/pdf`, with a limit of 5 MiB (5,242,880 bytes). If you include `group_id`, the caller must be an active member and the group must be `ACTIVE` or `SETTLING`. Omit the field entirely for a staged receipt without group context.
 
   ## Enum values
 
@@ -58,7 +58,7 @@ docs {
   ### Body
   | Field | Type | Required | Description |
   | --- | --- | --- | --- |
-  | `file` | `file` | Yes | One non-empty image or PDF, up to 10 MiB. |
+  | `file` | `file` | Yes | One non-empty image or PDF, up to 5 MiB. |
   | `type` | `string` | Yes | Send `SETTLEMENT_RECEIPT`. |
   | `group_id` | `integer` | No | Group for optional membership and lifecycle validation. This Bruno request uses `settlementGroupId`. |
   | `is_public` | `boolean` | No | The server always stores receipts as private. |
@@ -134,7 +134,7 @@ docs {
   | 403 | `GROUP_FORBIDDEN` | `you do not have permission to access this group` | The uploader lacks active membership in the supplied group. |
   | 404 | `USER_NOT_FOUND` | `user not found` | Caller account is missing or soft-deleted. |
   | 404 | `GROUP_NOT_FOUND` | `group not found` | Group is missing or soft-deleted. |
-  | 413 | `FILE_TOO_LARGE` | `file size exceeds maximum allowed limit` | File exceeds 10 MiB. |
+  | 413 | `FILE_TOO_LARGE` | `file size exceeds maximum allowed limit` | File exceeds 5 MiB. |
   | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | Database, transaction or token verification dependency failed. |
   | 503 | `STORAGE_UNAVAILABLE` | `storage service is temporarily unavailable` | Writing the file to storage failed. |
 
