@@ -23,7 +23,7 @@ docs {
   ## Manual test flow
 
   1. Apply migrations, start services/app and log in as sender A. Obtain recipient B member_id from Get Group Members.
-  2. Set settlementGroupId, settlementToMemberId and settlementAmountToman. Optional: upload receipt, copy its ID into settlementAttachmentIds=[ID].
+  2. Set settlementGroupId, settlementToMemberId and settlementAmountToman. To attach a receipt, upload one image or PDF and copy its ID into settlementAttachmentIds=[ID].
   3. Create Settlement, copy data.id into settlementId yourself. Check A outgoing and B incoming lists in separate Bruno/Postman sessions.
   4. Check C/owner cannot see this pending record or its receipt. B can confirm or reject; only A can delete while pending.
   5. Confirm one payment, reject a second, delete a third. Confirm/reject history and receipts become visible to C; deleted records disappear. No final record can be edited/deleted.

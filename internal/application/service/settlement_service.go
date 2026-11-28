@@ -57,7 +57,7 @@ func (s *settlementService) withGroup(ctx context.Context, userID, groupID int64
 }
 
 func (s *settlementService) Create(ctx context.Context, userID, groupID int64, req dto.CreateSettlementRequest) (*dto.SettlementResponse, error) {
-	if req.ToMemberID <= 0 || req.AmountToman <= 0 || !settlementText(req.Note, 2000) || len(req.AttachmentIDs) > 100 {
+	if req.ToMemberID <= 0 || req.AmountToman <= 0 || !settlementText(req.Note, 2000) || len(req.AttachmentIDs) > 1 {
 		return nil, exception.ErrBadRequest
 	}
 	if req.PaidAt != nil && (req.PaidAt.Year() < 1 || req.PaidAt.Year() > 9999) {
@@ -132,30 +132,25 @@ func (s *settlementService) Create(ctx context.Context, userID, groupID int64, r
 }
 
 func (s *settlementService) validateAttachments(ctx context.Context, userID, groupID int64, ids []int64) error {
-	seen := make(map[int64]bool, len(ids))
-	for _, id := range ids {
-		if id <= 0 {
-			return exception.ErrBadRequest
-		}
-		if seen[id] {
-			return exception.ErrSettlementDuplicateAttachments
-		}
-		seen[id] = true
+	if len(ids) == 0 {
+		return nil
+	}
+	if ids[0] <= 0 {
+		return exception.ErrBadRequest
 	}
 	items, err := s.repo.FindAttachmentsByIDs(ctx, ids)
 	if err != nil {
 		return err
 	}
-	if len(items) != len(ids) {
+	if len(items) != 1 {
 		return exception.ErrAttachmentNotFound
 	}
-	for _, att := range items {
-		if att.Type != enum.AttachmentTypeSettlementReceipt {
-			return exception.ErrInvalidFileType
-		}
-		if att.UploadedByUserID == nil || *att.UploadedByUserID != userID || att.SettlementID != nil || att.ExpenseID != nil || (att.GroupID != nil && *att.GroupID != groupID) {
-			return exception.ErrAttachmentForbidden
-		}
+	att := items[0]
+	if att.Type != enum.AttachmentTypeSettlementReceipt {
+		return exception.ErrInvalidFileType
+	}
+	if att.UploadedByUserID == nil || *att.UploadedByUserID != userID || att.SettlementID != nil || att.ExpenseID != nil || (att.GroupID != nil && *att.GroupID != groupID) {
+		return exception.ErrAttachmentForbidden
 	}
 	return nil
 }

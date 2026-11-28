@@ -70,9 +70,9 @@ docs {
   | `amount_toman` | `integer` | Yes | Positive whole-toman amount within signed 64-bit range. |
   | `note` | `string \| null` | No | Optional note, up to 2,000 characters. |
   | `paid_at` | `RFC 3339 timestamp \| null` | No | Date the payment happened. Omit or send null to use the current server time. |
-  | `attachment_ids` | `integer[] \| null` | No | Up to 100 unique positive IDs. Each must be an unlinked SETTLEMENT_RECEIPT uploaded by the caller and compatible with the group. |
+  | `attachment_ids` | `integer[] \| null` | No | At most one positive ID. It must identify an unlinked SETTLEMENT_RECEIPT uploaded by the caller and compatible with the group. Omit the field or send `null` or `[]` for a payment without a receipt. |
 
-  Upload any receipt first. In the save request use its `data.id`. Each accepted POST registers a new record.
+  To attach a receipt, upload one image or PDF first and send its `data.id` in `attachment_ids`. Each accepted POST registers a new record.
 
   ```json
   {
@@ -200,9 +200,8 @@ docs {
 
   | HTTP | code | error | When it happens |
   | --- | --- | --- | --- |
-  | 400 | `BAD_REQUEST` | `bad request payload or parameters` | Invalid group ID, malformed/oversize JSON, invalid amount/date/recipient ID, note longer than 2,000 characters, or invalid attachment ID or array length. |
+  | 400 | `BAD_REQUEST` | `bad request payload or parameters` | Invalid group ID, malformed/oversize JSON, invalid amount/date/recipient ID, note longer than 2,000 characters, invalid attachment ID, or more than one receipt ID. |
   | 400 | `SETTLEMENT_SELF_PAYMENT` | `you cannot register a payment to yourself` | The recipient is the caller's own membership. |
-  | 400 | `SETTLEMENT_DUPLICATE_ATTACHMENTS` | `attachment_ids must not contain duplicate IDs` | The receipt ID list contains duplicates. |
   | 400 | `INVALID_FILE_TYPE` | `file type or format is not supported` | An attachment is not a SETTLEMENT_RECEIPT. |
   | 401 | `MISSING_TOKEN` | `authorization token is missing` | Missing Authorization header or invalid Bearer header format. |
   | 401 | `TOKEN_INVALID` | `authorization token is invalid` | Invalid access token, including use of a refresh token in its place. |

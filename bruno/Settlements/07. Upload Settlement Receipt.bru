@@ -30,7 +30,7 @@ docs {
 
   ## Description
 
-  Uploads one private file for an active caller and returns the attachment ID. Add `data.id` to `attachment_ids` in Create Settlement. Only the uploader can bind an unlinked file, and a linked payment receipt is locked for direct edits or deletion. Before linking, access belongs to the uploader. Bruno prompts for a local file when you open the multipart form.
+  Uploads one private file for an active caller and returns the attachment ID. Add `data.id` to `attachment_ids` in Create Settlement. Only the uploader can bind an unlinked file, and a linked payment receipt is locked for direct edits or deletion. Before linking, access belongs to the uploader. Bruno prompts for a local file when you open the multipart form. Create Settlement accepts one receipt ID per payment.
 
   The server detects MIME from the bytes. It accepts detected `image/*` or `application/pdf`, with a limit of 5 MiB (5,242,880 bytes). If you include `group_id`, the caller must be an active member and the group must be `ACTIVE` or `SETTLING`. Omit the field entirely for a staged receipt without group context.
 

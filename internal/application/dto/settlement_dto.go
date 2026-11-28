@@ -11,7 +11,7 @@ type CreateSettlementRequest struct {
 	AmountToman   int64      `json:"amount_toman" binding:"required,gt=0"`
 	PaidAt        *time.Time `json:"paid_at"`
 	Note          *string    `json:"note" binding:"omitempty,max=2000"`
-	AttachmentIDs []int64    `json:"attachment_ids" binding:"max=100,dive,gt=0"`
+	AttachmentIDs []int64    `json:"attachment_ids" binding:"max=1,dive,gt=0"`
 }
 
 type ListSettlementsRequest struct {
