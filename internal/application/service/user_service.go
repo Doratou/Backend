@@ -20,7 +20,7 @@ import (
 	redisInfra "github.com/Doratou/Backend/internal/infrastructure/redis"
 )
 
-var friendCodePattern = regexp.MustCompile(`^DR-[23456789A-HJ-NP-Z]{12}$`)
+var friendCodePattern = regexp.MustCompile(`^DR-([23456789A-HJ-NP-Z]{5}|[23456789A-HJ-NP-Z]{12})$`)
 
 type userService struct {
 	userRepo          domain_db.UserRepository

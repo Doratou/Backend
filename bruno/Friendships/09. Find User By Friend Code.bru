@@ -25,7 +25,7 @@ docs {
 
   Finds exactly one ACTIVE, non-deleted user by their complete friend code. Returns only the public preview needed to confirm the recipient before sending a friend request. It does not create a request or friendship. Email, phone, wallet, account role and Telegram identifiers are never included.
 
-  A code contains DR- followed by 12 characters from 23456789ABCDEFGHJKLMNPQRSTUVWXYZ. Lowercase input is accepted and surrounding whitespace is trimmed. Partial codes, names, emails, wildcard searches and numeric database IDs are not supported. Codes stay reserved even while the account is inactive or soft-deleted; those accounts return USER_NOT_FOUND during lookup.
+  New codes contain DR- followed by 5 characters from 23456789ABCDEFGHJKLMNPQRSTUVWXYZ. Existing codes with 12 characters after DR- remain valid. Lowercase input is accepted and surrounding whitespace is trimmed. Partial codes, names, emails, wildcard searches and numeric database IDs are not supported. Codes stay reserved even while the account is inactive or soft-deleted; those accounts return USER_NOT_FOUND during lookup.
 
   Set friendCode manually in the selected environment and save it. After confirming the name and avatar, manually copy data.id into receiver_user_id and run Friendships / Send Friend Request. Already-friends, pending requests, self requests and cooldowns are validated by Send Friend Request; a successful lookup is not a guarantee that a send is allowed. Looking up your own code is allowed, but sending a request to yourself is rejected.
 
@@ -41,7 +41,7 @@ docs {
 
   | Field | Type | Required | Description |
   | --- | --- | --- | --- |
-  | `friendCode` | `string` | Yes | Full friend code, for example `DR-7K9M2X8Q4P6R` |
+  | `friendCode` | `string` | Yes | Full code, for example `DR-7K9M2` or `DR-7K9M2X8Q4P6R` |
 
   No body is required. A missing path segment does not match this route and returns the router's 404.
 
@@ -78,7 +78,7 @@ docs {
 
   | HTTP | code | error | When |
   | --- | --- | --- | --- |
-  | 400 | `FRIEND_CODE_INVALID` | `friend code must start with DR- followed by 12 letters or digits, excluding 0, 1, I and O` | Code format is invalid, including unresolved environment variables sent literally. |
+  | 400 | `FRIEND_CODE_INVALID` | `friend code must start with DR- followed by 5 or 12 letters or digits, excluding 0, 1, I and O` | Code format is invalid, including unresolved environment variables sent literally. |
   | 401 | `MISSING_TOKEN` | `authorization token is missing` | Bearer token is missing or the Authorization scheme is invalid. |
   | 401 | `TOKEN_INVALID` | `authorization token is invalid` | Token is invalid or is a refresh token. |
   | 401 | `TOKEN_EXPIRED` | `authorization token has expired` | Access token has expired. |
@@ -91,7 +91,7 @@ docs {
   {
     "success": false,
     "code": "FRIEND_CODE_INVALID",
-    "error": "friend code must start with DR- followed by 12 letters or digits, excluding 0, 1, I and O"
+    "error": "friend code must start with DR- followed by 5 or 12 letters or digits, excluding 0, 1, I and O"
   }
   ```
 }

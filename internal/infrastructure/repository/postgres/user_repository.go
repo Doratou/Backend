@@ -27,13 +27,22 @@ func (r *userRepository) getDB(ctx context.Context) *gorm.DB {
 }
 
 func (r *userRepository) Create(ctx context.Context, user *entity.User) error {
-	db := r.getDB(ctx)
-	if err := db.Create(user).Error; err != nil {
-		if errors.Is(err, gorm.ErrDuplicatedKey) {
-			return exception.ErrUserAlreadyExists
+	newUser := *user
+	err := r.getDB(ctx).Transaction(func(tx *gorm.DB) error {
+		if newUser.FriendCode == "" {
+			if err := tx.Raw("SELECT generate_short_user_friend_code()").Row().Scan(&newUser.FriendCode); err != nil {
+				return err
+			}
 		}
+		return tx.Create(&newUser).Error
+	})
+	if errors.Is(err, gorm.ErrDuplicatedKey) {
+		return exception.ErrUserAlreadyExists
+	}
+	if err != nil {
 		return exception.Wrap(exception.ErrInternal, err)
 	}
+	*user = newUser
 	return nil
 }
 
@@ -259,7 +268,7 @@ func (r *userRepository) UpdateRole(ctx context.Context, userID int64, role enum
 func (r *userRepository) RegenerateFriendCode(ctx context.Context, userID int64) (string, error) {
 	db := r.getDB(ctx)
 	var newCode string
-	row := db.Raw("UPDATE users SET friend_code = generate_user_friend_code() WHERE id = ? AND deleted_at IS NULL RETURNING friend_code", userID).Row()
+	row := db.Raw("UPDATE users SET friend_code = generate_short_user_friend_code() WHERE id = ? AND deleted_at IS NULL RETURNING friend_code", userID).Row()
 	if err := row.Scan(&newCode); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return "", exception.ErrUserNotFound

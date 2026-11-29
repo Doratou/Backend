@@ -21,7 +21,7 @@ docs {
 
   ## Description
 
-  Generates a new unique friend code for the authenticated user using the database function `generate_user_friend_code()`.
+  Replaces the authenticated user's current friend code with a unique `DR-` code followed by 5 characters. Regenerating invalidates the user's previous code.
 
   ## Response
 
@@ -32,7 +32,7 @@ docs {
     "data": {
       "id": 1,
       "name": "Default User",
-      "friend_code": "DR-4X7P9Q2M8K6R",
+      "friend_code": "DR-4X7P9",
       "email": "user@doratou.local",
       "phone": "+989123456789",
       "is_email_verified": true,
