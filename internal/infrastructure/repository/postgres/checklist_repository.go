@@ -59,7 +59,10 @@ func (r *checklistRepository) activeMembers(ctx context.Context, groupID int64) 
 }
 
 func (r *checklistRepository) ListItems(ctx context.Context, groupID, memberID int64, filter enum.ChecklistFilter, limit, offset int) ([]entity.ChecklistItem, error) {
-	db := r.items(ctx, groupID)
+	db := r.items(ctx, groupID).Select(`checklist_items.*, EXISTS (
+		SELECT 1 FROM checklist_personal_completions
+		WHERE item_id = checklist_items.id AND member_id = ?
+	) AS my_completed`, memberID)
 	switch filter {
 	case enum.ChecklistFilterClaimed:
 		db = db.Where("assigned_to_member_id IS NOT NULL")
@@ -117,6 +120,19 @@ func (r *checklistRepository) SetAssignee(ctx context.Context, item *entity.Chec
 
 func (r *checklistRepository) DeleteItem(ctx context.Context, item *entity.ChecklistItem) error {
 	return checklistPersistenceError(r.getDB(ctx).Delete(item).Error)
+}
+
+func (r *checklistRepository) SetPersonalCompletion(ctx context.Context, itemID, memberID int64, completed bool) error {
+	db := r.getDB(ctx)
+	if completed {
+		return checklistPersistenceError(db.Exec(`
+			INSERT INTO checklist_personal_completions (item_id, member_id)
+			VALUES (?, ?) ON CONFLICT (item_id, member_id) DO NOTHING
+		`, itemID, memberID).Error)
+	}
+	return checklistPersistenceError(db.Exec(`
+		DELETE FROM checklist_personal_completions WHERE item_id = ? AND member_id = ?
+	`, itemID, memberID).Error)
 }
 
 func checklistProfileColumns(db *gorm.DB) *gorm.DB {

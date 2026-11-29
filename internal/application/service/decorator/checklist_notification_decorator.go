@@ -77,6 +77,10 @@ func (d *checklistNotificationDecorator) SetClaim(ctx context.Context, userID, g
 	return res, nil
 }
 
+func (d *checklistNotificationDecorator) SetPersonalCompletion(ctx context.Context, userID, groupID, itemID int64, completed bool) (*dto.ChecklistItemResponse, error) {
+	return d.next.SetPersonalCompletion(ctx, userID, groupID, itemID, completed)
+}
+
 func (d *checklistNotificationDecorator) DeleteItem(ctx context.Context, userID, groupID, itemID int64) error {
 	if err := d.next.DeleteItem(ctx, userID, groupID, itemID); err != nil {
 		return err

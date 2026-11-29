@@ -36,6 +36,8 @@ docs {
 
   Adds a claimable `GROUP` item or a shared `PERSONAL` reminder. The access token determines the creator. Each successful POST gets a new ID, including a repeated submission with an identical title and type.
 
+  A new PERSONAL reminder has `my_completed: false`. Active members can check it off individually through Set Personal Reminder Completion.
+
   Writes require an ACTIVE group, ACTIVE membership and an ACTIVE account. In SETTLING and CLOSED, `CHECKLIST_GROUP_INACTIVE` can occur before item-specific errors.
 
   ## Request
@@ -128,6 +130,8 @@ docs {
       "can_claim": false,
       "can_release": false,
       "can_delete": true,
+      "my_completed": false,
+      "can_set_completion": true,
       "created_at": "2026-11-19T10:00:00Z",
       "updated_at": "2026-11-19T10:00:00Z"
     }

@@ -11,4 +11,5 @@ type ChecklistItem struct {
 	AssignedToMemberID *int64                 `gorm:"column:assigned_to_member_id"`
 	CreatedByMember    *GroupMember           `gorm:"foreignKey:CreatedByMemberID"`
 	AssignedToMember   *GroupMember           `gorm:"foreignKey:AssignedToMemberID"`
+	MyCompleted        bool                   `gorm:"->;-:migration"`
 }

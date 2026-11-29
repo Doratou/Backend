@@ -18,6 +18,10 @@ type CreateChecklistItemRequest struct {
 	Type  enum.ChecklistItemType `json:"type" binding:"required,oneof=GROUP PERSONAL"`
 }
 
+type SetChecklistCompletionRequest struct {
+	Completed *bool `json:"completed" binding:"required"`
+}
+
 type ChecklistMemberResponse struct {
 	MemberID  int64   `json:"member_id"`
 	UserID    int64   `json:"user_id"`
@@ -31,16 +35,18 @@ type ChecklistMemberClaimsResponse struct {
 }
 
 type ChecklistItemResponse struct {
-	ID         int64                    `json:"id"`
-	Title      string                   `json:"title"`
-	Type       enum.ChecklistItemType   `json:"type"`
-	CreatedBy  *ChecklistMemberResponse `json:"created_by"`
-	AssignedTo *ChecklistMemberResponse `json:"assigned_to"`
-	CanClaim   bool                     `json:"can_claim"`
-	CanRelease bool                     `json:"can_release"`
-	CanDelete  bool                     `json:"can_delete"`
-	CreatedAt  time.Time                `json:"created_at"`
-	UpdatedAt  time.Time                `json:"updated_at"`
+	ID               int64                    `json:"id"`
+	Title            string                   `json:"title"`
+	Type             enum.ChecklistItemType   `json:"type"`
+	CreatedBy        *ChecklistMemberResponse `json:"created_by"`
+	AssignedTo       *ChecklistMemberResponse `json:"assigned_to"`
+	CanClaim         bool                     `json:"can_claim"`
+	CanRelease       bool                     `json:"can_release"`
+	CanDelete        bool                     `json:"can_delete"`
+	MyCompleted      *bool                    `json:"my_completed,omitempty"`
+	CanSetCompletion *bool                    `json:"can_set_completion,omitempty"`
+	CreatedAt        time.Time                `json:"created_at"`
+	UpdatedAt        time.Time                `json:"updated_at"`
 }
 
 type ChecklistSummaryResponse struct {
@@ -86,10 +92,10 @@ func ToChecklistMemberResponse(member *entity.GroupMember, avatarURLs map[int64]
 	return response
 }
 
-func ToChecklistItemResponse(item *entity.ChecklistItem, group *entity.Group, viewer *entity.GroupMember, avatarURLs map[int64]string) ChecklistItemResponse {
+func ToChecklistItemResponse(item *entity.ChecklistItem, group *entity.Group, viewer *entity.GroupMember, avatarURLs map[int64]string, canSetCompletion bool) ChecklistItemResponse {
 	active := group.Status == enum.GroupStatusActive
 	claimed := item.AssignedToMemberID != nil
-	return ChecklistItemResponse{
+	response := ChecklistItemResponse{
 		ID:         item.ID,
 		Title:      item.Title,
 		Type:       item.Type,
@@ -101,4 +107,10 @@ func ToChecklistItemResponse(item *entity.ChecklistItem, group *entity.Group, vi
 		CreatedAt:  item.CreatedAt,
 		UpdatedAt:  item.UpdatedAt,
 	}
+	if item.Type == enum.ChecklistItemTypePersonal {
+		completed := item.MyCompleted
+		response.MyCompleted = &completed
+		response.CanSetCompletion = &canSetCompletion
+	}
+	return response
 }

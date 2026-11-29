@@ -76,6 +76,25 @@ func (h *ChecklistHandler) setClaim(c *gin.Context, claimed bool) {
 	success(c, http.StatusOK, res)
 }
 
+func (h *ChecklistHandler) SetPersonalCompletion(c *gin.Context) {
+	userID, groupID, itemID, ok := checklistItemIdentity(c)
+	if !ok {
+		return
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 8<<10)
+	var req dto.SetChecklistCompletionRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		fail(c, exception.Wrap(exception.ErrBadRequest, err))
+		return
+	}
+	res, err := h.service.SetPersonalCompletion(c.Request.Context(), userID, groupID, itemID, *req.Completed)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	success(c, http.StatusOK, res)
+}
+
 func (h *ChecklistHandler) DeleteItem(c *gin.Context) {
 	userID, groupID, itemID, ok := checklistItemIdentity(c)
 	if !ok {

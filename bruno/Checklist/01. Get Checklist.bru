@@ -116,6 +116,8 @@ docs {
           "can_claim": false,
           "can_release": false,
           "can_delete": true,
+          "my_completed": false,
+          "can_set_completion": true,
           "created_at": "2026-11-19T10:00:00Z",
           "updated_at": "2026-11-19T10:00:00Z"
         },
@@ -219,7 +221,7 @@ docs {
 
   ### Item fields
 
-  Create, Claim and Release return the same item shape in `data`.
+  Create, Claim, Release and Set Personal Reminder Completion return the item in `data`.
 
   | Field | Meaning |
   | --- | --- |
@@ -231,10 +233,14 @@ docs {
   | `can_claim` | True for an available GROUP item in an ACTIVE group. |
   | `can_release` | True for the caller's own claim in an ACTIVE group. |
   | `can_delete` | True in an ACTIVE group for an available item, personal reminder, or a claimed item when the caller owns the group. |
+  | `my_completed` | Included for PERSONAL reminders. True if the caller has checked off this reminder. |
+  | `can_set_completion` | Included for PERSONAL reminders. True if the caller can check or uncheck this reminder. |
   | `created_at` | Time the item was added. |
   | `updated_at` | Creation time or time of the latest claim, release or automatic release. Reads and retries that keep the current state preserve it. |
 
   Member objects include `member_id`, `user_id`, `name` and `avatar_url`. An avatar URL is signed and temporary. Missing or inaccessible avatars and storage signing failures yield `null`. Timestamps are RFC 3339 strings and can include a timezone offset.
+
+  Personal completion is private to the caller and leaves group claims, the `mine` filter, summary counts and the shared item timestamp unchanged.
 
   ## Errors
 

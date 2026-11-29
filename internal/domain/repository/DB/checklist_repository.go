@@ -22,5 +22,6 @@ type ChecklistRepository interface {
 	FindItemForUpdate(ctx context.Context, groupID, itemID int64) (*entity.ChecklistItem, error)
 	CreateItem(ctx context.Context, item *entity.ChecklistItem) error
 	SetAssignee(ctx context.Context, item *entity.ChecklistItem, memberID *int64) error
+	SetPersonalCompletion(ctx context.Context, itemID, memberID int64, completed bool) error
 	DeleteItem(ctx context.Context, item *entity.ChecklistItem) error
 }
