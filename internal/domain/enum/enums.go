@@ -37,6 +37,13 @@ func (u UserStatus) IsValid() bool {
 // GroupStatus enum values: "ACTIVE", "SETTLING", "CLOSED".
 type GroupStatus string
 
+type GroupPlan string
+
+const (
+	GroupPlanFree    GroupPlan = "FREE"
+	GroupPlanPremium GroupPlan = "PREMIUM"
+)
+
 const (
 	GroupStatusActive   GroupStatus = "ACTIVE"
 	GroupStatusSettling GroupStatus = "SETTLING"

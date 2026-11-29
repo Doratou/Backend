@@ -42,7 +42,7 @@ type StorageRepository interface {
 	GetPresignedURL(ctx context.Context, objectKey string, expiry time.Duration) (string, error)
 
 	// GetPresignedUploadURL generates a temporary presigned PUT URL allowing clients to upload directly.
-	GetPresignedUploadURL(ctx context.Context, objectKey string, expiry time.Duration) (string, error)
+	GetPresignedUploadURL(ctx context.Context, objectKey string, size int64, expiry time.Duration) (string, error)
 
 	// DeleteFile removes a single object from storage.
 	DeleteFile(ctx context.Context, objectKey string) error

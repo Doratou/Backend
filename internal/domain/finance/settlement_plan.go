@@ -24,6 +24,18 @@ func MinimumTransfers(ctx context.Context, positions []Position) ([]Transfer, er
 	return searchPlan(ctx, positions)
 }
 
+// SettlementTransfers keeps the best feasible plan if exact optimization reaches its deadline.
+func SettlementTransfers(ctx context.Context, positions []Position) ([]Transfer, bool, error) {
+	transfers, err := MinimumTransfers(ctx, positions)
+	if err == context.DeadlineExceeded {
+		if transfers == nil {
+			transfers = settleComponent(nonzeroPositions(positions))
+		}
+		return transfers, false, nil
+	}
+	return transfers, err == nil, err
+}
+
 func nonzeroPositions(positions []Position) []Position {
 	result := make([]Position, 0, len(positions))
 	for _, position := range positions {
@@ -143,7 +155,7 @@ func searchPlan(ctx context.Context, positions []Position) ([]Transfer, error) {
 	}
 	search(0)
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return best, err
 	}
 	return best, nil
 }

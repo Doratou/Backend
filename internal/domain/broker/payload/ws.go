@@ -34,7 +34,9 @@ const (
 	WSEventFriendRequestResponded WSEvent = "friend_request.responded"
 
 	// 2. Settlement Events
-	WSEventSettlementPaid WSEvent = "settlement.paid"
+	WSEventSettlementPaid           WSEvent = "settlement.paid"
+	WSEventSettlementDebtReminder   WSEvent = "settlement.debt_reminder"
+	WSEventSettlementReviewReminder WSEvent = "settlement.review_reminder"
 
 	// 3. Poll Events
 	WSEventPollCreated WSEvent = "poll.created"
@@ -67,6 +69,8 @@ func (e WSEvent) IsValid() bool {
 	case WSEventFriendRequestReceived,
 		WSEventFriendRequestResponded,
 		WSEventSettlementPaid,
+		WSEventSettlementDebtReminder,
+		WSEventSettlementReviewReminder,
 		WSEventPollCreated,
 		WSEventPollClosed,
 		WSEventDrawCreated,
@@ -82,6 +86,13 @@ func (e WSEvent) IsValid() bool {
 	default:
 		return false
 	}
+}
+
+type SettlementReminderData struct {
+	GroupID     int64      `json:"group_id"`
+	GroupName   string     `json:"group_name"`
+	AmountToman int64      `json:"amount_toman"`
+	DeadlineAt  *time.Time `json:"deadline_at"`
 }
 
 // WSPayload represents the message contract published to q.ws.classic.
