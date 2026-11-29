@@ -7,7 +7,7 @@ import (
 
 var (
 	ErrWalletInvalidPurchase = &AppError{
-		Code: "WALLET_INVALID_PURCHASE", Message: "provide a valid package_id or a token quantity from 1 to 10000",
+		Code: "WALLET_INVALID_PURCHASE", Message: "provide a valid package_id or a token quantity from 1 to 1000",
 		HTTPStatus: http.StatusBadRequest, Err: errors.New("invalid wallet purchase selection"),
 	}
 	ErrWalletPriceUnavailable = &AppError{

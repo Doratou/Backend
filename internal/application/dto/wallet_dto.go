@@ -74,5 +74,7 @@ type WalletTransactionResponse struct {
 	TrackingCode       *string                      `json:"tracking_code"`
 	PaymentMode        *string                      `json:"payment_mode"`
 	RewardCode         enum.WalletRewardCode        `json:"reward_code,omitempty"`
+	GroupID            *int64                       `json:"group_id,omitempty"`
+	GroupTitle         *string                      `json:"group_title,omitempty"`
 	CreatedAt          time.Time                    `json:"created_at"`
 }

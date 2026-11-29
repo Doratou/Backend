@@ -23,7 +23,7 @@ docs {
 
   ## Description
 
-  Returns one wallet transaction belonging to the active caller. Use `data.id` from Purchase Tokens or `items[].id` from List Wallet Transactions. The stored amount, timestamp and tracking code can be displayed as the receipt for a successful mock purchase. A failed purchase exposes its original order details and failure status. A profile completion reward exposes its token credit.
+  Returns one wallet transaction belonging to the active caller. Use `data.id` from Purchase Tokens or `items[].id` from List Wallet Transactions. The stored amount, timestamp and tracking code can be displayed as the receipt for a successful mock purchase. A failed purchase exposes its original order details and failure status. A profile completion reward exposes its token credit. A group premium spend can include the group ID and its saved title.
 
   ## Enum values
 
@@ -136,6 +136,8 @@ docs {
   | `data.tracking_code` | `string \| null` | Simulated reference in `DRT-YYYYMMDD-<id>` format, using the UTC date and ID padded to at least six digits. Null for spending and rewards. |
   | `data.payment_mode` | `string \| null` | `MOCK` for purchases. Null for spending and rewards. |
   | `data.reward_code` | `string, optional` | `PROFILE_COMPLETION` for the profile reward. Other records omit this field. |
+  | `data.group_id` | `integer, optional` | Group associated with a premium spend, when available. |
+  | `data.group_title` | `string, optional` | Title saved for the premium spend. Later group renames do not change the saved title. |
   | `data.created_at` | `RFC 3339 timestamp` | Time this record was created, serialized in UTC. |
 
   ### Rendering the receipt

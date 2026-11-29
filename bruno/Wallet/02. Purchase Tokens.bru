@@ -69,7 +69,7 @@ docs {
   | Field | Type | Required | Description |
   | --- | --- | --- | --- |
   | `package_id` | `string \| null` | For packages | One of the case-sensitive package IDs from List Wallet Offers. |
-  | `token_amount` | `integer \| null` | For custom purchases | A whole token count between `1` and `10000`, inclusive. |
+  | `token_amount` | `integer \| null` | For custom purchases | A whole token count between `1` and `1000`, inclusive. |
   | `expected_amount_toman` | `integer \| null` | No | Positive whole-toman amount confirmed at checkout. Omit it or send `null` to accept the server-calculated price without an amount comparison. |
 
   Send exactly one non-null selection using `package_id` or `token_amount`. For a package, get its expected amount from `packages[].amount_toman`. For a custom quantity, multiply the base price by the token count.
@@ -99,6 +99,8 @@ docs {
   ### Retry behavior
 
   Reuse the original key and body if the response is lost. The server looks up that key for the caller before pricing a new order. The same selection returns the saved result as `200 OK`. A supplied expected amount must match the saved order total. The saved status, tracking code, and `balance_after` stay the same on replay, including after a price change. For a deliberate new attempt after a recorded failure, generate a fresh key.
+
+  The current quantity limit applies to new purchases. A matching replay of an older recorded purchase above 1000 tokens still returns its saved result.
 
   ## Response
 
@@ -185,7 +187,7 @@ docs {
   | HTTP | code | error | When it happens |
   | --- | --- | --- | --- |
   | 400 | `BAD_REQUEST` | `bad request payload or parameters` | Malformed JSON, an invalid field type or expected amount, or a missing or invalid idempotency key. |
-  | 400 | `WALLET_INVALID_PURCHASE` | `provide a valid package_id or a token quantity from 1 to 10000` | Both selections were supplied, both were omitted or null, the package ID is unknown, or the quantity is outside the range. |
+  | 400 | `WALLET_INVALID_PURCHASE` | `provide a valid package_id or a token quantity from 1 to 1000` | Both selections were supplied, both were omitted or null, the package ID is unknown, or the quantity is outside the range for a new purchase. |
   | 401 | `MISSING_TOKEN` | `authorization token is missing` | Authorization header is missing or its Bearer format is invalid. |
   | 401 | `TOKEN_INVALID` | `authorization token is invalid` | The token is invalid or the caller supplied a refresh token. |
   | 401 | `TOKEN_EXPIRED` | `authorization token has expired` | The access token expired. |

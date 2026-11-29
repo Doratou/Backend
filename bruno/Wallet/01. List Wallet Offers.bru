@@ -74,7 +74,7 @@ docs {
       "token_price_toman": 5000,
       "price_updated_at": "2026-11-27T08:00:00Z",
       "custom_min_tokens": 1,
-      "custom_max_tokens": 10000,
+      "custom_max_tokens": 1000,
       "packages": [
         {
           "id": "TOKEN_10",
@@ -119,7 +119,7 @@ docs {
   | `data.token_price_toman` | `integer` | Current positive base price for one token. |
   | `data.price_updated_at` | `RFC 3339 timestamp` | Time the admin price was last updated. |
   | `data.custom_min_tokens` | `integer` | Minimum custom quantity, inclusive. Currently `1`. |
-  | `data.custom_max_tokens` | `integer` | Maximum custom quantity, inclusive. Currently `10000`. |
+  | `data.custom_max_tokens` | `integer` | Maximum custom quantity, inclusive. Currently `1000`. |
   | `data.packages` | `array` | Preset packages ordered by increasing quantity. |
   | `data.packages[].id` | `string` | Case-sensitive ID used at checkout. |
   | `data.packages[].token_amount` | `integer` | Number of tokens included. |

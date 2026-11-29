@@ -18,6 +18,8 @@ type WalletTransaction struct {
 	BaseUnitPriceToman *int64
 	DiscountPercent    int64
 	PackageID          *string
+	GroupID            *int64
+	GroupTitle         *string
 	IdempotencyKey     *string
 	CreatedAt          time.Time
 }

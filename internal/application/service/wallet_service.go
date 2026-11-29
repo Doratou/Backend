@@ -20,7 +20,7 @@ import (
 const (
 	walletCurrency        = "TOMAN"
 	walletCustomMinTokens = 1
-	walletCustomMaxTokens = 10000
+	walletCustomMaxTokens = 1000
 )
 
 type walletPackage struct {
@@ -183,6 +183,9 @@ func (s *walletService) Purchase(ctx context.Context, userID int64, key string, 
 }
 
 func (s *walletService) createPurchase(ctx context.Context, account *entity.User, key string, pkg walletPackage, expectedAmount *int64) (*entity.WalletTransaction, error) {
+	if pkg.id == "" && pkg.tokens > walletCustomMaxTokens {
+		return nil, exception.ErrWalletInvalidPurchase
+	}
 	price, err := s.availablePrice(ctx)
 	if err != nil {
 		return nil, err
@@ -308,7 +311,7 @@ func walletPurchasePackage(request dto.WalletPurchaseRequest) (walletPackage, er
 			}
 		}
 	}
-	if request.PackageID == nil && request.TokenAmount != nil && *request.TokenAmount >= walletCustomMinTokens && *request.TokenAmount <= walletCustomMaxTokens {
+	if request.PackageID == nil && request.TokenAmount != nil && *request.TokenAmount >= walletCustomMinTokens {
 		return walletPackage{tokens: *request.TokenAmount}, nil
 	}
 	return walletPackage{}, exception.ErrWalletInvalidPurchase
@@ -339,6 +342,7 @@ func walletTransactionResponse(transaction entity.WalletTransaction) dto.WalletT
 		TokenAmount: transaction.TokenAmount, TokenDelta: transaction.TokenDelta(), BalanceAfter: transaction.BalanceAfter,
 		Currency: walletCurrency, AmountToman: transaction.AmountToman, BaseUnitPriceToman: transaction.BaseUnitPriceToman,
 		DiscountPercent: transaction.DiscountPercent, PackageID: transaction.PackageID, CreatedAt: transaction.CreatedAt.UTC(),
+		GroupID: transaction.GroupID, GroupTitle: transaction.GroupTitle,
 	}
 	if transaction.Type == enum.WalletTransactionPurchase {
 		trackingCode := fmt.Sprintf("DRT-%s-%06d", response.CreatedAt.Format("20060102"), transaction.ID)
