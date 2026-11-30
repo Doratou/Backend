@@ -125,7 +125,10 @@ func (h *HamyarHandler) Suggest(c *gin.Context) {
 	}
 	res, err := h.tripSuggestion.SuggestItems(c.Request.Context(), groupID, userID, req)
 	if err != nil {
+		var appErr *exception.AppError
 		switch {
+		case errors.As(err, &appErr):
+			failLogged(c, appErr)
 		case errors.Is(err, exception.ErrInvalidTripInput):
 			c.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})
 		case errors.Is(err, exception.ErrAIUnavailable), errors.Is(err, exception.ErrAIBadResponse):
