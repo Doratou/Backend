@@ -30,7 +30,7 @@ func (r *expenseRepository) CreateWithShares(ctx context.Context, expense *entit
 		return exception.ErrBadRequest
 	}
 	err := r.getDB(ctx).Transaction(func(tx *gorm.DB) error {
-		group, err := r.findGroup(tx, expense.GroupID)
+		group, err := r.findGroup(tx, expense.GroupID, true)
 		if err != nil {
 			return err
 		}
@@ -121,8 +121,8 @@ func (r *expenseRepository) FindByGroupID(ctx context.Context, groupID, memberID
 	return expenses, total, nil
 }
 
-func (r *expenseRepository) FindGroupByID(ctx context.Context, groupID int64) (*entity.Group, error) {
-	return r.findGroup(r.getDB(ctx), groupID)
+func (r *expenseRepository) FindGroupByID(ctx context.Context, groupID int64, write bool) (*entity.Group, error) {
+	return r.findGroup(r.getDB(ctx), groupID, write)
 }
 
 func (r *expenseRepository) FindActiveMemberByUserID(ctx context.Context, groupID, userID int64) (*entity.GroupMember, error) {
@@ -220,9 +220,13 @@ func (r *expenseRepository) replaceShares(tx *gorm.DB, expense *entity.Expense) 
 	}).CreateInBatches(&expense.Shares, 1000).Error
 }
 
-func (r *expenseRepository) findGroup(db *gorm.DB, groupID int64) (*entity.Group, error) {
+func (r *expenseRepository) findGroup(db *gorm.DB, groupID int64, write bool) (*entity.Group, error) {
 	var group entity.Group
-	err := db.Clauses(clause.Locking{Strength: "SHARE"}).Where("id = ?", groupID).First(&group).Error
+	strength := "SHARE"
+	if write {
+		strength = "NO KEY UPDATE"
+	}
+	err := db.Clauses(clause.Locking{Strength: strength}).Where("id = ?", groupID).First(&group).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, exception.ErrGroupNotFound
 	}
@@ -249,7 +253,7 @@ func (r *expenseRepository) withWrite(ctx context.Context, groupID, expenseID in
 		return exception.ErrBadRequest
 	}
 	err := r.getDB(ctx).Transaction(func(tx *gorm.DB) error {
-		group, err := r.findGroup(tx, groupID)
+		group, err := r.findGroup(tx, groupID, true)
 		if err != nil {
 			return err
 		}
@@ -275,6 +279,9 @@ func expensePersistenceError(err error) error {
 	}
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
+		if pgErr.ConstraintName == "group_storage_capacity" || pgErr.ConstraintName == "group_storage_inactive" {
+			return settlementPersistenceError(err)
+		}
 		switch pgErr.Code {
 		case "23503":
 			switch pgErr.ConstraintName {

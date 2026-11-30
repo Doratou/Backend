@@ -33,7 +33,7 @@ func (r *inviteRepository) CreateDirect(ctx context.Context, invite *entity.Dire
 			}
 			return err
 		}
-		if group.Status != enum.GroupStatusActive {
+		if !group.IsActiveAt(time.Now()) {
 			return exception.ErrGroupInactive
 		}
 		if group.CreatedByUserID != invite.SenderUserID {
@@ -100,7 +100,7 @@ func (r *inviteRepository) RespondDirect(ctx context.Context, inviteID, recipien
 				}
 				return err
 			}
-			if group.Status != enum.GroupStatusActive {
+			if !group.IsActiveAt(time.Now()) {
 				return exception.ErrGroupInactive
 			}
 			var member entity.GroupMember
@@ -124,11 +124,7 @@ func (r *inviteRepository) RespondDirect(ctx context.Context, inviteID, recipien
 		return tx.Model(&invite).Updates(map[string]interface{}{"status": status, "responded_at": now}).Error
 	})
 	if err != nil {
-		var appErr *exception.AppError
-		if errors.As(err, &appErr) {
-			return nil, err
-		}
-		return nil, exception.Wrap(exception.ErrInternal, err)
+		return nil, settlementPersistenceError(err)
 	}
 	return r.findDirectByID(ctx, inviteID)
 }
@@ -174,6 +170,9 @@ func (r *inviteRepository) CreateLink(ctx context.Context, groupID, creatorUserI
 
 		if group.Status == enum.GroupStatusClosed {
 			return exception.ErrGroupClosed
+		}
+		if !group.IsActiveAt(time.Now()) {
+			return exception.ErrGroupInactive
 		}
 		var activeInvite entity.LinkInvite
 		err := tx.Where("group_id = ? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP) AND (max_uses IS NULL OR used_count < max_uses)", groupID).
@@ -308,7 +307,7 @@ func (r *inviteRepository) JoinGroupWithLink(ctx context.Context, inviteID, user
 			}
 			return err
 		}
-		if group.Status != enum.GroupStatusActive {
+		if !group.IsActiveAt(time.Now()) {
 			return exception.ErrGroupInactive
 		}
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", inviteID).First(&invite).Error; err != nil {
@@ -353,11 +352,7 @@ func (r *inviteRepository) JoinGroupWithLink(ctx context.Context, inviteID, user
 		return nil
 	})
 	if err != nil {
-		var appErr *exception.AppError
-		if errors.As(err, &appErr) {
-			return 0, err
-		}
-		return 0, exception.Wrap(exception.ErrInternal, err)
+		return 0, settlementPersistenceError(err)
 	}
 	return groupID, nil
 }
@@ -373,6 +368,9 @@ func (r *inviteRepository) withOpenGroup(ctx context.Context, groupID int64, fn 
 		}
 		if group.Status == enum.GroupStatusClosed {
 			return exception.ErrGroupClosed
+		}
+		if !group.IsActiveAt(time.Now()) {
+			return exception.ErrGroupInactive
 		}
 		return fn(tx)
 	})

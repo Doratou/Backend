@@ -177,6 +177,14 @@ func settlementPersistenceError(err error) error {
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) {
 		switch pg.ConstraintName {
+		case "group_member_capacity":
+			return exception.ErrGroupMemberCapacity
+		case "group_free_membership_capacity":
+			return exception.ErrFreeGroupMembershipCapacity
+		case "group_membership_inactive", "group_storage_inactive":
+			return exception.ErrGroupInactive
+		case "group_storage_capacity":
+			return exception.ErrGroupStorageCapacity
 		case "settlement_history_immutable":
 			return exception.ErrSettlementNotPending
 		case "group_status_transition":
