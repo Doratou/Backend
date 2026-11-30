@@ -1,0 +1,216 @@
+meta {
+  name: 03. Purchase Group Premium (Owner)
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/v1/groups/{{premiumGroupId}}/premium/purchases
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: {{premiumPurchaseKey}}
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "quote_id": "{{premiumQuoteId}}"
+  }
+}
+
+docs {
+  # Purchase Group Premium
+
+  - **Method** `POST`
+  - **Endpoint** `/api/v1/groups/:groupID/premium/purchases`
+  - **Auth** Bearer access token for the current owner with active membership
+
+  ## Description
+
+  Applies a quote to the addressed group and spends the quoted tokens from the owner's wallet. The wallet debit, `SPEND` transaction, and group update are saved together.
+
+  The first purchase starts the premium period and grants four Hamyar uses. An extension adds days to the purchased expiry. An active premium group can also buy seats, storage or more Hamyar uses.
+
+  ## Enum values
+
+  | Field | Values | Meaning |
+  | --- | --- | --- |
+  | `plan.status` | `ACTIVE` | Group lifecycle state when the purchase completed. |
+  | `plan.plan` | `PREMIUM` | Tier after the purchase completed. |
+  | `wallet_transaction.type` | `SPEND` | Token consumption for the plan purchase. |
+  | `wallet_transaction.status` | `SUCCEEDED` | Completed wallet debit. |
+  | `wallet_transaction.currency` | `TOMAN` | Wallet monetary unit. This operation charges tokens. |
+
+  ## Request
+
+  ### Headers
+  | Field | Type | Required | Description |
+  | --- | --- | --- | --- |
+  | `Authorization` | `string` | Yes | Bearer access token (`Bearer <token>`). |
+  | `Content-Type` | `string` | Yes | `application/json`. |
+  | `Idempotency-Key` | `string` | Yes | 1 to 128 visible ASCII characters with no spaces. Use a fresh key for a new purchase and reuse it with the same quote for retries. Bruno variable `premiumPurchaseKey`. |
+
+  ### Path parameters
+  | Field | Type | Required | Description |
+  | --- | --- | --- | --- |
+  | `groupID` | `integer` | Yes | Positive signed 64-bit group ID. Bruno variable `premiumGroupId`. |
+
+  ### Query parameters
+  This endpoint has no query parameters.
+
+  ### Body
+  | Field | Type | Required | Description |
+  | --- | --- | --- | --- |
+  | `quote_id` | `UUID` | Yes | Quote returned for this group and owner by Quote Group Premium. Bruno variable `premiumQuoteId`. |
+
+  ### Example request
+
+  ```http
+  POST /api/v1/groups/17/premium/purchases
+  Authorization: Bearer <access_token>
+  Content-Type: application/json
+  Idempotency-Key: group-17-premium-001
+
+  {
+    "quote_id": "1d5c317d-1963-45ff-847c-46d3c4aac922"
+  }
+  ```
+
+  ### Retrying a purchase
+
+  If the response was lost, retry with the same group ID, quote ID and `Idempotency-Key`. A successful replay returns the original plan and transaction with `200 OK` and debits the wallet zero additional tokens. This works even after the quote expires if the caller still owns the group and has active membership. Use Get Group Plan to refresh the current state.
+
+  Use a new quote for any change in the selected resources. Start a separate purchase with a fresh idempotency key. If the original quote is still valid after an insufficient-balance error, you can fund the wallet and retry that request.
+
+  ## Response
+
+  **`201 Created`** on the first successful purchase. **`200 OK`** on a successful replay, with the same JSON body.
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "plan": {
+        "group_id": 17,
+        "status": "ACTIVE",
+        "plan": "PREMIUM",
+        "premium_until": "2026-12-05T10:02:00Z",
+        "settlement_deadline_at": null,
+        "active_members": 3,
+        "member_limit": 10,
+        "storage_limit_bytes": 1178599424,
+        "storage_used_bytes": 2097152,
+        "settlement_receipt_limit_bytes": 0,
+        "settlement_receipt_used_bytes": 0,
+        "hamyar_uses_remaining": 4,
+        "can_manage": true
+      },
+      "wallet_transaction": {
+        "id": 128,
+        "type": "SPEND",
+        "status": "SUCCEEDED",
+        "description": "Premium plan for group 17",
+        "token_amount": 12,
+        "token_delta": -12,
+        "balance_after": 88,
+        "currency": "TOMAN",
+        "amount_toman": null,
+        "base_unit_price_toman": null,
+        "discount_percent": 0,
+        "package_id": null,
+        "tracking_code": null,
+        "payment_mode": null,
+        "group_id": 17,
+        "group_title": "North trip",
+        "created_at": "2026-11-28T10:02:00Z"
+      }
+    }
+  }
+  ```
+
+  ### Response fields
+
+  | Field | Type | Meaning |
+  | --- | --- | --- |
+  | `plan` | `object` | Saved group plan at purchase time. |
+  | `wallet_transaction` | `object` | Wallet entry that records the token spend. |
+
+  ### Fields of `plan`
+
+  | Field | Type | Meaning |
+  | --- | --- | --- |
+  | `plan.group_id` | `integer` | Group ID from the path. |
+  | `plan.status` | `string` | Group lifecycle status at purchase time. |
+  | `plan.plan` | `string` | Plan tier. |
+  | `plan.premium_until` | `RFC 3339 timestamp \| null` | End of the purchased active period. Null for a free group. |
+  | `plan.settlement_deadline_at` | `RFC 3339 timestamp \| null` | Scheduled end of the payment window. Null before settlement starts. A group can close before this timestamp. |
+  | `plan.active_members` | `integer` | Number of active group memberships at purchase time. |
+  | `plan.member_limit` | `integer` | Maximum active memberships. Free groups have a limit of 100. Premium groups use the purchased limit. |
+  | `plan.storage_limit_bytes` | `integer` | Regular group capacity in bytes, including the 100 MiB base and any purchased storage. |
+  | `plan.storage_used_bytes` | `integer` | Confirmed, non-deleted files in the regular storage pool, measured in bytes. |
+  | `plan.settlement_receipt_limit_bytes` | `integer` | Capacity of the separate payment receipt pool in bytes. Zero before settlement starts. |
+  | `plan.settlement_receipt_used_bytes` | `integer` | Confirmed, non-deleted files in the settlement receipt pool, measured in bytes. |
+  | `plan.hamyar_uses_remaining` | `integer` | Remaining uses for successfully generated and saved Hamyar suggestions. |
+  | `plan.can_manage` | `boolean` | True for the current owner while the group is active and eligible for premium changes. |
+
+  ### Fields of `wallet_transaction`
+
+  | Field | Type | Meaning |
+  | --- | --- | --- |
+  | `id` | `integer` | Wallet transaction ID. Use it with Get Wallet Transaction. |
+  | `type` | `string` | SPEND for a premium purchase. |
+  | `status` | `string` | SUCCEEDED for a completed spend. |
+  | `description` | `string` | Readable description of the group purchase. |
+  | `token_amount` | `integer` | Positive number of tokens charged. |
+  | `token_delta` | `integer` | Negative balance change equal to the charged tokens with a minus sign. |
+  | `balance_after` | `integer` | Owner's token balance immediately after this purchase. |
+  | `currency` | `string` | TOMAN, the wallet's monetary unit. |
+  | `amount_toman` | `integer \| null` | Null for a token spend. |
+  | `base_unit_price_toman` | `integer \| null` | Null for a token spend. |
+  | `discount_percent` | `integer` | Zero for a premium purchase. |
+  | `package_id` | `string \| null` | Null for a token spend. |
+  | `tracking_code` | `string \| null` | Null for a token spend. |
+  | `payment_mode` | `string \| null` | Null for a token spend. |
+  | `group_id` | `integer` | Group the wallet spend was for. |
+  | `group_title` | `string` | Group title saved when the spend was recorded. |
+  | `created_at` | `RFC 3339 timestamp` | Time the token spend was recorded. |
+
+  ## Errors
+
+  | HTTP | code | error | When it happens |
+  | --- | --- | --- | --- |
+  | 400 | `BAD_REQUEST` | `bad request payload or parameters` | Malformed JSON, a missing or invalid UUID, or a missing or invalid Idempotency-Key. |
+  | 400 | `GROUP_INVALID_ID` | `groupID must be a positive integer` |  |
+  | 401 | `MISSING_TOKEN` | `authorization token is missing` | The Authorization header is missing or lacks a valid Bearer value. |
+  | 401 | `TOKEN_INVALID` | `authorization token is invalid` | The token is invalid, or a refresh token was used as an access token. |
+  | 401 | `TOKEN_EXPIRED` | `authorization token has expired` | The access token expired. Refresh it or sign in again. |
+  | 401 | `TOKEN_REVOKED` | `authorization token has been revoked` | The access token is on the server's blocklist. |
+  | 403 | `USER_INACTIVE` | `user account is deactivated` | The caller's account is inactive. |
+  | 403 | `GROUP_FORBIDDEN` | `you do not have permission to access this group` | The caller lacks an active membership in this group. |
+  | 403 | `GROUP_OWNER_REQUIRED` | `only the group owner can perform this action` | The caller is not the current owner. A site admin also needs ownership. |
+  | 404 | `USER_NOT_FOUND` | `user not found` | The caller's account is missing or soft-deleted. |
+  | 404 | `GROUP_NOT_FOUND` | `group not found` | The addressed group is missing or soft-deleted. |
+  | 404 | `PREMIUM_QUOTE_NOT_FOUND` | `premium quote not found` | The quote does not exist for this group and owner. |
+  | 409 | `GROUP_INACTIVE` | `group is inactive and cannot accept new members` | The group is in settlement or closed, or the premium period has expired. |
+  | 409 | `PREMIUM_QUOTE_STALE` | `request a new quote for the current group plan` | The quote expired, the plan revision changed, or current usage no longer fits the quoted limits. Request and confirm a new quote. |
+  | 409 | `WALLET_INSUFFICIENT_BALANCE` | `your wallet does not have enough tokens` | The owner's available balance is below the quoted cost. |
+  | 409 | `WALLET_IDEMPOTENCY_CONFLICT` | `this idempotency key was already used for a different purchase` | The key already belongs to a different premium purchase, or the quote was purchased with a different key. |
+  | 422 | `FINANCIAL_AMOUNT_OUT_OF_RANGE` | `financial balance exceeds the supported range` | Automatic closure triggered by this request could not calculate the final group balance within the supported integer range. |
+  | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | A database, transaction or authentication dependency failed. |
+
+  ### `409 WALLET_INSUFFICIENT_BALANCE` example
+
+  ```json
+  {
+    "success": false,
+    "code": "WALLET_INSUFFICIENT_BALANCE",
+    "error": "your wallet does not have enough tokens"
+  }
+  ```
+}

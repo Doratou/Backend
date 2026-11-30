@@ -44,6 +44,10 @@ settings {
 }
 
 docs {
+  ## Premium quota
+
+  Only the owner of an active premium group with available Hamyar uses can generate a suggestion. Each successfully saved suggestion consumes one use. Failed requests and history reads leave the quota unchanged. If generation is unavailable for the current plan, the response is `409 GROUP_HAMYAR_QUOTA`.
+
   ## Method, Endpoint, and Authentication
   
   `POST /api/v1/groups/{groupID}/hamyar/trip-suggestions` — requires a Bearer access token and the requester must own the group. `groupID` is the positive integer ID of the group for which the checklist is being generated.

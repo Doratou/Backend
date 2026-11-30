@@ -72,6 +72,8 @@ docs {
   - `404 INVITE_NOT_FOUND` — Token does not match an invitation.
   - `409 ALREADY_GROUP_MEMBER` — User is already an active member.
   - `409 GROUP_INACTIVE` — Group cannot accept new members.
+  - `409 FREE_GROUP_MEMBERSHIP_CAPACITY` — The target group is free and the user already belongs to 10 active free groups.
+  - `409 GROUP_MEMBER_CAPACITY` — The target group has reached its active member limit.
   - `410 INVITE_DEACTIVATED` — Invitation has been revoked.
   - `410 INVITE_EXPIRED` — Invitation has expired.
   - `410 INVITE_USES_EXHAUSTED` — Invitation reached its use limit.

@@ -23,7 +23,7 @@ docs {
 
   ## Description
 
-  Returns all active memberships and the exact minimum-transfer plan for the current net amounts. The inputs are open expense shares and the effects of approved `SUCCESS` payments. Pending, rejected and canceled payments leave the plan unchanged.
+  Returns all active memberships and a minimum-transfer plan when the solver proves optimal for the current net amounts. The inputs are open expense shares and the effects of approved `SUCCESS` payments. Pending, rejected and canceled payments leave the plan unchanged.
 
   Each edge is a payment suggestion from debtor to creditor. A node's sign indicates whether the member should pay or receive. The plan can route money directly from Ali to Sara even when the raw graph has expense shares through Reza. Members with zero net amounts still appear as nodes. When a member leaves, their node and open relationships drop out. Previously confirmed adjustments between still-active memberships remain accounted for.
 
@@ -75,6 +75,8 @@ docs {
       "currency": "TOMAN",
       "balance_revision": "5443d17f5f7794ba30d82b79516f199d9976dc18c0c9ca604f28ef7744bdcb31",
       "can_register_payments": true,
+      "is_optimal": true,
+      "is_final": false,
       "nodes": [
         {
           "member_id": 30,
@@ -121,6 +123,8 @@ docs {
   | `group_status` | Current group lifecycle enum. |
   | `currency` | Fixed string TOMAN. Amount fields ending in _toman are integer toman. |
   | `balance_revision` | Opaque 64-character value derived from active membership IDs and outstanding pairwise obligations. Compare values within the same group. Read the group status separately. |
+  | `is_optimal` | True if the plan has the proven minimum number of transfers. False if the planner returned a valid fallback within its budget. |
+  | `is_final` | True for the archived plan in a CLOSED group. |
   | `can_register_payments` | Boolean. true in ACTIVE and SETTLING, false in CLOSED. Create Settlement still checks the chosen recipient and the caller. |
   | `nodes` | All active memberships in increasing member_id order, including zero balances. |
   | `nodes[].net_amount_toman` | Signed integer. Negative is payable, positive is receivable, zero is balanced. |
@@ -153,6 +157,8 @@ docs {
       "currency": "TOMAN",
       "balance_revision": "0904f20fc8a123212ee95e3454addff7ec1fd92317b7f6d67701a3d13576b9d3",
       "can_register_payments": false,
+      "is_optimal": true,
+      "is_final": true,
       "nodes": [
         {
           "member_id": 30,
@@ -178,7 +184,7 @@ docs {
 
   ## Frontend use
 
-  For an outgoing suggestion, use the edge's `to_member_id` and `amount_toman` to prefill Create Settlement. Keep the edge as a suggestion until a payment is actually made and confirmed. A solver timeout returns `503 SETTLEMENT_PLAN_TIMEOUT` with the standard error envelope.
+  For an outgoing suggestion, use the edge's `to_member_id` and `amount_toman` to prefill Create Settlement. Keep the edge as a suggestion until a payment is actually made and confirmed. Use `is_optimal` to distinguish an exact minimum from a valid fallback. `is_final` identifies the plan frozen at closure.
 
   ## Errors
 
@@ -194,7 +200,6 @@ docs {
   | 404 | `USER_NOT_FOUND` | `user not found` | The caller does not exist or has been soft-deleted. |
   | 404 | `GROUP_NOT_FOUND` | `group not found` | The group does not exist or has been soft-deleted. |
   | 422 | `FINANCIAL_AMOUNT_OUT_OF_RANGE` | `financial balance exceeds the supported range` | A balance calculation exceeds the supported signed integer range. |
-  | 503 | `SETTLEMENT_PLAN_TIMEOUT` | `the minimum settlement plan could not be calculated in time` | The exact solver exceeded its two-second optimization budget. |
   | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | A database, transaction or token-blacklist operation failed. |
 
   Internal causes stay server-side. The error response contains success=false, code and error.
@@ -202,8 +207,8 @@ docs {
   ```json
   {
     "success": false,
-    "code": "SETTLEMENT_PLAN_TIMEOUT",
-    "error": "the minimum settlement plan could not be calculated in time"
+    "code": "FINANCIAL_REPORT_FORBIDDEN",
+    "error": "only active group members can access financial reports"
   }
   ```
 }

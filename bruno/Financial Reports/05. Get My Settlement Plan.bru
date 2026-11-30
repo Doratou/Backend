@@ -23,7 +23,7 @@ docs {
 
   ## Description
 
-  Returns the signed-in member's portion of the current exact group settlement graph. `outgoing` tells the caller whom to pay. `incoming` tells the caller from whom to receive money. Both arrays use the current proposal and contain member profiles for rendering. With the same `balance_revision` in both responses, each personal transfer matches the group graph.
+  Returns the signed-in member's portion of the current group settlement plan. `outgoing` tells the caller whom to pay. `incoming` tells the caller from whom to receive money. Both arrays use the current proposal and contain member profiles for rendering. Compare `balance_revision` before combining responses. If the live solver reaches its deadline, use the alternatives in one response together so the UI presents a consistent plan.
 
   For an outgoing row, use `to_member_id` and `amount_toman` to prefill Create Settlement. For a pending receipt, use the existing Settlements list to check approval status. Refresh this report after approval or an expense or membership change.
 
@@ -75,6 +75,8 @@ docs {
       "currency": "TOMAN",
       "balance_revision": "5443d17f5f7794ba30d82b79516f199d9976dc18c0c9ca604f28ef7744bdcb31",
       "can_register_payments": true,
+      "is_optimal": true,
+      "is_final": false,
       "outgoing": [
         {
           "from_member_id": 30,
@@ -99,7 +101,7 @@ docs {
 
   ### Recipient's view
 
-  With Sara's token, the same transfer appears in incoming. The revision is unchanged because the exact plan is shared.
+  With Sara's token, the same transfer appears in incoming. The revision is unchanged because both values come from the same ledger state.
 
   ```json
   {
@@ -111,6 +113,8 @@ docs {
       "currency": "TOMAN",
       "balance_revision": "5443d17f5f7794ba30d82b79516f199d9976dc18c0c9ca604f28ef7744bdcb31",
       "can_register_payments": true,
+      "is_optimal": true,
+      "is_final": false,
       "outgoing": [],
       "incoming": [
         {
@@ -142,6 +146,8 @@ docs {
   | `group_status` | Current group lifecycle enum. |
   | `currency` | Fixed string TOMAN. Amount fields ending in _toman are integer toman. |
   | `balance_revision` | Opaque 64-character value derived from active membership IDs and outstanding pairwise obligations. Compare values within the same group. Read the group status separately. |
+  | `is_optimal` | True if the plan has the proven minimum number of transfers. False if the planner returned a valid fallback within its budget. |
+  | `is_final` | True for the archived plan in a CLOSED group. |
   | `can_register_payments` | Boolean. true in ACTIVE and SETTLING, false in CLOSED. Create Settlement still checks the chosen recipient and the caller. |
   | `outgoing` | Proposed transfers whose sender is viewer_member_id. |
   | `incoming` | Proposed transfers whose receiver is viewer_member_id. |
@@ -177,6 +183,8 @@ docs {
       "currency": "TOMAN",
       "balance_revision": "5443d17f5f7794ba30d82b79516f199d9976dc18c0c9ca604f28ef7744bdcb31",
       "can_register_payments": true,
+      "is_optimal": true,
+      "is_final": false,
       "outgoing": [],
       "incoming": [],
       "net_amount_toman": 0,
@@ -204,7 +212,6 @@ docs {
   | 404 | `USER_NOT_FOUND` | `user not found` | The caller does not exist or has been soft-deleted. |
   | 404 | `GROUP_NOT_FOUND` | `group not found` | The group does not exist or has been soft-deleted. |
   | 422 | `FINANCIAL_AMOUNT_OUT_OF_RANGE` | `financial balance exceeds the supported range` | A balance calculation exceeds the supported signed integer range. |
-  | 503 | `SETTLEMENT_PLAN_TIMEOUT` | `the minimum settlement plan could not be calculated in time` | The exact solver exceeded its two-second optimization budget. |
   | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | A database, transaction or token-blacklist operation failed. |
 
   Internal causes stay server-side. The error response contains success=false, code and error.
@@ -212,8 +219,8 @@ docs {
   ```json
   {
     "success": false,
-    "code": "SETTLEMENT_PLAN_TIMEOUT",
-    "error": "the minimum settlement plan could not be calculated in time"
+    "code": "FINANCIAL_REPORT_FORBIDDEN",
+    "error": "only active group members can access financial reports"
   }
   ```
 }

@@ -1,0 +1,193 @@
+meta {
+  name: 02. Quote Group Premium (Owner)
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/v1/groups/{{premiumGroupId}}/premium/quote
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "member_limit": 10,
+    "extra_days": 7,
+    "extra_storage_gib": 1
+  }
+}
+
+docs {
+  # Quote Group Premium
+
+  - **Method** `POST`
+  - **Endpoint** `/api/v1/groups/:groupID/premium/quote`
+  - **Auth** Bearer access token for the current owner with active membership
+
+  ## Description
+
+  Creates a quote for upgrading a free group or adding resources to an active premium group. A quote records the price and previews the resulting plan. The owner spends tokens only by completing Purchase Group Premium. You can request a quote before funding the wallet.
+
+  The quote belongs to the current owner and group plan revision. It lasts up to five minutes. For an existing premium plan, the quote expires at the plan deadline if that deadline comes sooner.
+
+  ## Enum values
+
+  | Field | Values | Meaning |
+  | --- | --- | --- |
+  | `resulting_plan.status` | `ACTIVE` | The group is eligible to buy or extend premium when the quote is created. |
+  | `resulting_plan.plan` | `PREMIUM` | Tier the group would have after purchase. |
+
+  ## Request
+
+  ### Headers
+  | Field | Type | Required | Description |
+  | --- | --- | --- | --- |
+  | `Authorization` | `string` | Yes | Bearer access token (`Bearer <token>`). |
+  | `Content-Type` | `string` | Yes | `application/json`. |
+
+  ### Path parameters
+  | Field | Type | Required | Description |
+  | --- | --- | --- | --- |
+  | `groupID` | `integer` | Yes | Positive signed 64-bit group ID. Bruno variable `premiumGroupId`. |
+
+  ### Query parameters
+  This endpoint has no query parameters.
+
+  ### Body
+  | Field | Type | Required | Description |
+  | --- | --- | --- | --- |
+  | `member_limit` | `integer \| null` | First upgrade | Total seats after purchase. Provide an integer from 1 to 2,147,483,647. The limit must cover the current active member count and cannot be lower than the current premium limit. For a top-up that keeps the same limit, omit the field or send null. |
+  | `extra_days` | `integer` | First upgrade | Additional days, from 0 to 36,500. The first upgrade requires at least one day. On a top-up, omit or send 0 to keep the existing expiry. |
+  | `extra_storage_gib` | `integer` | No | Additional whole GiB, from 0 to 2,147,483,647, subject to total capacity fitting the supported range. Omit or send 0 to keep the current storage. |
+  | `extra_hamyar_uses` | `integer` | No | Additional uses, from 0 to 2,147,483,647, subject to the supported total. Omit or send 0 for the first upgrade, which grants four uses automatically. Positive values apply to premium top-ups. |
+
+  ### Example request for the first upgrade
+
+  ```json
+  {
+    "member_limit": 10,
+    "extra_days": 7,
+    "extra_storage_gib": 1
+  }
+  ```
+
+  ### How the price is calculated
+
+  Every 10 seat-days costs one token. For an initial upgrade, multiply the purchased seats by the purchased days. For an active premium plan, charge new seats for the remaining days at quote time and use the new total seat limit for added days. Count a partial remaining day as one whole day.
+
+  Round the seat-day charge up to a whole token. Add 5 tokens per additional GiB and 2 tokens per additional Hamyar use. The example costs 7 tokens for 70 seat-days and 5 tokens for storage, for a total of 12 tokens.
+
+  ### Example top-up
+
+  Suppose the group has 10 seats and three remaining days after rounding. This request adds two seats for the remaining days, extends the plan by two days at 12 seats, and buys one Hamyar use. The quote is 5 tokens for 30 seat-days and one use.
+
+  ```json
+  {
+    "member_limit": 12,
+    "extra_days": 2,
+    "extra_hamyar_uses": 1
+  }
+  ```
+
+  ## Response
+
+  **`200 OK`**
+
+  ### Quote for the first upgrade
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "quote_id": "1d5c317d-1963-45ff-847c-46d3c4aac922",
+      "expires_at": "2026-11-28T10:05:00Z",
+      "price_tokens": 12,
+      "capacity_tenths_of_token": 70,
+      "storage_tokens": 5,
+      "hamyar_tokens": 0,
+      "resulting_plan": {
+        "group_id": 17,
+        "status": "ACTIVE",
+        "plan": "PREMIUM",
+        "premium_until": "2026-12-05T10:00:00Z",
+        "settlement_deadline_at": null,
+        "active_members": 3,
+        "member_limit": 10,
+        "storage_limit_bytes": 1178599424,
+        "storage_used_bytes": 2097152,
+        "settlement_receipt_limit_bytes": 0,
+        "settlement_receipt_used_bytes": 0,
+        "hamyar_uses_remaining": 4,
+        "can_manage": true
+      }
+    }
+  }
+  ```
+
+  ### Response fields
+
+  | Field | Type | Meaning |
+  | --- | --- | --- |
+  | `quote_id` | `UUID` | Copy this value into `premiumQuoteId` for Purchase Group Premium. |
+  | `expires_at` | `RFC 3339 timestamp` | Time after which the quote can no longer be purchased. |
+  | `price_tokens` | `integer` | Final whole-token charge if the purchase succeeds. |
+  | `capacity_tenths_of_token` | `integer` | Seat-days used to calculate the capacity charge. For example, 70 is seven tokens, and 71 rounds up to eight. |
+  | `storage_tokens` | `integer` | Charge for added storage, in tokens. |
+  | `hamyar_tokens` | `integer` | Charge for paid Hamyar uses, in tokens. The initial four uses are already included in the upgrade. |
+  | `resulting_plan` | `object` | Projected plan and usage at the time of the quote. |
+
+  ### Fields of `resulting_plan`
+
+  | Field | Type | Meaning |
+  | --- | --- | --- |
+  | `resulting_plan.group_id` | `integer` | Group ID from the path. |
+  | `resulting_plan.status` | `string` | Group lifecycle status in the preview. |
+  | `resulting_plan.plan` | `string` | Plan tier. |
+  | `resulting_plan.premium_until` | `RFC 3339 timestamp \| null` | End of the purchased active period. Null for a free group. |
+  | `resulting_plan.settlement_deadline_at` | `RFC 3339 timestamp \| null` | Scheduled end of the payment window. Null before settlement starts. A group can close before this timestamp. |
+  | `resulting_plan.active_members` | `integer` | Number of active group memberships at quote time. |
+  | `resulting_plan.member_limit` | `integer` | Maximum active memberships. Free groups have a limit of 100. Premium groups use the purchased limit. |
+  | `resulting_plan.storage_limit_bytes` | `integer` | Regular group capacity in bytes, including the 100 MiB base and any purchased storage. |
+  | `resulting_plan.storage_used_bytes` | `integer` | Confirmed, non-deleted files in the regular storage pool, measured in bytes. |
+  | `resulting_plan.settlement_receipt_limit_bytes` | `integer` | Capacity of the separate payment receipt pool in bytes. Zero before settlement starts. |
+  | `resulting_plan.settlement_receipt_used_bytes` | `integer` | Confirmed, non-deleted files in the settlement receipt pool, measured in bytes. |
+  | `resulting_plan.hamyar_uses_remaining` | `integer` | Remaining uses for successfully generated and saved Hamyar suggestions. |
+  | `resulting_plan.can_manage` | `boolean` | True for the current owner while the group is active and eligible for premium changes. |
+
+  The initial `resulting_plan.premium_until` is calculated from quote time. The purchased plan starts at purchase time. Extensions add days to the existing expiry. Read the purchase response for the final plan and expiry.
+
+  ## Errors
+
+  | HTTP | code | error | When it happens |
+  | --- | --- | --- | --- |
+  | 400 | `BAD_REQUEST` | `bad request payload or parameters` | Malformed JSON, a wrong field type or a quantity outside the allowed input range. |
+  | 400 | `GROUP_INVALID_ID` | `groupID must be a positive integer` |  |
+  | 400 | `PREMIUM_INVALID_SELECTION` | `select valid plan resources that cover the current members and storage` | The selection has no chargeable change, asks to reduce the premium seat limit, misses a first-upgrade requirement, exceeds a supported total, or does not cover current usage. |
+  | 401 | `MISSING_TOKEN` | `authorization token is missing` | The Authorization header is missing or lacks a valid Bearer value. |
+  | 401 | `TOKEN_INVALID` | `authorization token is invalid` | The token is invalid, or a refresh token was used as an access token. |
+  | 401 | `TOKEN_EXPIRED` | `authorization token has expired` | The access token expired. Refresh it or sign in again. |
+  | 401 | `TOKEN_REVOKED` | `authorization token has been revoked` | The access token is on the server's blocklist. |
+  | 403 | `USER_INACTIVE` | `user account is deactivated` | The caller's account is inactive. |
+  | 403 | `GROUP_FORBIDDEN` | `you do not have permission to access this group` | The caller lacks an active membership in this group. |
+  | 403 | `GROUP_OWNER_REQUIRED` | `only the group owner can perform this action` | The caller is not the current owner. A site admin also needs ownership. |
+  | 404 | `USER_NOT_FOUND` | `user not found` | The caller's account is missing or soft-deleted. |
+  | 404 | `GROUP_NOT_FOUND` | `group not found` | The addressed group is missing or soft-deleted. |
+  | 409 | `GROUP_INACTIVE` | `group is inactive and cannot accept new members` | The group is in settlement or closed, or the premium period has expired. |
+  | 422 | `FINANCIAL_AMOUNT_OUT_OF_RANGE` | `financial balance exceeds the supported range` | Automatic closure triggered by this request could not calculate the final group balance within the supported integer range. |
+  | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | A database, transaction or authentication dependency failed. |
+
+  ### `400 PREMIUM_INVALID_SELECTION` example
+
+  ```json
+  {
+    "success": false,
+    "code": "PREMIUM_INVALID_SELECTION",
+    "error": "select valid plan resources that cover the current members and storage"
+  }
+  ```
+}

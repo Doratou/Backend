@@ -86,4 +86,6 @@ docs {
   - `403 GROUP_FORBIDDEN` — Requester is neither the owner nor an admin.
   - `404 GROUP_NOT_FOUND` — Source group does not exist or was deleted.
   - `409 GROUP_MUST_BE_INACTIVE_TO_CLONE` — Source group is still active.
+  - `409 FREE_GROUP_MEMBERSHIP_CAPACITY` — The requester or a copied member already belongs to 10 active free groups.
+  - `409 GROUP_MEMBER_CAPACITY` — The copied memberships would exceed the new free group's limit of 100 active members.
 }

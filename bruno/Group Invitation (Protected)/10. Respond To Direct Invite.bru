@@ -89,6 +89,8 @@ docs {
   - `404 GROUP_NOT_FOUND` — Group was deleted before acceptance.
   - `409 DIRECT_INVITE_NOT_PENDING` — Invitation has already been answered.
   - `409 ALREADY_GROUP_MEMBER` — Recipient is already an active group member.
+  - `409 FREE_GROUP_MEMBERSHIP_CAPACITY` — On acceptance, the target group is free and the recipient already belongs to 10 active free groups.
+  - `409 GROUP_MEMBER_CAPACITY` — On acceptance, the target group has reached its active member limit.
   - `409 GROUP_INACTIVE` — A `SETTLING` or `CLOSED` group cannot accept members.
   - `500 INTERNAL_SERVER_ERROR` — Response could not be saved.
 }

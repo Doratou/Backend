@@ -5,7 +5,7 @@ meta {
 }
 
 post {
-  url: {{baseUrl}}/api/v1/groups/
+  url: {{baseUrl}}/api/v1/groups
   body: json
   auth: bearer
 }
@@ -35,7 +35,7 @@ docs {
   
   ## Description
   
-  Creates a group and adds the requester as its owner and first member.
+  Creates a free, active group with 100 MiB of regular storage and adds the requester as its owner and first member.
   
   ## Request
   
@@ -81,5 +81,7 @@ docs {
   - `400 INVALID_FILE_TYPE` — Referenced attachment is not of type `GROUP_COVER`.
   - `401 MISSING_TOKEN` — Access token is missing or invalid.
   - `404 ATTACHMENT_NOT_FOUND` — Referenced `cover_attachment_id` does not exist.
+  - `409 FREE_GROUP_MEMBERSHIP_CAPACITY` — The creator already belongs to 10 active free groups, including groups they own.
+  - `409 GROUP_STORAGE_CAPACITY` — The supplied cover would exceed the new group's storage capacity.
   - `500 INTERNAL_SERVER_ERROR` — Group could not be created.
 }
