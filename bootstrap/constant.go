@@ -95,7 +95,7 @@ func NewConstant() *Constant {
 			MaxGroupCoverSize:   10 * 1024 * 1024,  // 10 MB
 			MaxGalleryImageSize: 20 * 1024 * 1024,  // 20 MB
 			MaxGalleryVideoSize: 100 * 1024 * 1024, // 100 MB
-			MaxReceiptSize:      10 * 1024 * 1024,  // 10 MB
+			MaxReceiptSize:      5 * 1024 * 1024,   // 5 MB
 			DefaultPresignedTTL: 15 * time.Minute,
 		},
 		Friendship: FriendshipConst{
