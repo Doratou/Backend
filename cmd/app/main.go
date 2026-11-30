@@ -155,6 +155,7 @@ func main() {
 	notificationRepo := postgresRepo.NewNotificationRepository(postgresDB)
 	tokenPriceRepo := postgresRepo.NewTokenPriceRepository(postgresDB)
 	walletRepo := postgresRepo.NewWalletRepository(postgresDB)
+	groupPlanRepo := postgresRepo.NewGroupPlanRepository(postgresDB)
 	tripSuggestionRepo := postgresRepo.NewTripSuggestionRepository(postgresDB)
 	inviteRepo := postgresRepo.NewInviteRepository(postgresDB)
 	oauthRepo := postgresRepo.NewOAuthRepository(postgresDB)
@@ -257,6 +258,7 @@ func main() {
 		cfg.Constant,
 	)
 
+	groupPlanService := service.NewGroupPlanService(groupPlanRepo, groupRepo, userRepo, walletRepo, financialReportRepo, dbTrxManager)
 	attachmentService := service.NewAttachmentService(
 		attachmentRepo,
 		groupRepo,
@@ -270,8 +272,9 @@ func main() {
 			DefaultPresignedTTL: cfg.Constant.Attachment.DefaultPresignedTTL,
 		},
 		cfg.Constant,
+		groupPlanRepo,
 	)
-	var groupService adapter.GroupService = service.NewGroupService(groupRepo, attachmentRepo, attachmentService)
+	var groupService adapter.GroupService = service.NewGroupService(groupRepo, attachmentRepo, attachmentService, groupPlanService)
 	var inviteService adapter.InviteService = service.NewInviteService(groupRepo, inviteRepo, friendshipRepo, userRepo, passwordHasher, cfg.Environment.Invite.SecretKey, cfg.Environment.Invite.DirectInviteRejectCooldown)
 	pollService := service.NewPollService(pollRepo, userRepo, dbTrxManager)
 	luckyDrawService := service.NewLuckyDrawService(luckyDrawRepo, userRepo, dbTrxManager, randomInfra.NewCryptoGenerator())
@@ -285,7 +288,7 @@ func main() {
 	aiModel := cfg.Environment.AvalAI.Model
 	tripSuggestionService := service.NewTripSuggestionService(ai.NewAvalAIClient(ai.AvalAIConfig{
 		APIKey: cfg.Environment.AvalAI.APIKey, BaseURL: cfg.Environment.AvalAI.BaseURL, Model: aiModel,
-	}), weatherService, tripSuggestionRepo, aiModel)
+	}), weatherService, tripSuggestionRepo, aiModel, groupPlanService, dbTrxManager)
 	settlementService := service.NewSettlementService(settlementRepo, financialReportRepo, userRepo, dbTrxManager, attachmentService)
 	expenseService := service.NewExpenseService(expenseRepo, userRepo, dbTrxManager, attachmentService)
 	readTrxManager := database.NewReadSnapshotTrxManager(postgresDB)
@@ -293,7 +296,7 @@ func main() {
 	walletService := service.NewWalletService(walletRepo, userRepo, tokenPriceRepo, dbTrxManager, readTrxManager, randomInfra.NewCryptoGenerator(), service.WalletServiceConfig{
 		MockRandomEnabled: walletCfg.MockRandomEnabled, MockSuccessPercent: walletCfg.MockSuccessPercent,
 	})
-	financialReportService := service.NewFinancialReportService(financialReportRepo, userRepo, readTrxManager, attachmentService)
+	financialReportService := service.NewFinancialReportService(financialReportRepo, userRepo, readTrxManager, attachmentService, groupPlanRepo)
 	checklistService := service.NewChecklistService(checklistRepo, dbTrxManager, readTrxManager, attachmentService)
 	friendshipService := service.NewFriendshipService(
 		friendshipRepo,
@@ -416,6 +419,7 @@ func main() {
 		WalletHandler:          walletHandler,
 		WSHandler:              wsHandler,
 		GroupHandler:           groupHandler,
+		GroupPlanHandler:       handler.NewGroupPlanHandler(groupPlanService),
 		InviteHandler:          inviteHandler,
 		FriendshipHandler:      friendshipHandler,
 		PollHandler:            pollHandler,
@@ -437,6 +441,7 @@ func main() {
 	defer stop()
 
 	wsRuntime.Start(ctx)
+	go groupPlanService.RunLifecycle(ctx, notificationService, attachmentService)
 
 	server := &http.Server{
 		Addr:              net.JoinHostPort(cfg.Environment.HttpServer.Domain, cfg.Environment.HttpServer.Port),

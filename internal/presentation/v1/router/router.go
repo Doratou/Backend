@@ -21,6 +21,7 @@ type Dependencies struct {
 	AdminReportHandler     *handler.AdminReportHandler
 	FriendshipHandler      *handler.FriendshipHandler
 	GroupHandler           *handler.GroupHandler
+	GroupPlanHandler       *handler.GroupPlanHandler
 	PollHandler            *handler.PollHandler
 	ChecklistHandler       *handler.ChecklistHandler
 	ExpenseHandler         *handler.ExpenseHandler
@@ -60,7 +61,11 @@ func New(deps Dependencies) *gin.Engine {
 	var authMiddleware gin.HandlerFunc
 	var optionalAuthMiddleware gin.HandlerFunc
 	if deps.TokenMaker != nil && deps.TokenRepo != nil {
-		authMiddleware = middleware.Auth(deps.TokenMaker, deps.TokenRepo)
+		var hooks []gin.HandlerFunc
+		if deps.GroupPlanHandler != nil {
+			hooks = append(hooks, deps.GroupPlanHandler.AdvanceDueGroup)
+		}
+		authMiddleware = middleware.Auth(deps.TokenMaker, deps.TokenRepo, hooks...)
 		optionalAuthMiddleware = middleware.OptionalAuth(deps.TokenMaker, deps.TokenRepo)
 	}
 
@@ -70,6 +75,12 @@ func New(deps Dependencies) *gin.Engine {
 	}
 
 	v1 := engine.Group("/api/v1")
+	if deps.GroupPlanHandler != nil {
+		plans := v1.Group("/groups/:groupID", authMiddleware)
+		plans.GET("/plan", deps.GroupPlanHandler.Get)
+		plans.POST("/premium/quote", deps.GroupPlanHandler.Quote)
+		plans.POST("/premium/purchases", deps.GroupPlanHandler.Purchase)
+	}
 	RegisterAuthRoutes(v1, deps.AuthHandler, authMiddleware, captchaMiddleware)
 	if deps.UserHandler != nil {
 		RegisterUserRoutes(v1, deps.UserHandler, authMiddleware)
