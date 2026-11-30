@@ -77,7 +77,7 @@ func (s *attachmentService) validateExpenseReceiptAccess(ctx context.Context, at
 	if attachment.GroupID != nil && *attachment.GroupID != groupID {
 		return exception.ErrAttachmentForbidden
 	}
-	group, err := s.expenseRepo.FindGroupByID(ctx, groupID)
+	group, err := s.expenseRepo.FindGroupByID(ctx, groupID, write)
 	if err != nil {
 		return err
 	}

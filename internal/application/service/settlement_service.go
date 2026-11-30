@@ -49,7 +49,8 @@ func (s *settlementService) withGroup(ctx context.Context, userID, groupID int64
 		if err != nil {
 			return err
 		}
-		if write && group.Status == enum.GroupStatusClosed {
+		if write && (group.Status == enum.GroupStatusClosed ||
+			(group.SettlementDeadlineAt != nil && !group.SettlementDeadlineAt.After(time.Now()))) {
 			return exception.ErrSettlementGroupClosed
 		}
 		return fn(tx, group, member)

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/Doratou/Backend/internal/application/adapter"
@@ -206,7 +207,7 @@ func (s *luckyDrawService) withGroupAccess(ctx context.Context, userID, groupID 
 		if member.Status != enum.GroupMemberStatusActive || member.LeftAt != nil {
 			return exception.ErrLuckyDrawForbidden
 		}
-		if write && group.Status != enum.GroupStatusActive {
+		if write && !group.IsActiveAt(time.Now()) {
 			return exception.ErrLuckyDrawGroupInactive
 		}
 		return fn(trxCtx, group, member)

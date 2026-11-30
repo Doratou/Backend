@@ -12,6 +12,7 @@ import (
 
 // AttachmentService defines the application boundary for handling media and attachments.
 type AttachmentService interface {
+	CleanupExpiredUploads(ctx context.Context) error
 	AttachmentURLResolver
 	// --- Single-item operations ---
 

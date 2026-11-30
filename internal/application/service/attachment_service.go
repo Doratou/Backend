@@ -48,6 +48,7 @@ type attachmentService struct {
 	settlementRepo domain_db.SettlementRepository
 	userRepo       domain_db.UserRepository
 	dbTrx          database.TrxManager
+	uploads        domain_db.GroupUploadRepository
 }
 
 func NewAttachmentService(
@@ -60,6 +61,7 @@ func NewAttachmentService(
 	storageRepo domain_storage.StorageRepository,
 	cfg AttachmentServiceConfig,
 	consts *bootstrap.Constant,
+	uploads domain_db.GroupUploadRepository,
 ) adapter.AttachmentService {
 	if cfg.DefaultPresignedTTL <= 0 {
 		defaultTTL := consts.Attachment.DefaultPresignedTTL
@@ -73,6 +75,7 @@ func NewAttachmentService(
 		storageRepo:    storageRepo,
 		cfg:            cfg,
 		consts:         consts,
+		uploads:        uploads,
 		expenseRepo:    expenseRepo, settlementRepo: settlementRepo, userRepo: userRepo, dbTrx: dbTrx,
 	}
 }
@@ -343,9 +346,16 @@ func (s *attachmentService) CreatePresignedUpload(ctx context.Context, userID in
 	}
 
 	objectKey := s.generateObjectKey(userID, req.Type, req.Filename)
-	uploadURL, err := s.storageRepo.GetPresignedUploadURL(ctx, objectKey, s.cfg.DefaultPresignedTTL)
+	uploadURL, err := s.storageRepo.GetPresignedUploadURL(ctx, objectKey, req.FileSizeBytes, s.cfg.DefaultPresignedTTL)
 	if err != nil {
 		return nil, exception.Wrap(exception.ErrStorageUnavailable, err)
+	}
+	err = s.uploads.ReserveUploads(ctx, []entity.GroupUploadReservation{{
+		ObjectKey: objectKey, GroupID: req.GroupID, UserID: userID, Type: req.Type,
+		SizeBytes: req.FileSizeBytes, ExpiresAt: time.Now().Add(s.cfg.DefaultPresignedTTL),
+	}})
+	if err != nil {
+		return nil, err
 	}
 
 	return &dto.PresignedUploadResponse{
@@ -358,6 +368,7 @@ func (s *attachmentService) CreatePresignedUpload(ctx context.Context, userID in
 // CreatePresignedUploadBatch generates direct upload PUT URLs for multiple items.
 func (s *attachmentService) CreatePresignedUploadBatch(ctx context.Context, userID int64, req dto.BatchPresignedUploadRequest) (*dto.BatchPresignedUploadResponse, error) {
 	items := make([]dto.BatchPresignedUploadItemResponse, 0, len(req.Items))
+	reservations := make([]entity.GroupUploadReservation, 0, len(req.Items))
 
 	for _, item := range req.Items {
 		if err := s.validateReceiptUpload(ctx, userID, item.Type, item.ExpenseID, item.SettlementID); err != nil {
@@ -372,10 +383,14 @@ func (s *attachmentService) CreatePresignedUploadBatch(ctx context.Context, user
 		}
 
 		objectKey := s.generateObjectKey(userID, item.Type, item.Filename)
-		uploadURL, err := s.storageRepo.GetPresignedUploadURL(ctx, objectKey, s.cfg.DefaultPresignedTTL)
+		uploadURL, err := s.storageRepo.GetPresignedUploadURL(ctx, objectKey, item.FileSizeBytes, s.cfg.DefaultPresignedTTL)
 		if err != nil {
 			return nil, exception.Wrap(exception.ErrStorageUnavailable, err)
 		}
+		reservations = append(reservations, entity.GroupUploadReservation{
+			ObjectKey: objectKey, GroupID: item.GroupID, UserID: userID, Type: item.Type,
+			SizeBytes: item.FileSizeBytes, ExpiresAt: time.Now().Add(s.cfg.DefaultPresignedTTL),
+		})
 
 		items = append(items, dto.BatchPresignedUploadItemResponse{
 			Filename:         item.Filename,
@@ -383,6 +398,9 @@ func (s *attachmentService) CreatePresignedUploadBatch(ctx context.Context, user
 			ObjectKey:        objectKey,
 			ExpiresInSeconds: int64(s.cfg.DefaultPresignedTTL.Seconds()),
 		})
+	}
+	if err := s.uploads.ReserveUploads(ctx, reservations); err != nil {
+		return nil, err
 	}
 
 	return &dto.BatchPresignedUploadResponse{
@@ -402,149 +420,81 @@ func (s *attachmentService) ConfirmPresignedUpload(ctx context.Context, userID i
 		return nil, err
 	}
 
+	if err := s.uploads.ValidateUpload(ctx, req.ObjectKey, req.GroupID, userID, req.Type, 0); err != nil {
+		return nil, err
+	}
+
 	stat, err := s.storageRepo.StatObject(ctx, req.ObjectKey)
 	if err != nil {
 		return nil, exception.Wrap(exception.ErrAttachmentNotFound, fmt.Errorf("uploaded file not found in storage: %w", err))
 	}
 
-	if isReceipt(req.Type) {
-		if err := s.validateStoredReceipt(ctx, req.Type, req.ObjectKey, stat.Size); err != nil {
-			return nil, err
-		}
+	if err := s.uploads.ValidateUpload(ctx, req.ObjectKey, req.GroupID, userID, req.Type, stat.Size); err != nil {
+		return nil, err
+	}
+
+	stored, err := s.snapshotPresignedFile(ctx, req.ObjectKey, req.Type, stat)
+	if err != nil {
+		return nil, err
 	}
 	isPublic := s.resolveIsPublic(req.Type, req.IsPublic)
 	now := time.Now().UTC()
-	fileSize := stat.Size
-	mimeType := stat.ContentType
-
-	storedKey := req.ObjectKey
-	if req.Type == enum.AttachmentTypeSettlementReceipt {
-		storedKey, mimeType, err = s.snapshotSettlementReceipt(ctx, req.ObjectKey, fileSize)
-		if err != nil {
-			return nil, err
-		}
-	}
 	attachment := &entity.Attachment{
 		UploadedByUserID: &userID,
 		GroupID:          req.GroupID,
 		ExpenseID:        req.ExpenseID,
 		Type:             req.Type,
 		OriginalFilename: &req.OriginalFilename,
-		ObjectKey:        &storedKey,
-		MimeType:         &mimeType,
-		FileSizeBytes:    &fileSize,
-		FileHash:         &stat.ETag,
+		ObjectKey:        &stored.Key,
+		MimeType:         &stored.ContentType,
+		FileSizeBytes:    &stored.Size,
+		FileHash:         &stored.ETag,
 		IsPublic:         isPublic,
 		UploadedAt:       &now,
 	}
 
-	if err := s.attachmentRepo.Create(ctx, attachment); err != nil {
-		if storedKey != req.ObjectKey {
-			_ = s.storageRepo.DeleteFile(ctx, storedKey)
+	err = s.dbTrx.WithTransaction(ctx, func(tx context.Context) error {
+		if err := s.uploads.ConsumeUpload(tx, req.ObjectKey, req.GroupID, userID, req.Type, stored.Size); err != nil {
+			return err
 		}
+		return s.attachmentRepo.Create(tx, attachment)
+	})
+	if err != nil {
+		_ = s.storageRepo.DeleteFile(ctx, stored.Key)
 		return nil, err
 	}
 
-	if storedKey != req.ObjectKey {
-		_ = s.storageRepo.DeleteFile(ctx, req.ObjectKey)
-	}
-	accessURL, _ := s.buildAccessURL(ctx, storedKey, isPublic)
+	_ = s.storageRepo.DeleteFile(ctx, req.ObjectKey)
+	accessURL, _ := s.buildAccessURL(ctx, stored.Key, isPublic)
 	return dto.ToAttachmentResponse(attachment, accessURL), nil
 }
 
 // ConfirmPresignedUploadBatch confirms and creates database records for multiple uploaded items.
 func (s *attachmentService) ConfirmPresignedUploadBatch(ctx context.Context, userID int64, req dto.BatchConfirmUploadRequest) (*dto.BatchUploadResponse, error) {
-	var (
-		validEntities []*entity.Attachment
-		snapshots     []string
-		originals     []string
-		failures      []dto.BatchUploadItemFailure
-	)
-
-	now := time.Now().UTC()
+	items := make([]*dto.AttachmentResponse, 0, len(req.Items))
+	var failures []dto.BatchUploadItemFailure
 	for _, item := range req.Items {
-		if err := s.validateReceiptUpload(ctx, userID, item.Type, item.ExpenseID, item.SettlementID); err != nil {
-			failures = append(failures, dto.BatchUploadItemFailure{Filename: item.OriginalFilename, Error: err.Error()})
-			continue
-		}
-		if err := s.validateReceiptObjectKey(ctx, userID, item.Type, item.ObjectKey); err != nil {
-			failures = append(failures, dto.BatchUploadItemFailure{Filename: item.OriginalFilename, Error: err.Error()})
-			continue
-		}
-		if err := s.validateGroupContext(ctx, userID, item.GroupID, item.Type); err != nil {
-			failures = append(failures, dto.BatchUploadItemFailure{
-				Filename: item.OriginalFilename,
-				Error:    err.Error(),
-			})
-			continue
-		}
-
-		stat, err := s.storageRepo.StatObject(ctx, item.ObjectKey)
+		attachment, err := s.ConfirmPresignedUpload(ctx, userID, dto.ConfirmPresignedUploadRequest(item))
 		if err != nil {
-			failures = append(failures, dto.BatchUploadItemFailure{
-				Filename: item.OriginalFilename,
-				Error:    fmt.Sprintf("object %q not found in storage: %v", item.ObjectKey, err),
-			})
+			failures = append(failures, dto.BatchUploadItemFailure{Filename: item.OriginalFilename, Error: err.Error()})
 			continue
 		}
-
-		if isReceipt(item.Type) {
-			if err := s.validateStoredReceipt(ctx, item.Type, item.ObjectKey, stat.Size); err != nil {
-				failures = append(failures, dto.BatchUploadItemFailure{Filename: item.OriginalFilename, Error: err.Error()})
-				continue
-			}
-		}
-		isPublic := s.resolveIsPublic(item.Type, item.IsPublic)
-		size := stat.Size
-		mime := stat.ContentType
-
-		storedKey := item.ObjectKey
-		if item.Type == enum.AttachmentTypeSettlementReceipt {
-			storedKey, mime, err = s.snapshotSettlementReceipt(ctx, item.ObjectKey, size)
-			if err != nil {
-				failures = append(failures, dto.BatchUploadItemFailure{Filename: item.OriginalFilename, Error: err.Error()})
-				continue
-			}
-			snapshots = append(snapshots, storedKey)
-			originals = append(originals, item.ObjectKey)
-		}
-		validEntities = append(validEntities, &entity.Attachment{
-			UploadedByUserID: &userID,
-			GroupID:          item.GroupID,
-			ExpenseID:        item.ExpenseID,
-			Type:             item.Type,
-			OriginalFilename: &item.OriginalFilename,
-			ObjectKey:        &storedKey,
-			MimeType:         &mime,
-			FileSizeBytes:    &size,
-			FileHash:         &stat.ETag,
-			IsPublic:         isPublic,
-			UploadedAt:       &now,
-		})
+		items = append(items, attachment)
 	}
-
-	if len(validEntities) > 0 {
-		if err := s.attachmentRepo.CreateBatch(ctx, validEntities); err != nil {
-			_ = s.storageRepo.DeleteFilesBatch(ctx, snapshots)
-			return nil, err
-		}
-	}
-
-	if len(originals) > 0 {
-		_ = s.storageRepo.DeleteFilesBatch(ctx, originals)
-	}
-	items := make([]*dto.AttachmentResponse, len(validEntities))
-	for i, ent := range validEntities {
-		url, _ := s.buildAccessURL(ctx, *ent.ObjectKey, ent.IsPublic)
-		items[i] = dto.ToAttachmentResponse(ent, url)
-	}
-
 	return &dto.BatchUploadResponse{
-		SuccessCount: len(items),
-		FailureCount: len(failures),
-		Items:        items,
-		Failures:     failures,
+		SuccessCount: len(items), FailureCount: len(failures), Items: items, Failures: failures,
 	}, nil
+}
+
+func (s *attachmentService) CleanupExpiredUploads(ctx context.Context) error {
+	keys, err := s.uploads.ExpiredUploads(ctx, 100)
+	if err != nil || len(keys) == 0 {
+		return err
+	}
+	if err := s.storageRepo.DeleteFilesBatch(ctx, keys); err != nil {
+		return err
+	}
+	return s.uploads.DeleteExpiredUploads(ctx, keys)
 }
 
 // GetByID retrieves attachment metadata and generates an access URL, checking permissions for private files.
@@ -790,10 +740,16 @@ func (s *attachmentService) Delete(ctx context.Context, userID int64, id int64, 
 	if err != nil {
 		return err
 	}
+	remove := func(tx context.Context) error { return s.deleteAttachment(tx, userID, id, hardDelete) }
 	if isReceipt(attachment.Type) || attachment.GroupID != nil {
-		return s.dbTrx.WithTransaction(ctx, func(txCtx context.Context) error { return s.deleteAttachment(txCtx, userID, id, hardDelete) })
+		err = s.dbTrx.WithTransaction(ctx, remove)
+	} else {
+		err = remove(ctx)
 	}
-	return s.deleteAttachment(ctx, userID, id, hardDelete)
+	if err == nil && hardDelete {
+		s.removeStoredAttachments(ctx, []*entity.Attachment{attachment})
+	}
+	return err
 }
 
 func (s *attachmentService) deleteAttachment(ctx context.Context, userID, id int64, hardDelete bool) error {
@@ -810,12 +766,6 @@ func (s *attachmentService) deleteAttachment(ctx context.Context, userID, id int
 	}
 
 	if hardDelete {
-		if attachment.ObjectKey != nil {
-			_ = s.storageRepo.DeleteFile(ctx, *attachment.ObjectKey)
-		}
-		if attachment.ThumbnailObjectKey != nil {
-			_ = s.storageRepo.DeleteFile(ctx, *attachment.ThumbnailObjectKey)
-		}
 		return s.attachmentRepo.HardDeleteByID(ctx, id)
 	}
 
@@ -828,12 +778,11 @@ func (s *attachmentService) DeleteBatch(ctx context.Context, userID int64, ids [
 	if err != nil {
 		return err
 	}
-	for _, attachment := range attachments {
-		if isReceipt(attachment.Type) || attachment.GroupID != nil {
-			return s.dbTrx.WithTransaction(ctx, func(txCtx context.Context) error { return s.deleteAttachmentBatch(txCtx, userID, ids, hardDelete) })
-		}
+	err = s.dbTrx.WithTransaction(ctx, func(tx context.Context) error { return s.deleteAttachmentBatch(tx, userID, ids, hardDelete) })
+	if err == nil && hardDelete {
+		s.removeStoredAttachments(ctx, attachments)
 	}
-	return s.deleteAttachmentBatch(ctx, userID, ids, hardDelete)
+	return err
 }
 
 func (s *attachmentService) deleteAttachmentBatch(ctx context.Context, userID int64, ids []int64, hardDelete bool) error {
@@ -850,6 +799,16 @@ func (s *attachmentService) deleteAttachmentBatch(ctx context.Context, userID in
 	}
 
 	sort.Slice(attachments, func(i, j int) bool {
+		var leftGroup, rightGroup int64
+		if attachments[i].GroupID != nil {
+			leftGroup = *attachments[i].GroupID
+		}
+		if attachments[j].GroupID != nil {
+			rightGroup = *attachments[j].GroupID
+		}
+		if leftGroup != rightGroup {
+			return leftGroup < rightGroup
+		}
 		var left, right int64
 		if attachments[i].ExpenseID != nil {
 			left = *attachments[i].ExpenseID
@@ -871,22 +830,25 @@ func (s *attachmentService) deleteAttachmentBatch(ctx context.Context, userID in
 		}
 	}
 	if hardDelete {
-		var keys []string
-		for _, att := range attachments {
-			if att.ObjectKey != nil {
-				keys = append(keys, *att.ObjectKey)
-			}
-			if att.ThumbnailObjectKey != nil {
-				keys = append(keys, *att.ThumbnailObjectKey)
-			}
-		}
-		if len(keys) > 0 {
-			_ = s.storageRepo.DeleteFilesBatch(ctx, keys)
-		}
 		return s.attachmentRepo.HardDeleteByIDs(ctx, ids)
 	}
 
 	return s.attachmentRepo.DeleteByIDs(ctx, ids)
+}
+
+func (s *attachmentService) removeStoredAttachments(ctx context.Context, attachments []*entity.Attachment) {
+	var keys []string
+	for _, attachment := range attachments {
+		if attachment.ObjectKey != nil {
+			keys = append(keys, *attachment.ObjectKey)
+		}
+		if attachment.ThumbnailObjectKey != nil {
+			keys = append(keys, *attachment.ThumbnailObjectKey)
+		}
+	}
+	if len(keys) > 0 {
+		_ = s.storageRepo.DeleteFilesBatch(ctx, keys)
+	}
 }
 
 // DownloadStream streams the object from storage for direct HTTP proxy download, checking access rights for private files.
@@ -1028,7 +990,8 @@ func (s *attachmentService) validateGroupContext(ctx context.Context, userID int
 	if err != nil {
 		return err
 	}
-	if group.Status != enum.GroupStatusActive && !(attType == enum.AttachmentTypeSettlementReceipt && group.Status == enum.GroupStatusSettling) {
+	if !group.IsActiveAt(time.Now()) && !(attType == enum.AttachmentTypeSettlementReceipt &&
+		group.Status == enum.GroupStatusSettling && !groupTransitionDue(group, time.Now())) {
 		return exception.ErrGroupInvalidStatus
 	}
 
@@ -1085,20 +1048,24 @@ func (s *attachmentService) validateAttachmentAccess(ctx context.Context, att *e
 }
 
 func (s *attachmentService) validateDeletePermission(ctx context.Context, att *entity.Attachment, userID int64) error {
-	if att.Type == enum.AttachmentTypeSettlementReceipt {
-		return s.validateSettlementReceiptAccess(ctx, att, userID, true)
-	}
-	if att.Type == enum.AttachmentTypeExpenseReceipt {
-		return s.validateExpenseReceiptAccess(ctx, att, userID, true)
-	}
 	if att.GroupID != nil {
-		group, err := s.expenseRepo.FindGroupByID(ctx, *att.GroupID)
+		group, err := s.settlementRepo.FindGroupByID(ctx, *att.GroupID, true)
 		if err != nil {
 			return err
 		}
 		if group.Status == enum.GroupStatusClosed {
 			return exception.ErrGroupClosed
 		}
+		if !group.IsActiveAt(time.Now()) && !(att.Type == enum.AttachmentTypeSettlementReceipt &&
+			group.Status == enum.GroupStatusSettling && !groupTransitionDue(group, time.Now())) {
+			return exception.ErrGroupInactive
+		}
+	}
+	if att.Type == enum.AttachmentTypeSettlementReceipt {
+		return s.validateSettlementReceiptAccess(ctx, att, userID, true)
+	}
+	if att.Type == enum.AttachmentTypeExpenseReceipt {
+		return s.validateExpenseReceiptAccess(ctx, att, userID, true)
 	}
 	if att.UploadedByUserID != nil && *att.UploadedByUserID == userID {
 		return nil

@@ -346,7 +346,7 @@ func (s *expenseService) withGroupAccess(ctx context.Context, userID, groupID in
 		if user.Status != enum.UserStatusActive {
 			return exception.ErrUserInactive
 		}
-		group, err := s.expenseRepo.FindGroupByID(txCtx, groupID)
+		group, err := s.expenseRepo.FindGroupByID(txCtx, groupID, write)
 		if err != nil {
 			return err
 		}
@@ -360,7 +360,7 @@ func (s *expenseService) withGroupAccess(ctx context.Context, userID, groupID in
 		if member.Status != enum.GroupMemberStatusActive || member.LeftAt != nil {
 			return exception.ErrExpenseForbidden
 		}
-		if write && group.Status != enum.GroupStatusActive {
+		if write && !group.IsActiveAt(time.Now()) {
 			return exception.ErrExpenseGroupInactive
 		}
 		return fn(txCtx, group, member)

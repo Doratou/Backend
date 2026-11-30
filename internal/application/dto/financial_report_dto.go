@@ -51,6 +51,8 @@ type SettlementReportContext struct {
 	FinancialReportContext
 	BalanceRevision     string `json:"balance_revision"`
 	CanRegisterPayments bool   `json:"can_register_payments"`
+	IsOptimal           bool   `json:"is_optimal"`
+	IsFinal             bool   `json:"is_final"`
 }
 
 type SettlementGraphNode struct {

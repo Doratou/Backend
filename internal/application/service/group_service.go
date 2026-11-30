@@ -19,10 +19,11 @@ type groupService struct {
 	groups         domainrepo.GroupRepository
 	attachmentRepo domainrepo.AttachmentRepository
 	attachmentURLs adapter.AttachmentURLResolver
+	plans          *GroupPlanService
 }
 
-func NewGroupService(groups domainrepo.GroupRepository, attachmentRepo domainrepo.AttachmentRepository, attachmentURLs adapter.AttachmentURLResolver) *groupService {
-	return &groupService{groups: groups, attachmentRepo: attachmentRepo, attachmentURLs: attachmentURLs}
+func NewGroupService(groups domainrepo.GroupRepository, attachmentRepo domainrepo.AttachmentRepository, attachmentURLs adapter.AttachmentURLResolver, plans *GroupPlanService) *groupService {
+	return &groupService{groups: groups, attachmentRepo: attachmentRepo, attachmentURLs: attachmentURLs, plans: plans}
 }
 
 func (s *groupService) Create(ctx context.Context, userID int64, req dto.CreateGroupRequest) (*dto.GroupResponse, error) {
@@ -249,6 +250,9 @@ func (s *groupService) Update(ctx context.Context, userID int64, role enum.UserR
 	if group.Status == enum.GroupStatusClosed {
 		return nil, exception.ErrGroupClosed
 	}
+	if !group.IsActiveAt(time.Now()) {
+		return nil, exception.ErrGroupInactive
+	}
 	if req.Title != nil {
 		group.Title = *req.Title
 	}
@@ -285,6 +289,9 @@ func (s *groupService) ChangeCover(ctx context.Context, userID int64, role enum.
 	if group.Status == enum.GroupStatusClosed {
 		return nil, exception.ErrGroupClosed
 	}
+	if !group.IsActiveAt(time.Now()) {
+		return nil, exception.ErrGroupInactive
+	}
 	att, err := s.attachmentRepo.FindByID(ctx, coverAttachmentID)
 	if err != nil {
 		return nil, err
@@ -307,10 +314,7 @@ func (s *groupService) ChangeCover(ctx context.Context, userID int64, role enum.
 }
 
 func (s *groupService) Archive(ctx context.Context, userID int64, role enum.UserRole, groupID int64) error {
-	if _, err := s.ownedGroup(ctx, userID, role, groupID); err != nil {
-		return err
-	}
-	return s.groups.SetStatus(ctx, groupID, enum.GroupStatusSettling)
+	return s.plans.ChangeStatus(ctx, userID, groupID, role, enum.GroupStatusSettling)
 }
 
 func (s *groupService) Delete(ctx context.Context, userID int64, role enum.UserRole, groupID int64) error {
@@ -511,10 +515,7 @@ func (s *groupService) ChangeStatus(ctx context.Context, userID int64, role enum
 	if !req.Status.IsValid() {
 		return nil, exception.ErrGroupInvalidStatus
 	}
-	if _, err := s.ownedGroup(ctx, userID, role, groupID); err != nil {
-		return nil, err
-	}
-	if err := s.groups.SetStatus(ctx, groupID, req.Status); err != nil {
+	if err := s.plans.ChangeStatus(ctx, userID, groupID, role, req.Status); err != nil {
 		return nil, err
 	}
 	group, count, err := s.groups.FindByID(ctx, groupID)

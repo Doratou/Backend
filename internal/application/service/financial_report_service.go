@@ -23,10 +23,11 @@ type financialReportService struct {
 	users   domainDB.UserRepository
 	readTrx database.TrxManager
 	urls    adapter.AttachmentURLResolver
+	plans   domainDB.GroupPlanRepository
 }
 
-func NewFinancialReportService(repo domainDB.FinancialReportRepository, users domainDB.UserRepository, readTrx database.TrxManager, urls adapter.AttachmentURLResolver) adapter.FinancialReportService {
-	return &financialReportService{repo: repo, users: users, readTrx: readTrx, urls: urls}
+func NewFinancialReportService(repo domainDB.FinancialReportRepository, users domainDB.UserRepository, readTrx database.TrxManager, urls adapter.AttachmentURLResolver, plans domainDB.GroupPlanRepository) adapter.FinancialReportService {
+	return &financialReportService{repo: repo, users: users, readTrx: readTrx, urls: urls, plans: plans}
 }
 
 func (s *financialReportService) readGroup(ctx context.Context, userID, groupID int64, read func(context.Context, dto.FinancialReportContext) error) error {
@@ -202,34 +203,51 @@ func (s *financialReportService) settlementPlan(ctx context.Context, userID, gro
 	var ledger *finance.Ledger
 	var members []entity.GroupMember
 	var positions []finance.Position
+	var snapshot *entity.GroupSettlementSnapshot
 	err := s.readGroup(ctx, userID, groupID, func(txCtx context.Context, scope dto.FinancialReportContext) error {
 		var err error
-		ledger, err = loadFinancialLedger(txCtx, s.repo, groupID)
-		if err != nil {
-			return err
+		report = dto.SettlementReportContext{FinancialReportContext: scope,
+			CanRegisterPayments: scope.GroupStatus != enum.GroupStatusClosed, IsFinal: scope.GroupStatus == enum.GroupStatusClosed}
+		if report.IsFinal && s.plans != nil {
+			snapshot, err = s.plans.FindSettlementSnapshot(txCtx, groupID)
+			if err != nil {
+				return err
+			}
 		}
-		positions, err = ledger.Positions()
-		if err != nil {
-			return financialCalculationError(err)
+		if snapshot != nil {
+			positions = snapshot.Positions
+			report.BalanceRevision, report.IsOptimal = snapshot.BalanceRevision, snapshot.IsOptimal
+		} else {
+			ledger, err = loadFinancialLedger(txCtx, s.repo, groupID)
+			if err != nil {
+				return err
+			}
+			positions, err = ledger.Positions()
+			if err != nil {
+				return financialCalculationError(err)
+			}
+			report.BalanceRevision = ledger.Revision()
 		}
 		ids := make([]int64, 0, len(positions))
 		for _, position := range positions {
 			ids = append(ids, position.MemberID)
 		}
 		members, err = s.repo.ListMembers(txCtx, groupID, ids)
-		report = dto.SettlementReportContext{FinancialReportContext: scope, BalanceRevision: ledger.Revision(),
-			CanRegisterPayments: scope.GroupStatus != enum.GroupStatusClosed}
 		return err
 	})
 	if err != nil {
 		return report, nil, nil, nil, err
 	}
+	if snapshot != nil {
+		return report, positions, snapshot.Edges, members, nil
+	}
 	solverCtx, cancel := context.WithTimeout(ctx, settlementOptimizationTimeout)
 	defer cancel()
-	edges, err := finance.MinimumTransfers(solverCtx, positions)
+	edges, optimal, err := finance.SettlementTransfers(solverCtx, positions)
 	if err != nil {
 		return report, nil, nil, nil, financialCalculationError(err)
 	}
+	report.IsOptimal = optimal
 	return report, positions, edges, members, nil
 }
 

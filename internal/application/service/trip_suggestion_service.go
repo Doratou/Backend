@@ -15,6 +15,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	domain_repo "github.com/Doratou/Backend/internal/domain/repository/DB"
+	"github.com/Doratou/Backend/internal/infrastructure/database"
 )
 
 const (
@@ -49,6 +50,8 @@ type tripSuggestionService struct {
 	weather    WeatherService
 	repository domain_repo.TripSuggestionRepository
 	model      string
+	plans      *GroupPlanService
+	trx        database.TrxManager
 }
 
 func NewTripSuggestionService(
@@ -56,12 +59,16 @@ func NewTripSuggestionService(
 	weather WeatherService,
 	repository domain_repo.TripSuggestionRepository,
 	model string,
+	plans *GroupPlanService,
+	trx database.TrxManager,
 ) adapter.TripSuggestionService {
 	return &tripSuggestionService{
 		llm:        llm,
 		weather:    weather,
 		repository: repository,
 		model:      model,
+		plans:      plans,
+		trx:        trx,
 	}
 }
 
@@ -70,6 +77,9 @@ func (s *tripSuggestionService) SuggestItems(
 	groupID, userID int64,
 	req dto.TripSuggestionRequest,
 ) (*dto.TripSuggestionResponse, error) {
+	if err := s.plans.CheckHamyar(ctx, userID, groupID); err != nil {
+		return nil, err
+	}
 	req.CityName = strings.TrimSpace(req.CityName)
 
 	if req.CityName == "" {
@@ -250,7 +260,12 @@ func (s *tripSuggestionService) SuggestItems(
 		Items:           items,
 	}
 
-	if err := s.repository.Create(ctx, suggestion); err != nil {
+	if err := s.trx.WithTransaction(ctx, func(tx context.Context) error {
+		if err := s.plans.ConsumeHamyar(tx, userID, groupID); err != nil {
+			return err
+		}
+		return s.repository.Create(tx, suggestion)
+	}); err != nil {
 		return nil, fmt.Errorf("save trip suggestion: %w", err)
 	}
 
