@@ -13,6 +13,18 @@ type SettlementFilter struct {
 	Direction enum.SettlementDirection
 }
 
+type SettlementStatusCounts struct {
+	Pending   int64 `json:"pending"`
+	Confirmed int64 `json:"confirmed"`
+	Rejected  int64 `json:"rejected"`
+	Canceled  int64 `json:"canceled"`
+}
+
+type PersonalSettlementCounts struct {
+	Incoming SettlementStatusCounts `json:"incoming"`
+	Outgoing SettlementStatusCounts `json:"outgoing"`
+}
+
 type SettlementRepository interface {
 	FindGroupByID(ctx context.Context, id int64, exclusive bool) (*entity.Group, error)
 	FindMemberByUserID(ctx context.Context, groupID, userID int64) (*entity.GroupMember, error)
@@ -21,6 +33,7 @@ type SettlementRepository interface {
 	FindByID(ctx context.Context, groupID, id int64, lock bool) (*entity.Settlement, error)
 	FindGroupID(ctx context.Context, id int64) (int64, error)
 	List(ctx context.Context, groupID, memberID int64, filter SettlementFilter, limit, offset int) ([]*entity.Settlement, int64, error)
+	CountPersonalSettlements(ctx context.Context, groupID, memberID int64) (PersonalSettlementCounts, error)
 	Respond(ctx context.Context, groupID, id int64, status enum.SettlementStatus, legs []finance.Transfer) error
 	DeletePending(ctx context.Context, groupID, id int64) error
 	FindAttachmentsByIDs(ctx context.Context, ids []int64) ([]*entity.Attachment, error)

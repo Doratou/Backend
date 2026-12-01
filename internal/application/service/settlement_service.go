@@ -49,8 +49,7 @@ func (s *settlementService) withGroup(ctx context.Context, userID, groupID int64
 		if err != nil {
 			return err
 		}
-		if write && (group.Status == enum.GroupStatusClosed ||
-			(group.SettlementDeadlineAt != nil && !group.SettlementDeadlineAt.After(time.Now()))) {
+		if write && !group.AcceptsSettlementAt(time.Now()) {
 			return exception.ErrSettlementGroupClosed
 		}
 		return fn(tx, group, member)
@@ -157,7 +156,7 @@ func (s *settlementService) validateAttachments(ctx context.Context, userID, gro
 }
 
 func activeSettlementMember(m *entity.GroupMember) bool {
-	return m != nil && m.Status == enum.GroupMemberStatusActive && m.LeftAt == nil
+	return m != nil && m.IsActive()
 }
 
 func settlementText(text *string, max int) bool {
@@ -210,6 +209,10 @@ func (s *settlementService) List(ctx context.Context, userID, groupID int64, req
 		if err != nil {
 			return err
 		}
+		counts, err := s.repo.CountPersonalSettlements(tx, groupID, member.ID)
+		if err != nil {
+			return err
+		}
 		items := make([]dto.SettlementResponse, 0, len(payments))
 		ptrs := make([]*dto.SettlementResponse, len(payments))
 		for _, payment := range payments {
@@ -224,7 +227,7 @@ func (s *settlementService) List(ctx context.Context, userID, groupID int64, req
 		if err := s.resolveURLs(tx, userID, payments, ptrs); err != nil {
 			return err
 		}
-		res = dto.SettlementListResponse{Items: items, Pagination: dto.ExpensePaginationResponse{Page: page, Limit: limit, Total: total}}
+		res = dto.SettlementListResponse{Items: items, Pagination: dto.ExpensePaginationResponse{Page: page, Limit: limit, Total: total}, Counts: counts}
 		return nil
 	})
 	if err != nil {

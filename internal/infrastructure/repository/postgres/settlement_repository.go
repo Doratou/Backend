@@ -61,11 +61,46 @@ func (r *settlementRepository) Create(ctx context.Context, payment *entity.Settl
 
 func (r *settlementRepository) preloads(db *gorm.DB) *gorm.DB {
 	return db.Preload("FromMember").Preload("ToMember").
-		Preload("FromMember.User", func(db *gorm.DB) *gorm.DB { return db.Unscoped().Select("id", "name", "avatar_attachment_id") }).
-		Preload("ToMember.User", func(db *gorm.DB) *gorm.DB { return db.Unscoped().Select("id", "name", "avatar_attachment_id") }).
+		Preload("FromMember.User", preloadFinancialUser).
+		Preload("ToMember.User", preloadFinancialUser).
 		Preload("Attachments", func(db *gorm.DB) *gorm.DB {
 			return db.Where("type = ?", enum.AttachmentTypeSettlementReceipt).Order("id ASC")
 		})
+}
+
+func (r *settlementRepository) CountPersonalSettlements(ctx context.Context, groupID, memberID int64) (domainDB.PersonalSettlementCounts, error) {
+	counts, err := countPersonalSettlements(r.getDB(ctx), groupID, memberID)
+	return counts, settlementPersistenceError(err)
+}
+
+func countPersonalSettlements(db *gorm.DB, groupID, memberID int64) (domainDB.PersonalSettlementCounts, error) {
+	var rows []struct {
+		Outgoing bool
+		Status   enum.SettlementStatus
+		Count    int64
+	}
+	err := db.Model(&entity.Settlement{}).
+		Select("from_member_id = ? AS outgoing, status, count(*) AS count", memberID).
+		Where("group_id = ? AND (from_member_id = ? OR to_member_id = ?)", groupID, memberID, memberID).
+		Group("1, status").Scan(&rows).Error
+	var counts domainDB.PersonalSettlementCounts
+	for _, row := range rows {
+		direction := &counts.Incoming
+		if row.Outgoing {
+			direction = &counts.Outgoing
+		}
+		switch row.Status {
+		case enum.SettlementStatusPending:
+			direction.Pending = row.Count
+		case enum.SettlementStatusSuccess:
+			direction.Confirmed = row.Count
+		case enum.SettlementStatusReject:
+			direction.Rejected = row.Count
+		case enum.SettlementStatusCanceled:
+			direction.Canceled = row.Count
+		}
+	}
+	return counts, err
 }
 
 func (r *settlementRepository) FindByID(ctx context.Context, groupID, id int64, lock bool) (*entity.Settlement, error) {

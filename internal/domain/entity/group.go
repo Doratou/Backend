@@ -34,3 +34,7 @@ func (Group) TableName() string { return "groups" }
 func (g *Group) IsActiveAt(now time.Time) bool {
 	return g.Status == enum.GroupStatusActive && (g.PremiumUntil == nil || g.PremiumUntil.After(now))
 }
+
+func (g *Group) AcceptsSettlementAt(now time.Time) bool {
+	return g.Status != enum.GroupStatusClosed && (g.SettlementDeadlineAt == nil || g.SettlementDeadlineAt.After(now))
+}
