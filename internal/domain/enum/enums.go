@@ -332,18 +332,19 @@ func (e ExpenseSplitType) IsValid() bool {
 	}
 }
 
-// ExpenseListScope enum values: "all", "created_by_me", "owed_by_me".
+// ExpenseListScope enum values: "all", "created_by_me", "owed_by_me", "participated_by_me".
 type ExpenseListScope string
 
 const (
-	ExpenseListScopeAll         ExpenseListScope = "all"
-	ExpenseListScopeCreatedByMe ExpenseListScope = "created_by_me"
-	ExpenseListScopeOwedByMe    ExpenseListScope = "owed_by_me"
+	ExpenseListScopeAll              ExpenseListScope = "all"
+	ExpenseListScopeCreatedByMe      ExpenseListScope = "created_by_me"
+	ExpenseListScopeOwedByMe         ExpenseListScope = "owed_by_me"
+	ExpenseListScopeParticipatedByMe ExpenseListScope = "participated_by_me"
 )
 
 func (e ExpenseListScope) IsValid() bool {
 	switch e {
-	case ExpenseListScopeAll, ExpenseListScopeCreatedByMe, ExpenseListScopeOwedByMe:
+	case ExpenseListScopeAll, ExpenseListScopeCreatedByMe, ExpenseListScopeOwedByMe, ExpenseListScopeParticipatedByMe:
 		return true
 	default:
 		return false

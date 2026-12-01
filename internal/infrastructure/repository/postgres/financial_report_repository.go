@@ -51,10 +51,12 @@ func (r *financialReportRepository) ListMembers(ctx context.Context, groupID int
 	}
 	var members []entity.GroupMember
 	err := r.getDB(ctx).Where("group_id = ? AND id IN ?", groupID, ids).
-		Preload("User", func(db *gorm.DB) *gorm.DB {
-			return db.Unscoped().Select("id", "name", "avatar_attachment_id")
-		}).Order("id ASC").Find(&members).Error
+		Preload("User", preloadFinancialUser).Order("id ASC").Find(&members).Error
 	return members, financialReportPersistenceError(err)
+}
+
+func preloadFinancialUser(db *gorm.DB) *gorm.DB {
+	return db.Unscoped().Select("id", "name", "avatar_attachment_id")
 }
 
 func (r *financialReportRepository) ListExpenseShares(ctx context.Context, groupID, fromMemberID, toMemberID int64, limit, offset int) ([]domainDB.ExpenseReportShare, int64, error) {

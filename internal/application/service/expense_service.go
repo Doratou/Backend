@@ -277,6 +277,9 @@ func (s *expenseService) replaceAttachments(ctx context.Context, userID int64, e
 	if ids == nil {
 		return nil
 	}
+	if len(*ids) > 5 {
+		return exception.ErrExpenseTooManyAttachments
+	}
 	seen := make(map[int64]struct{}, len(*ids))
 	for _, id := range *ids {
 		if id <= 0 {
@@ -313,14 +316,30 @@ func (s *expenseService) replaceAttachments(ctx context.Context, userID int64, e
 }
 
 func (s *expenseService) resolveExpenseURLs(ctx context.Context, userID int64, items []*dto.ExpenseResponse) error {
-	ids := make([]int64, 0)
+	ids := make(map[int64]struct{})
+	var participants []*dto.ExpenseParticipantResponse
 	for _, item := range items {
-		ids = append(ids, item.AttachmentIDs...)
+		for _, id := range item.AttachmentIDs {
+			ids[id] = struct{}{}
+		}
+		participants = append(participants, item.PaidByMember)
+		for _, share := range item.Shares {
+			participants = append(participants, share.Member)
+		}
+	}
+	for _, participant := range participants {
+		if participant != nil && participant.AvatarAttachmentID != nil {
+			ids[*participant.AvatarAttachmentID] = struct{}{}
+		}
 	}
 	if len(ids) == 0 {
 		return nil
 	}
-	urls, err := s.attachmentURLs.ResolveAccessURLs(ctx, userID, ids)
+	attachmentIDs := make([]int64, 0, len(ids))
+	for id := range ids {
+		attachmentIDs = append(attachmentIDs, id)
+	}
+	urls, err := s.attachmentURLs.ResolveAccessURLs(ctx, userID, attachmentIDs)
 	if err != nil {
 		return err
 	}
@@ -328,6 +347,13 @@ func (s *expenseService) resolveExpenseURLs(ctx context.Context, userID int64, i
 		for i := range item.Attachments {
 			if url := urls[item.Attachments[i].ID]; url != "" {
 				item.Attachments[i].AccessURL = &url
+			}
+		}
+	}
+	for _, participant := range participants {
+		if participant != nil && participant.AvatarAttachmentID != nil {
+			if url := urls[*participant.AvatarAttachmentID]; url != "" {
+				participant.AvatarURL = &url
 			}
 		}
 	}
@@ -357,7 +383,7 @@ func (s *expenseService) withGroupAccess(ctx context.Context, userID, groupID in
 		if err != nil {
 			return err
 		}
-		if member.Status != enum.GroupMemberStatusActive || member.LeftAt != nil {
+		if !member.IsActive() {
 			return exception.ErrExpenseForbidden
 		}
 		if write && !group.IsActiveAt(time.Now()) {
