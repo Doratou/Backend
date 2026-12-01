@@ -39,6 +39,10 @@ body:json {
 }
 
 docs {
+  ## Confirming reserved files
+
+  Submit each returned upload key with the same type and group ID used to presign. Each item is confirmed independently. Use `items` and `failures` to track successes and failures. The attachment response includes the stored object details.
+
   ## Settlement receipt access
 
   SETTLEMENT_RECEIPT is always private. Unbound files are uploader-only. Bound PENDING/CANCELED files are visible only to the active sender/recipient; SUCCESS/REJECT files are visible to all active group members. Former/inactive members have no access. This applies to metadata, streams, batch URLs, ZIP and group lists. No owner/admin override. Direct deletion of any bound payment receipt returns 409 SETTLEMENT_RECEIPT_LOCKED; delete its PENDING payment first. No receipt edits are supported.

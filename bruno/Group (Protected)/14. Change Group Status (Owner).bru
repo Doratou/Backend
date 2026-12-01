@@ -37,7 +37,7 @@ docs {
   | `SETTLING` | Frozen | Allowed |
   | `CLOSED` | Frozen | Frozen |
 
-  Active members can read history in all three states. Close the group after all pending payments have been resolved. Existing group rows with the former status `INACTIVE` migrate to `SETTLING`. Member and poll statuses use their own enums.
+  The owner can start settlement early. A premium group also enters `SETTLING` automatically at its expiry. The seven-day period allows payments and settlement receipts. Active members can read history in all three states. To close early, resolve all pending payments first. At the deadline, the server cancels any remaining payments and freezes the final settlement graph. Use **Group Premium / 01. Get Group Plan** for `premium_until` and `settlement_deadline_at`.
 
   200 success envelope with the existing GroupResponse. status contains the new state. archived_at records transition to SETTLING, closed_at records transition to CLOSED (omitted before closure). No settlement is auto-confirmed. Closing a group with remaining net debts is permitted once no PENDING payment remains; this endpoint does not enforce zero debt.
 

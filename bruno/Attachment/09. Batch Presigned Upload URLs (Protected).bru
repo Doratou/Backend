@@ -51,6 +51,10 @@ body:json {
 }
 
 docs {
+  ## Upload sizes and quota
+
+  Each signed PUT requires the exact raw byte count supplied in its item's `file_size_bytes`. Group files reserve space in one operation. If any item exceeds its pool, the batch returns `409 GROUP_STORAGE_CAPACITY`. Confirm each item with its own object key, type and group ID.
+
   ## Settlement receipt access
 
   SETTLEMENT_RECEIPT is always private. Unbound files are uploader-only. Bound PENDING/CANCELED files are visible only to the active sender/recipient; SUCCESS/REJECT files are visible to all active group members. Former/inactive members have no access. This applies to metadata, streams, batch URLs, ZIP and group lists. No owner/admin override. Direct deletion of any bound payment receipt returns 409 SETTLEMENT_RECEIPT_LOCKED; delete its PENDING payment first. No receipt edits are supported.
@@ -82,7 +86,7 @@ docs {
 
   | Field | Type | Required | Description |
   | --- | --- | --- | --- |
-  | `files` | `array` | Yes | Array of presigned upload requests (max 50) |
+  | `items` | `array` | Yes | Array of presigned upload requests (max 50) |
   | `files[].filename` | `string` | Yes | Original file name |
   | `files[].type` | `string` | Yes | Attachment type |
   | `files[].file_size_bytes` | `int64` | Yes | File size in bytes |
@@ -103,7 +107,7 @@ docs {
           "filename": "photo.jpg",
           "upload_url": "https://storage.example.com/uploads/raw-key.jpg?X-Amz-Signature=...",
           "object_key": "raw-key.jpg",
-          "expires_at": "2026-11-02T19:15:00Z"
+          "expires_in_seconds": 900
         }
       ]
     }

@@ -27,4 +27,5 @@ var (
 	ErrExpenseDuplicateMembers     = &AppError{Code: "EXPENSE_DUPLICATE_MEMBERS", Message: "shares must not contain duplicate member IDs", HTTPStatus: http.StatusBadRequest, Err: ErrDomainExpenseDuplicateMembers}
 	ErrExpenseParticipantNotFound  = &AppError{Code: "EXPENSE_PARTICIPANT_NOT_FOUND", Message: "a selected participant does not belong to this group's current or former members", HTTPStatus: http.StatusNotFound, Err: ErrDomainExpenseParticipantNotFound}
 	ErrExpenseDuplicateAttachments = &AppError{Code: "EXPENSE_DUPLICATE_ATTACHMENTS", Message: "attachment_ids must not contain duplicate IDs", HTTPStatus: http.StatusBadRequest, Err: ErrDomainExpenseDuplicateAttachments}
+	ErrExpenseTooManyAttachments   = &AppError{Code: "EXPENSE_TOO_MANY_ATTACHMENTS", Message: "an expense can have at most 5 receipt files", HTTPStatus: http.StatusBadRequest}
 )

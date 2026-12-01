@@ -1,9 +1,11 @@
 package dto
 
 import (
+	"time"
+
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
-	"time"
+	domainDB "github.com/Doratou/Backend/internal/domain/repository/DB"
 )
 
 type CreateSettlementRequest struct {
@@ -11,7 +13,7 @@ type CreateSettlementRequest struct {
 	AmountToman   int64      `json:"amount_toman" binding:"required,gt=0"`
 	PaidAt        *time.Time `json:"paid_at"`
 	Note          *string    `json:"note" binding:"omitempty,max=2000"`
-	AttachmentIDs []int64    `json:"attachment_ids" binding:"max=100,dive,gt=0"`
+	AttachmentIDs []int64    `json:"attachment_ids" binding:"max=1,dive,gt=0"`
 }
 
 type ListSettlementsRequest struct {
@@ -22,10 +24,11 @@ type ListSettlementsRequest struct {
 }
 
 type SettlementMemberResponse struct {
-	MemberID  int64   `json:"member_id"`
-	UserID    int64   `json:"user_id"`
-	Name      string  `json:"name"`
-	AvatarURL *string `json:"avatar_url"`
+	MemberID       int64   `json:"member_id"`
+	UserID         int64   `json:"user_id"`
+	Name           string  `json:"name"`
+	AvatarURL      *string `json:"avatar_url"`
+	IsFormerMember bool    `json:"is_former_member"`
 }
 
 type SettlementWarning struct {
@@ -60,12 +63,13 @@ type SettlementResponse struct {
 }
 
 type SettlementListResponse struct {
-	Items      []SettlementResponse      `json:"items"`
-	Pagination ExpensePaginationResponse `json:"pagination"`
+	Items      []SettlementResponse              `json:"items"`
+	Pagination ExpensePaginationResponse         `json:"pagination"`
+	Counts     domainDB.PersonalSettlementCounts `json:"counts"`
 }
 
 func ToSettlementResponse(payment *entity.Settlement, group *entity.Group, member *entity.GroupMember) SettlementResponse {
-	frozen := group.Status == enum.GroupStatusClosed
+	frozen := !group.AcceptsSettlementAt(time.Now())
 	pending := payment.Status == enum.SettlementStatusPending && !frozen
 	res := SettlementResponse{ID: payment.ID, GroupID: payment.GroupID, FromMemberID: payment.FromMemberID, ToMemberID: payment.ToMemberID,
 		AmountToman: payment.AmountToman, Status: payment.Status, Note: payment.Note, PaidAt: payment.PaidAt, ConfirmedAt: payment.ConfirmedAt, RejectedAt: payment.RejectedAt,
@@ -84,7 +88,8 @@ func ToSettlementResponse(payment *entity.Settlement, group *entity.Group, membe
 		if pair.source.User != nil {
 			pair.target.Name = pair.source.User.Name
 		}
-		if pair.source.Status != enum.GroupMemberStatusActive || pair.source.LeftAt != nil {
+		pair.target.IsFormerMember = !pair.source.IsActive()
+		if pair.target.IsFormerMember {
 			res.IsExternal = true
 		}
 	}

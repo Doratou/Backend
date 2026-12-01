@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"slices"
 	"time"
 
 	"github.com/Doratou/Backend/bootstrap"
@@ -140,174 +141,88 @@ func SeedManualTestData(ctx context.Context, db database.Database, h hasher.Hash
 	now := time.Now()
 	yesterday := now.Add(-24 * time.Hour)
 	threeDaysAgo := now.Add(-72 * time.Hour)
-	sevenDaysAgo := now.Add(-7 * 24 * time.Hour)
 
-	// =========================================================================
-	// 3. Seed Comprehensive Group Matrix (Heavily involving User 1 and User 2)
-	// =========================================================================
-
-	// --- Group 1: User 1 is Owner, Active, large group with User 2 and other members ---
-	g1Desc := "سفر تابستانی شمال ۱۴۰۳ - مدیریت مشترک هزینه‌ها و گالری عکس‌ها (مالک: کاربر ۱)"
-	g1, err := getOrCreateGroup(gdb, "سفر شمال تابستان ۱۴۰۳", &g1Desc, primaryUserID, enum.GroupStatusActive, nil)
-	if err != nil {
-		return fmt.Errorf("seed group 1: %w", err)
+	type groupFixture struct {
+		title, description   string
+		owner, previousOwner int64
+		active               []int64
+		departed             map[int64]*time.Time
+		settling             bool
 	}
-	_ = upsertGroupMember(gdb, g1.ID, primaryUserID, enum.GroupMemberStatusActive, nil)
-	_ = upsertGroupMember(gdb, g1.ID, adminUserID, enum.GroupMemberStatusActive, nil)
-	if alice != nil {
-		_ = upsertGroupMember(gdb, g1.ID, alice.ID, enum.GroupMemberStatusActive, nil)
-	}
-	if bob != nil {
-		_ = upsertGroupMember(gdb, g1.ID, bob.ID, enum.GroupMemberStatusActive, nil)
-	}
-	if sara != nil {
-		_ = upsertGroupMember(gdb, g1.ID, sara.ID, enum.GroupMemberStatusActive, nil)
-	}
-	if reza != nil {
-		_ = upsertGroupMember(gdb, g1.ID, reza.ID, enum.GroupMemberStatusActive, nil)
-	}
-	if charlie != nil {
-		// Charlie is a departed/inactive member
-		_ = upsertGroupMember(gdb, g1.ID, charlie.ID, enum.GroupMemberStatusInactive, &yesterday)
-	}
-
-	// --- Group 2: User 1 is Owner, Active, Roommates flat squad ---
-	g2Desc := "خرج و مخارج همخونه‌ها و خریدهای سوپرمارکتی آپارتمان ۵ (مالک: کاربر ۱)"
-	g2, err := getOrCreateGroup(gdb, "خرج و مخارج همخونه‌ها", &g2Desc, primaryUserID, enum.GroupStatusActive, nil)
-	if err != nil {
-		return fmt.Errorf("seed group 2: %w", err)
-	}
-	_ = upsertGroupMember(gdb, g2.ID, primaryUserID, enum.GroupMemberStatusActive, nil)
-	_ = upsertGroupMember(gdb, g2.ID, adminUserID, enum.GroupMemberStatusActive, nil)
-	if david != nil {
-		_ = upsertGroupMember(gdb, g2.ID, david.ID, enum.GroupMemberStatusActive, nil)
-	}
-	if nima != nil {
-		_ = upsertGroupMember(gdb, g2.ID, nima.ID, enum.GroupMemberStatusActive, nil)
-	}
-
-	// --- Group 3: User 1 is Single Solo Owner (Private Vault) ---
-	g3Desc := "صندوقچه و فضای کاملاً شخصی و انفرادی من (مالک: فقط کاربر ۱)"
-	g3, err := getOrCreateGroup(gdb, "صندوقچه شخصی من", &g3Desc, primaryUserID, enum.GroupStatusActive, nil)
-	if err != nil {
-		return fmt.Errorf("seed group 3: %w", err)
-	}
-	_ = upsertGroupMember(gdb, g3.ID, primaryUserID, enum.GroupMemberStatusActive, nil)
-
-	// --- Group 4: User 2 (Admin) is Owner; User 1 is a regular Member (NOT owner) ---
-	g4Desc := "تیم کوهنوردی توچال و دماوند - هماهنگی برنامه‌های هفتگی (مالک: ادمین، کاربر ۱ عضو عادی)"
-	g4, err := getOrCreateGroup(gdb, "تیم کوهنوردی توچال", &g4Desc, adminUserID, enum.GroupStatusActive, nil)
-	if err != nil {
-		return fmt.Errorf("seed group 4: %w", err)
-	}
-	_ = upsertGroupMember(gdb, g4.ID, adminUserID, enum.GroupMemberStatusActive, nil)
-	_ = upsertGroupMember(gdb, g4.ID, primaryUserID, enum.GroupMemberStatusActive, nil)
-	if bob != nil {
-		_ = upsertGroupMember(gdb, g4.ID, bob.ID, enum.GroupMemberStatusActive, nil)
-	}
-	if sina != nil {
-		_ = upsertGroupMember(gdb, g4.ID, sina.ID, enum.GroupMemberStatusActive, nil)
-	}
-	if mahsa != nil {
-		_ = upsertGroupMember(gdb, g4.ID, mahsa.ID, enum.GroupMemberStatusActive, nil)
+	fixtures := []groupFixture{
+		{
+			title: "سفر شمال تابستان ۱۴۰۳", description: "سفر تابستانی شمال ۱۴۰۳ - مدیریت مشترک هزینه‌ها و گالری عکس‌ها (مالک: کاربر ۱)",
+			owner: primaryUserID, active: []int64{adminUserID, alice.ID, bob.ID, sara.ID, reza.ID},
+			departed: map[int64]*time.Time{charlie.ID: &yesterday},
+		},
+		{
+			title: "خرج و مخارج همخونه‌ها", description: "خرج و مخارج همخونه‌ها و خریدهای سوپرمارکتی آپارتمان ۵ (مالک: کاربر ۱)",
+			owner: david.ID, previousOwner: primaryUserID, active: []int64{nima.ID},
+		},
+		{
+			title: "صندوقچه شخصی من", description: "صندوقچه و فضای کاملاً شخصی و انفرادی من (مالک: فقط کاربر ۱)",
+			owner: charlie.ID, previousOwner: primaryUserID,
+		},
+		{
+			title: "تیم کوهنوردی توچال", description: "تیم کوهنوردی توچال و دماوند - هماهنگی برنامه‌های هفتگی (مالک: ادمین، کاربر ۱ عضو عادی)",
+			owner: adminUserID, active: []int64{bob.ID, sina.ID, mahsa.ID},
+		},
+		{
+			title: "پروژه مشترک دانشگاهی", description: "مستندات و هزینه‌های خرید قطعات پروژه فارغ‌التحصیلی (مالک: آلیس)",
+			owner: alice.ID, active: []int64{reza.ID, nima.ID},
+		},
+		{
+			title: "کافه گردی بچه‌های ورودی ۹۸", description: "دورهمی قدیمی دانشگاه (کاربر ۱ قبلاً عضو بوده و ترک کرده است)",
+			owner: sara.ID, previousOwner: bob.ID, departed: map[int64]*time.Time{primaryUserID: &threeDaysAgo},
+		},
+		{
+			title: "تیم زیرساخت کلود و سرورها", description: "تیم محرمانه زیرساخت کلود و دواپس (کاربر ۱ به این گروه دسترسی ندارد - Outsider)",
+			owner: mahsa.ID, previousOwner: adminUserID, active: []int64{david.ID, sina.ID},
+		},
+		{
+			title: "هکاتون استارتاپی پاییز ۱۴۰۲", description: "گروه آرشیو و فریز شده پس از پایان مسابقات هکاتون (وضعیت: غیرفعال)",
+			owner: userMap["admin@test.com"].ID, previousOwner: primaryUserID,
+			active: []int64{userMap["m9652973@gmail.com"].ID}, settling: true,
+		},
 	}
 
-	// --- Group 5: Third-party Owner (Alice); both User 1 and User 2 are regular Members ---
-	var g5OwnerID int64 = primaryUserID
-	if alice != nil {
-		g5OwnerID = alice.ID
-	}
-	g5Desc := "مستندات و هزینه‌های خرید قطعات پروژه فارغ‌التحصیلی (مالک: آلیس)"
-	g5, err := getOrCreateGroup(gdb, "پروژه مشترک دانشگاهی", &g5Desc, g5OwnerID, enum.GroupStatusActive, nil)
-	if err != nil {
-		return fmt.Errorf("seed group 5: %w", err)
-	}
-	_ = upsertGroupMember(gdb, g5.ID, g5OwnerID, enum.GroupMemberStatusActive, nil)
-	_ = upsertGroupMember(gdb, g5.ID, primaryUserID, enum.GroupMemberStatusActive, nil)
-	_ = upsertGroupMember(gdb, g5.ID, adminUserID, enum.GroupMemberStatusActive, nil)
-	if bob != nil {
-		_ = upsertGroupMember(gdb, g5.ID, bob.ID, enum.GroupMemberStatusActive, nil)
-	}
+	for _, fixture := range fixtures {
+		err := gdb.Transaction(func(tx *gorm.DB) error {
+			var existing entity.Group
+			err := tx.Unscoped().Where("title = ? AND created_by_user_id IN ?", fixture.title, []int64{fixture.owner, fixture.previousOwner}).First(&existing).Error
+			if err == nil {
+				return nil
+			}
+			if err != gorm.ErrRecordNotFound {
+				return err
+			}
+			group := entity.Group{Title: fixture.title, Description: &fixture.description, CreatedByUserID: fixture.owner, Status: enum.GroupStatusActive}
+			if err := tx.Create(&group).Error; err != nil {
+				return err
+			}
 
-	// --- Group 6: User 1 is an INACTIVE / LEFT Member (for testing left-member forbidden guard) ---
-	var g6OwnerID int64 = adminUserID
-	if bob != nil {
-		g6OwnerID = bob.ID
+			memIDs := append([]int64{fixture.owner}, fixture.active...)
+			slices.Sort(memIDs)
+			for _, id := range slices.Compact(memIDs) {
+				if err := upsertGroupMember(tx, group.ID, id, enum.GroupMemberStatusActive, nil); err != nil {
+					return err
+				}
+			}
+			for id, leftAt := range fixture.departed {
+				if err := upsertGroupMember(tx, group.ID, id, enum.GroupMemberStatusInactive, leftAt); err != nil {
+					return err
+				}
+			}
+			if fixture.settling {
+				return tx.Model(&group).Update("status", enum.GroupStatusSettling).Error
+			}
+			return nil
+		})
+		if err != nil {
+			log.Printf("[SEED NOTICE] Demo group %q was skipped: %v", fixture.title, err)
+		}
 	}
-	g6Desc := "دورهمی قدیمی دانشگاه (کاربر ۱ قبلاً عضو بوده و ترک کرده است)"
-	g6, err := getOrCreateGroup(gdb, "کافه گردی بچه‌های ورودی ۹۸", &g6Desc, g6OwnerID, enum.GroupStatusActive, nil)
-	if err != nil {
-		return fmt.Errorf("seed group 6: %w", err)
-	}
-	_ = upsertGroupMember(gdb, g6.ID, g6OwnerID, enum.GroupMemberStatusActive, nil)
-	if alice != nil {
-		_ = upsertGroupMember(gdb, g6.ID, alice.ID, enum.GroupMemberStatusActive, nil)
-	}
-	if sara != nil {
-		_ = upsertGroupMember(gdb, g6.ID, sara.ID, enum.GroupMemberStatusActive, nil)
-	}
-	// User 1 has LEFT this group
-	_ = upsertGroupMember(gdb, g6.ID, primaryUserID, enum.GroupMemberStatusInactive, &threeDaysAgo)
-
-	// --- Group 7: Secret DevOps Core Team — User 1 is an OUTSIDER (not a member at all) ---
-	g7Desc := "تیم محرمانه زیرساخت کلود و دواپس (کاربر ۱ به این گروه دسترسی ندارد - Outsider)"
-	g7, err := getOrCreateGroup(gdb, "تیم زیرساخت کلود و سرورها", &g7Desc, adminUserID, enum.GroupStatusActive, nil)
-	if err != nil {
-		return fmt.Errorf("seed group 7: %w", err)
-	}
-	_ = upsertGroupMember(gdb, g7.ID, adminUserID, enum.GroupMemberStatusActive, nil)
-	if david != nil {
-		_ = upsertGroupMember(gdb, g7.ID, david.ID, enum.GroupMemberStatusActive, nil)
-	}
-	if sina != nil {
-		_ = upsertGroupMember(gdb, g7.ID, sina.ID, enum.GroupMemberStatusActive, nil)
-	}
-
-	// --- Group 8: Archived / Inactive Group (for testing group freeze and read-only guards) ---
-	g8Desc := "گروه آرشیو و فریز شده پس از پایان مسابقات هکاتون (وضعیت: غیرفعال)"
-	g8, err := getOrCreateGroup(gdb, "هکاتون استارتاپی پاییز ۱۴۰۲", &g8Desc, primaryUserID, enum.GroupStatusSettling, &sevenDaysAgo)
-	if err != nil {
-		return fmt.Errorf("seed group 8: %w", err)
-	}
-	_ = upsertGroupMember(gdb, g8.ID, primaryUserID, enum.GroupMemberStatusActive, nil)
-	_ = upsertGroupMember(gdb, g8.ID, adminUserID, enum.GroupMemberStatusActive, nil)
-	if alice != nil {
-		_ = upsertGroupMember(gdb, g8.ID, alice.ID, enum.GroupMemberStatusActive, nil)
-	}
-	if reza != nil {
-		_ = upsertGroupMember(gdb, g8.ID, reza.ID, enum.GroupMemberStatusActive, nil)
-	}
-
-	log.Printf("[SEED TEST] Comprehensive test matrix populated successfully: 8 Groups covering Owner, Regular Member, Solo, Inactive Member, Outsider, and Archived states.")
 	return nil
-}
-
-func getOrCreateGroup(gdb *gorm.DB, title string, desc *string, creatorID int64, status enum.GroupStatus, archivedAt *time.Time) (*entity.Group, error) {
-	var g entity.Group
-	err := gdb.Where("title = ? AND created_by_user_id = ?", title, creatorID).First(&g).Error
-	if err == nil {
-		_ = gdb.Model(&g).Updates(map[string]interface{}{
-			"description": desc,
-			"status":      status,
-			"archived_at": archivedAt,
-		}).Error
-		return &g, nil
-	}
-	if err != nil && err != gorm.ErrRecordNotFound {
-		return nil, err
-	}
-
-	g = entity.Group{
-		Title:           title,
-		Description:     desc,
-		CreatedByUserID: creatorID,
-		Status:          status,
-		ArchivedAt:      archivedAt,
-	}
-	if err := gdb.Create(&g).Error; err != nil {
-		return nil, err
-	}
-	return &g, nil
 }
 
 func upsertGroupMember(gdb *gorm.DB, groupID, userID int64, status enum.GroupMemberStatus, leftAt *time.Time) error {

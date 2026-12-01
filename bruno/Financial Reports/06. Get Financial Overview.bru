@@ -1,0 +1,114 @@
+meta {
+  name: 06. Get Financial Overview
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/api/v1/groups/{{settlementGroupId}}/reports/overview
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  # Get Financial Overview
+
+  **Method** `GET`
+  **Endpoint** `/api/v1/groups/:groupID/reports/overview`
+  **Auth** Bearer access token
+
+  ## Description
+
+  Returns the totals and action flags for the group finance overview and the cards above the Expenses list. Totals cover the whole group history and do not depend on pagination or the selected expense filter. An active membership and account are required, including for site admins.
+
+  ## Request
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `Authorization` | String header | Yes | `Bearer <access-token>`. |
+  | `groupID` | Integer path parameter | Yes | Positive signed 64-bit group ID. Set `settlementGroupId` in Bruno Local. |
+
+  The request has no query parameters or body.
+
+  ## Response
+
+  **`200 OK`**. Ali paid 300,000 toman for dinner and has a 150,000 toman share. He received 100,000 toman from another member and confirmed it. The example also has a pending incoming receipt that does not affect the balance.
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "group_id": 10,
+      "group_status": "ACTIVE",
+      "viewer_member_id": 30,
+      "currency": "TOMAN",
+      "group_expenses_toman": 300000,
+      "my_expense_share_toman": 150000,
+      "my_expense_paid_toman": 300000,
+      "my_confirmed_sent_toman": 0,
+      "my_confirmed_received_toman": 100000,
+      "my_net_paid_toman": 200000,
+      "net_amount_toman": 50000,
+      "receipt_counts": {
+        "incoming": { "pending": 1, "confirmed": 1, "rejected": 0, "canceled": 0 },
+        "outgoing": { "pending": 0, "confirmed": 0, "rejected": 0, "canceled": 0 }
+      },
+      "can_create_expenses": true,
+      "can_register_payments": true,
+      "settlement_deadline_at": null
+    }
+  }
+  ```
+
+  ### Response fields
+
+  | Field | Meaning |
+  | --- | --- |
+  | `group_id`, `viewer_member_id` | Group ID and current viewer's membership ID. |
+  | `group_status` | `ACTIVE`, `SETTLING` or `CLOSED`. |
+  | `currency` | `TOMAN`. Money amounts use whole toman. |
+  | `group_expenses_toman` | Sum of all recorded, non-deleted expenses, including expenses paid by former members. |
+  | `my_expense_share_toman` | Sum of the viewer's saved expense shares, including their own share of expenses they paid. |
+  | `my_expense_paid_toman` | Sum of expenses originally paid by the viewer. |
+  | `my_confirmed_sent_toman`, `my_confirmed_received_toman` | Amounts of confirmed receipts sent and received by the viewer. Includes historical receipts involving former members. |
+  | `my_net_paid_toman` | Expense payments plus confirmed outgoing receipts minus confirmed incoming receipts. This value may be negative. |
+  | `net_amount_toman` | Outstanding simplified balance. Positive means the group owes the viewer, negative means the viewer owes the group. The live plan uses active memberships. Closed groups use the stored final plan when available. |
+  | `receipt_counts.incoming`, `receipt_counts.outgoing` | Personal counts by status. Use `pending`, `confirmed`, `rejected` and `canceled` in each direction. These counts cover all pages. |
+  | `can_create_expenses` | True while the group's active period permits new expenses. |
+  | `can_register_payments` | True while the group permits new receipts. |
+  | `settlement_deadline_at` | RFC 3339 cutoff for the payment window, or null until it starts. |
+
+  ## Frontend use
+
+  Use the simplified graph for the balance bars and suggested transfers. Use List Expenses with `limit=4` for recent expenses and List Settlements with `direction=incoming&status=PENDING&limit=3` for receipts awaiting the viewer's review. Use the incoming pending count for that queue and add both pending counts for the viewer's total pending receipts.
+
+  Refresh the overview and simplified graph after a receipt is confirmed. Only confirmed receipts enter the payment totals. Historical cash totals and the active settlement balance can differ when a participant has left. A group with no expenses or receipts returns zero totals and counts.
+
+  ## Errors
+
+  | HTTP | code | error | When |
+  | --- | --- | --- | --- |
+  | 400 | `BAD_REQUEST` | `bad request payload or parameters` | Invalid group ID. |
+  | 401 | `MISSING_TOKEN` | `authorization token is missing` | Bearer token is missing. |
+  | 401 | `TOKEN_INVALID` | `authorization token is invalid` | Bearer token is invalid. |
+  | 401 | `TOKEN_EXPIRED` | `authorization token has expired` | Bearer token has expired. |
+  | 401 | `TOKEN_REVOKED` | `authorization token has been revoked` | Bearer token has been revoked. |
+  | 403 | `USER_INACTIVE` | `user account is deactivated` | Caller account is inactive. |
+  | 403 | `FINANCIAL_REPORT_FORBIDDEN` | `only active group members can access financial reports` | Caller lacks active membership. |
+  | 404 | `USER_NOT_FOUND` | `user not found` | Caller account does not exist. |
+  | 404 | `GROUP_NOT_FOUND` | `group not found` | Group does not exist. |
+  | 422 | `FINANCIAL_AMOUNT_OUT_OF_RANGE` | `financial balance exceeds the supported range` | A total or balance exceeds the supported integer range. |
+  | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | A server dependency failed. |
+
+  ```json
+  {
+    "success": false,
+    "code": "FINANCIAL_REPORT_FORBIDDEN",
+    "error": "only active group members can access financial reports"
+  }
+  ```
+}

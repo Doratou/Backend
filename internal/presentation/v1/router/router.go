@@ -14,25 +14,31 @@ import (
 
 // Dependencies bundles all handlers and presentation dependencies needed to wire routes.
 type Dependencies struct {
-	AttachmentHandler  *handler.AttachmentHandler
-	AuthHandler        *handler.AuthHandler
-	UserHandler        *handler.UserHandler
-	CaptchaHandler     *handler.CaptchaHandler
-	AdminReportHandler *handler.AdminReportHandler
-	FriendshipHandler  *handler.FriendshipHandler
-	GroupHandler       *handler.GroupHandler
-	PollHandler        *handler.PollHandler
-	ChecklistHandler   *handler.ChecklistHandler
-	ExpenseHandler     *handler.ExpenseHandler
-	SettlementHandler  *handler.SettlementHandler
-	LuckyDrawHandler   *handler.LuckyDrawHandler
-	HamyarHandler      *handler.HamyarHandler
-	InviteHandler      *handler.InviteHandler
-	CaptchaService     adapter.CaptchaService
-	CaptchaEnabled     bool
-	TokenMaker         jwt.TokenMaker
-	TokenRepo          cache.AuthnTokenRepository
-	EmailFontFiles     fs.FS
+	AttachmentHandler      *handler.AttachmentHandler
+	AuthHandler            *handler.AuthHandler
+	UserHandler            *handler.UserHandler
+	CaptchaHandler         *handler.CaptchaHandler
+	AdminReportHandler     *handler.AdminReportHandler
+	FriendshipHandler      *handler.FriendshipHandler
+	GroupHandler           *handler.GroupHandler
+	GroupPlanHandler       *handler.GroupPlanHandler
+	PollHandler            *handler.PollHandler
+	ChecklistHandler       *handler.ChecklistHandler
+	ExpenseHandler         *handler.ExpenseHandler
+	SettlementHandler      *handler.SettlementHandler
+	FinancialReportHandler *handler.FinancialReportHandler
+	LuckyDrawHandler       *handler.LuckyDrawHandler
+	HamyarHandler          *handler.HamyarHandler
+	InviteHandler          *handler.InviteHandler
+	NotificationHandler    *handler.NotificationHandler
+	TokenPriceHandler      *handler.TokenPriceHandler
+	WalletHandler          *handler.WalletHandler
+	WSHandler              *handler.WSHandler
+	CaptchaService         adapter.CaptchaService
+	CaptchaEnabled         bool
+	TokenMaker             jwt.TokenMaker
+	TokenRepo              cache.AuthnTokenRepository
+	EmailFontFiles         fs.FS
 }
 
 // New builds the fully configured Gin engine with global middlewares and versioned routes.
@@ -55,7 +61,11 @@ func New(deps Dependencies) *gin.Engine {
 	var authMiddleware gin.HandlerFunc
 	var optionalAuthMiddleware gin.HandlerFunc
 	if deps.TokenMaker != nil && deps.TokenRepo != nil {
-		authMiddleware = middleware.Auth(deps.TokenMaker, deps.TokenRepo)
+		var hooks []gin.HandlerFunc
+		if deps.GroupPlanHandler != nil {
+			hooks = append(hooks, deps.GroupPlanHandler.AdvanceDueGroup)
+		}
+		authMiddleware = middleware.Auth(deps.TokenMaker, deps.TokenRepo, hooks...)
 		optionalAuthMiddleware = middleware.OptionalAuth(deps.TokenMaker, deps.TokenRepo)
 	}
 
@@ -65,6 +75,12 @@ func New(deps Dependencies) *gin.Engine {
 	}
 
 	v1 := engine.Group("/api/v1")
+	if deps.GroupPlanHandler != nil {
+		plans := v1.Group("/groups/:groupID", authMiddleware)
+		plans.GET("/plan", deps.GroupPlanHandler.Get)
+		plans.POST("/premium/quote", deps.GroupPlanHandler.Quote)
+		plans.POST("/premium/purchases", deps.GroupPlanHandler.Purchase)
+	}
 	RegisterAuthRoutes(v1, deps.AuthHandler, authMiddleware, captchaMiddleware)
 	if deps.UserHandler != nil {
 		RegisterUserRoutes(v1, deps.UserHandler, authMiddleware)
@@ -98,8 +114,23 @@ func New(deps Dependencies) *gin.Engine {
 	if deps.SettlementHandler != nil {
 		RegisterSettlementRoutes(v1, deps.SettlementHandler, authMiddleware)
 	}
+	if deps.FinancialReportHandler != nil {
+		RegisterFinancialReportRoutes(v1, deps.FinancialReportHandler, authMiddleware)
+	}
 	if deps.HamyarHandler != nil {
 		RegisterHamyarRoutes(v1, deps.HamyarHandler, authMiddleware)
+	}
+	if deps.NotificationHandler != nil {
+		RegisterNotificationRoutes(v1, deps.NotificationHandler, authMiddleware)
+	}
+	if deps.TokenPriceHandler != nil {
+		RegisterTokenPriceRoutes(v1, deps.TokenPriceHandler, authMiddleware)
+	}
+	if deps.WalletHandler != nil {
+		RegisterWalletRoutes(v1, deps.WalletHandler, authMiddleware)
+	}
+	if deps.WSHandler != nil {
+		RegisterWSRoutes(v1, deps.WSHandler, authMiddleware)
 	}
 
 	return engine

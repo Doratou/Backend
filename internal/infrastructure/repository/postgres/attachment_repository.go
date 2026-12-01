@@ -29,7 +29,7 @@ func (r *attachmentRepository) getDB(ctx context.Context) *gorm.DB {
 func (r *attachmentRepository) Create(ctx context.Context, attachment *entity.Attachment) error {
 	db := r.getDB(ctx)
 	if err := db.Create(attachment).Error; err != nil {
-		return exception.Wrap(exception.ErrInternal, err)
+		return settlementPersistenceError(err)
 	}
 	return nil
 }
@@ -40,7 +40,7 @@ func (r *attachmentRepository) CreateBatch(ctx context.Context, attachments []*e
 	}
 	db := r.getDB(ctx)
 	if err := db.Create(&attachments).Error; err != nil {
-		return exception.Wrap(exception.ErrInternal, err)
+		return settlementPersistenceError(err)
 	}
 	return nil
 }
@@ -304,7 +304,7 @@ func (r *attachmentRepository) DeleteByID(ctx context.Context, id int64) error {
 	db := r.getDB(ctx)
 	res := db.Where("id = ?", id).Delete(&entity.Attachment{})
 	if res.Error != nil {
-		return exception.Wrap(exception.ErrInternal, res.Error)
+		return settlementPersistenceError(res.Error)
 	}
 	if res.RowsAffected == 0 {
 		return exception.ErrAttachmentNotFound
@@ -319,7 +319,7 @@ func (r *attachmentRepository) DeleteByIDs(ctx context.Context, ids []int64) err
 	db := r.getDB(ctx)
 	res := db.Where("id IN (?)", ids).Delete(&entity.Attachment{})
 	if res.Error != nil {
-		return exception.Wrap(exception.ErrInternal, res.Error)
+		return settlementPersistenceError(res.Error)
 	}
 	return nil
 }
@@ -328,7 +328,7 @@ func (r *attachmentRepository) HardDeleteByID(ctx context.Context, id int64) err
 	db := r.getDB(ctx)
 	res := db.Unscoped().Where("id = ?", id).Delete(&entity.Attachment{})
 	if res.Error != nil {
-		return exception.Wrap(exception.ErrInternal, res.Error)
+		return settlementPersistenceError(res.Error)
 	}
 	if res.RowsAffected == 0 {
 		return exception.ErrAttachmentNotFound
@@ -343,7 +343,7 @@ func (r *attachmentRepository) HardDeleteByIDs(ctx context.Context, ids []int64)
 	db := r.getDB(ctx)
 	res := db.Unscoped().Where("id IN (?)", ids).Delete(&entity.Attachment{})
 	if res.Error != nil {
-		return exception.Wrap(exception.ErrInternal, res.Error)
+		return settlementPersistenceError(res.Error)
 	}
 	return nil
 }

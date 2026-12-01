@@ -1,0 +1,88 @@
+meta {
+  name: 06. Set Personal Reminder Completion
+  type: http
+  seq: 6
+}
+
+put {
+  url: {{baseUrl}}/api/v1/groups/{{checklistGroupId}}/checklist/items/{{checklistItemId}}/completion
+  body: json
+  auth: bearer
+}
+
+headers {
+  Content-Type: application/json
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "completed": true
+  }
+}
+
+docs {
+  # Set Personal Reminder Completion
+
+  - **Method** `PUT`
+  - **Endpoint** `/api/v1/groups/:groupID/checklist/items/:itemID/completion`
+  - **Auth** Bearer access token
+
+  ## Description
+
+  Checks off a PERSONAL reminder for the current member. Send `false` to uncheck it. Repeating the same request leaves the final state unchanged. The reminder stays visible to the group, and every member sees only their own completion state.
+
+  ## Request
+
+  | Field | Required | Meaning |
+  | --- | --- | --- |
+  | `Authorization` | Yes | `Bearer <access-token>`. |
+  | `Content-Type` | Yes | `application/json`. |
+  | `groupID` | Yes | Positive BIGINT group ID. Set `checklistGroupId` in Bruno Local. |
+  | `itemID` | Yes | Positive BIGINT ID of a PERSONAL checklist item. Set `checklistItemId` in Bruno Local. |
+  | `completed` | Yes | JSON boolean. `true` checks the reminder and `false` unchecks it. |
+
+  ## Response
+
+  **200 OK** returns the item in `data`. `data.my_completed` reflects the saved state and `data.can_set_completion` indicates write access. `assigned_to` stays `null` and the shared `updated_at` remains the same.
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "id": 13,
+      "title": "Warm clothes",
+      "type": "PERSONAL",
+      "created_by": {
+        "member_id": 3,
+        "user_id": 12,
+        "name": "Sara",
+        "avatar_url": null
+      },
+      "assigned_to": null,
+      "can_claim": false,
+      "can_release": false,
+      "can_delete": true,
+      "my_completed": true,
+      "can_set_completion": true,
+      "created_at": "2026-11-19T10:00:00Z",
+      "updated_at": "2026-11-19T10:00:00Z"
+    }
+  }
+  ```
+
+  ## Errors
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 400 | `BAD_REQUEST` | Invalid ID, missing `completed` or an invalid JSON body. |
+  | 401 | `MISSING_TOKEN`, `TOKEN_INVALID`, `TOKEN_EXPIRED` or `TOKEN_REVOKED` | Request authentication failed. |
+  | 403 | `CHECKLIST_FORBIDDEN` | The caller has no active membership in the group. |
+  | 403 | `USER_INACTIVE` | The caller's account is inactive. |
+  | 404 | `GROUP_NOT_FOUND`, `USER_NOT_FOUND` or `CHECKLIST_ITEM_NOT_FOUND` | The group, caller or item is missing. An item in another group also returns `CHECKLIST_ITEM_NOT_FOUND`. |
+  | 409 | `CHECKLIST_GROUP_INACTIVE` | The group is frozen. |
+  | 409 | `CHECKLIST_ITEM_NOT_PERSONAL` | The item is a GROUP item. |
+}

@@ -37,6 +37,13 @@ func (u UserStatus) IsValid() bool {
 // GroupStatus enum values: "ACTIVE", "SETTLING", "CLOSED".
 type GroupStatus string
 
+type GroupPlan string
+
+const (
+	GroupPlanFree    GroupPlan = "FREE"
+	GroupPlanPremium GroupPlan = "PREMIUM"
+)
+
 const (
 	GroupStatusActive   GroupStatus = "ACTIVE"
 	GroupStatusSettling GroupStatus = "SETTLING"
@@ -325,23 +332,31 @@ func (e ExpenseSplitType) IsValid() bool {
 	}
 }
 
-// ExpenseListScope enum values: "all", "created_by_me", "owed_by_me".
+// ExpenseListScope enum values: "all", "created_by_me", "owed_by_me", "participated_by_me".
 type ExpenseListScope string
 
 const (
-	ExpenseListScopeAll         ExpenseListScope = "all"
-	ExpenseListScopeCreatedByMe ExpenseListScope = "created_by_me"
-	ExpenseListScopeOwedByMe    ExpenseListScope = "owed_by_me"
+	ExpenseListScopeAll              ExpenseListScope = "all"
+	ExpenseListScopeCreatedByMe      ExpenseListScope = "created_by_me"
+	ExpenseListScopeOwedByMe         ExpenseListScope = "owed_by_me"
+	ExpenseListScopeParticipatedByMe ExpenseListScope = "participated_by_me"
 )
 
 func (e ExpenseListScope) IsValid() bool {
 	switch e {
-	case ExpenseListScopeAll, ExpenseListScopeCreatedByMe, ExpenseListScopeOwedByMe:
+	case ExpenseListScopeAll, ExpenseListScopeCreatedByMe, ExpenseListScopeOwedByMe, ExpenseListScopeParticipatedByMe:
 		return true
 	default:
 		return false
 	}
 }
+
+type FinancialGraphEdgeType string
+
+const (
+	FinancialGraphEdgeExpenseShare        FinancialGraphEdgeType = "EXPENSE_SHARE"
+	FinancialGraphEdgeConfirmedSettlement FinancialGraphEdgeType = "CONFIRMED_SETTLEMENT"
+)
 
 // LuckyDrawStatus enum values: "DRAFT", "COMPLETED".
 type LuckyDrawStatus string
@@ -433,3 +448,31 @@ func (c ChecklistFilter) IsValid() bool {
 		return false
 	}
 }
+
+type WalletTransactionType string
+
+const (
+	WalletTransactionPurchase WalletTransactionType = "PURCHASE"
+	WalletTransactionSpend    WalletTransactionType = "SPEND"
+	WalletTransactionReward   WalletTransactionType = "REWARD"
+)
+
+func (t WalletTransactionType) IsValid() bool {
+	switch t {
+	case WalletTransactionPurchase, WalletTransactionSpend, WalletTransactionReward:
+		return true
+	default:
+		return false
+	}
+}
+
+type WalletTransactionStatus string
+
+const (
+	WalletTransactionSucceeded WalletTransactionStatus = "SUCCEEDED"
+	WalletTransactionFailed    WalletTransactionStatus = "FAILED"
+)
+
+type WalletRewardCode string
+
+const WalletRewardProfileCompletion WalletRewardCode = "PROFILE_COMPLETION"

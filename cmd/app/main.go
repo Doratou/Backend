@@ -13,7 +13,9 @@ import (
 	"time"
 
 	"github.com/Doratou/Backend/bootstrap"
+	"github.com/Doratou/Backend/internal/application/adapter"
 	"github.com/Doratou/Backend/internal/application/service"
+	"github.com/Doratou/Backend/internal/application/service/decorator"
 	"github.com/Doratou/Backend/internal/infrastructure/ai"
 	brokerInfra "github.com/Doratou/Backend/internal/infrastructure/broker/rabbitmq"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
@@ -27,6 +29,7 @@ import (
 	"github.com/Doratou/Backend/internal/infrastructure/seed"
 	"github.com/Doratou/Backend/internal/infrastructure/storage"
 	weatherInfra "github.com/Doratou/Backend/internal/infrastructure/weather"
+	wsInfra "github.com/Doratou/Backend/internal/infrastructure/websocket"
 	"github.com/Doratou/Backend/internal/presentation/v1/handler"
 	"github.com/Doratou/Backend/internal/presentation/v1/router"
 	"github.com/Doratou/Backend/pkg/captcha"
@@ -119,9 +122,19 @@ func main() {
 	} else {
 		defer rmqConnMgr.Close()
 		log.Print("RabbitMQ broker connected")
+
+		// Setup Doratou notification exchange and queues with default safety net TTL
+		setupCtx, cancelSetup := context.WithTimeout(context.Background(), 10*time.Second)
+		topology := brokerInfra.NewTopology(rmqConnMgr)
+		qTTL := cfg.Environment.QueueTTL
+		if err := topology.SetupDoratouTopology(setupCtx, qTTL.EmailQueueTTL, qTTL.SMSQueueTTL, qTTL.DLQMessageTTL); err != nil {
+			log.Printf("[RABBITMQ WARNING] failed to declare doratou topology: %v", err)
+		} else {
+			log.Print("RabbitMQ Doratou notification topology initialized")
+		}
+		cancelSetup()
 	}
 	rmqPublisher := brokerInfra.NewPublisher(rmqConnMgr)
-	_ = rmqPublisher
 
 	// 4. Infrastructure Transaction Managers
 	dbTrxManager := database.NewTrxManager(postgresDB)
@@ -137,7 +150,12 @@ func main() {
 	checklistRepo := postgresRepo.NewChecklistRepository(postgresDB)
 	expenseRepo := postgresRepo.NewExpenseRepository(postgresDB)
 	settlementRepo := postgresRepo.NewSettlementRepository(postgresDB)
+	financialReportRepo := postgresRepo.NewFinancialReportRepository(postgresDB)
 	luckyDrawRepo := postgresRepo.NewLuckyDrawRepository(postgresDB)
+	notificationRepo := postgresRepo.NewNotificationRepository(postgresDB)
+	tokenPriceRepo := postgresRepo.NewTokenPriceRepository(postgresDB)
+	walletRepo := postgresRepo.NewWalletRepository(postgresDB)
+	groupPlanRepo := postgresRepo.NewGroupPlanRepository(postgresDB)
 	tripSuggestionRepo := postgresRepo.NewTripSuggestionRepository(postgresDB)
 	inviteRepo := postgresRepo.NewInviteRepository(postgresDB)
 	oauthRepo := postgresRepo.NewOAuthRepository(postgresDB)
@@ -201,6 +219,7 @@ func main() {
 		redisTrxManager,
 		emailSender,
 		emailRenderer,
+		rmqPublisher,
 		service.OTPServiceConfig{
 			TTL:                  cfg.Environment.OTP.TTL,
 			VerifiedTTL:          cfg.Environment.OTP.VerifiedTTL,
@@ -238,21 +257,8 @@ func main() {
 		},
 		cfg.Constant,
 	)
-	groupService := service.NewGroupService(groupRepo, attachmentRepo)
-	inviteService := service.NewInviteService(groupRepo, inviteRepo, friendshipRepo, userRepo, passwordHasher, cfg.Environment.Invite.SecretKey, cfg.Environment.Invite.DirectInviteRejectCooldown)
-	pollService := service.NewPollService(pollRepo, userRepo, dbTrxManager)
-	luckyDrawService := service.NewLuckyDrawService(luckyDrawRepo, userRepo, dbTrxManager, randomInfra.NewCryptoGenerator())
 
-	adminReportService := service.NewAdminReportService(
-		adminReportRepo,
-		userRepo,
-	)
-	weatherService := service.NewWeatherService(weatherInfra.NewCachedWeatherProvider(weatherInfra.NewOpenMeteoClient(), redisCache))
-	aiModel := cfg.Environment.AvalAI.Model
-	tripSuggestionService := service.NewTripSuggestionService(ai.NewAvalAIClient(ai.AvalAIConfig{
-		APIKey: cfg.Environment.AvalAI.APIKey, BaseURL: cfg.Environment.AvalAI.BaseURL, Model: aiModel,
-	}), weatherService, tripSuggestionRepo, aiModel)
-
+	groupPlanService := service.NewGroupPlanService(groupPlanRepo, groupRepo, userRepo, walletRepo, financialReportRepo, dbTrxManager)
 	attachmentService := service.NewAttachmentService(
 		attachmentRepo,
 		groupRepo,
@@ -266,10 +272,31 @@ func main() {
 			DefaultPresignedTTL: cfg.Constant.Attachment.DefaultPresignedTTL,
 		},
 		cfg.Constant,
+		groupPlanRepo,
 	)
-	settlementService := service.NewSettlementService(settlementRepo, userRepo, dbTrxManager, attachmentService)
+	var groupService adapter.GroupService = service.NewGroupService(groupRepo, attachmentRepo, attachmentService, groupPlanService)
+	var inviteService adapter.InviteService = service.NewInviteService(groupRepo, inviteRepo, friendshipRepo, userRepo, passwordHasher, cfg.Environment.Invite.SecretKey, cfg.Environment.Invite.DirectInviteRejectCooldown)
+	pollService := service.NewPollService(pollRepo, userRepo, dbTrxManager)
+	luckyDrawService := service.NewLuckyDrawService(luckyDrawRepo, userRepo, dbTrxManager, randomInfra.NewCryptoGenerator())
+
+	adminReportService := service.NewAdminReportService(
+		adminReportRepo,
+		userRepo,
+	)
+	tokenPriceService := service.NewTokenPriceService(tokenPriceRepo)
+	weatherService := service.NewWeatherService(weatherInfra.NewCachedWeatherProvider(weatherInfra.NewOpenMeteoClient(), redisCache))
+	aiModel := cfg.Environment.AvalAI.Model
+	tripSuggestionService := service.NewTripSuggestionService(ai.NewAvalAIClient(ai.AvalAIConfig{
+		APIKey: cfg.Environment.AvalAI.APIKey, BaseURL: cfg.Environment.AvalAI.BaseURL, Model: aiModel,
+	}), weatherService, tripSuggestionRepo, aiModel, groupPlanService, dbTrxManager)
+	settlementService := service.NewSettlementService(settlementRepo, financialReportRepo, userRepo, dbTrxManager, attachmentService)
 	expenseService := service.NewExpenseService(expenseRepo, userRepo, dbTrxManager, attachmentService)
 	readTrxManager := database.NewReadSnapshotTrxManager(postgresDB)
+	walletCfg := cfg.Environment.Wallet
+	walletService := service.NewWalletService(walletRepo, userRepo, tokenPriceRepo, dbTrxManager, readTrxManager, randomInfra.NewCryptoGenerator(), service.WalletServiceConfig{
+		MockRandomEnabled: walletCfg.MockRandomEnabled, MockSuccessPercent: walletCfg.MockSuccessPercent,
+	})
+	financialReportService := service.NewFinancialReportService(financialReportRepo, userRepo, readTrxManager, attachmentService, groupPlanRepo)
 	checklistService := service.NewChecklistService(checklistRepo, dbTrxManager, readTrxManager, attachmentService)
 	friendshipService := service.NewFriendshipService(
 		friendshipRepo,
@@ -292,6 +319,68 @@ func main() {
 		redisTrxManager,
 	)
 
+	var wsRuntime *wsInfra.Runtime
+	if wsCfg := cfg.ResolveWS(); wsCfg.Enabled {
+		wsRuntime = wsInfra.NewRuntime(wsInfra.Config{
+			RequireAuth:        wsCfg.AuthRequired,
+			InsecureSkipVerify: wsCfg.InsecureSkipVerify,
+			OriginPatterns:     wsCfg.OriginPatterns,
+			ReadLimit:          wsCfg.ReadLimitBytes,
+			SendBufferSize:     wsCfg.SendBufferSize,
+			WriteTimeout:       wsCfg.WriteTimeout,
+			PingInterval:       wsCfg.PingInterval,
+			PongTimeout:        wsCfg.PongTimeout,
+			ShutdownTimeout:    wsCfg.ShutdownTimeout,
+			MaxConnsPerUser:    wsCfg.MaxConnsPerUser,
+			SlowConsumerPolicy: wsInfra.SlowConsumerPolicy(wsCfg.SlowConsumerPolicy),
+			PubSubChannel:      wsCfg.PubSubChannel,
+		}, redisCache.GetClient(), jwtMaker, tokenRepo)
+	}
+
+	notificationService := service.NewNotificationService(
+		notificationRepo,
+		groupRepo,
+		dbTrxManager,
+		wsRuntime.Publisher(),
+		service.NotificationServiceConfig{
+			RealtimeTTL: cfg.Environment.Notification.RealtimeTTL,
+			StandardTTL: cfg.Environment.Notification.StandardTTL,
+			NormalTTL:   cfg.Environment.Notification.NormalTTL,
+		},
+	)
+
+	// Decorate domain services with real-time & persistent event notification dispatching.
+	friendshipService = decorator.NewFriendshipNotificationDecorator(friendshipService, notificationService, friendshipRepo, userRepo)
+	settlementService = decorator.NewSettlementNotificationDecorator(settlementService, notificationService, groupRepo)
+	pollService = decorator.NewPollNotificationDecorator(pollService, notificationService, groupRepo, userRepo)
+	luckyDrawService = decorator.NewLuckyDrawNotificationDecorator(luckyDrawService, notificationService, groupRepo, userRepo)
+	checklistService = decorator.NewChecklistNotificationDecorator(checklistService, notificationService, groupRepo, userRepo, checklistRepo)
+	adminReportService = decorator.NewAdminReportNotificationDecorator(adminReportService, notificationService, userRepo)
+	groupService = decorator.NewGroupNotificationDecorator(groupService, notificationService, groupRepo, userRepo)
+	inviteService = decorator.NewInviteNotificationDecorator(inviteService, notificationService, groupRepo, userRepo)
+	tokenPriceService = decorator.NewTokenPriceNotificationDecorator(tokenPriceService, notificationService)
+
+	// 7.1 Optional End-to-End Notification Demo Seeder (runs all 14 real event flows on startup)
+	if cfg.Environment.Notification.SeedDemoEvents {
+		seedNotifCtx, cancelSeedNotif := context.WithTimeout(context.Background(), 30*time.Second)
+		if err := seed.SeedNotificationEvents(seedNotifCtx, seed.NotificationSeedDeps{
+			DB:                  postgresDB,
+			FriendshipService:   friendshipService,
+			SettlementService:   settlementService,
+			PollService:         pollService,
+			LuckyDrawService:    luckyDrawService,
+			ChecklistService:    checklistService,
+			AdminReportService:  adminReportService,
+			GroupService:        groupService,
+			InviteService:       inviteService,
+			TokenPriceService:   tokenPriceService,
+			NotificationService: notificationService,
+		}); err != nil {
+			log.Printf("[SEED NOTIFICATIONS WARNING] failed to emit demo notification events: %v", err)
+		}
+		cancelSeedNotif()
+	}
+
 	// 8. Presentation Handlers & Routers
 	userHandler := handler.NewUserHandler(userService)
 	authHandler := handler.NewAuthHandler(&cfg.Environment.OAuth, authService)
@@ -308,33 +397,51 @@ func main() {
 	checklistHandler := handler.NewChecklistHandler(checklistService)
 	expenseHandler := handler.NewExpenseHandler(expenseService)
 	settlementHandler := handler.NewSettlementHandler(settlementService)
+	financialReportHandler := handler.NewFinancialReportHandler(financialReportService)
 	luckyDrawHandler := handler.NewLuckyDrawHandler(luckyDrawService)
 	inviteHandler := handler.NewInviteHandler(inviteService)
+	notificationHandler := handler.NewNotificationHandler(notificationService)
+	tokenPriceHandler := handler.NewTokenPriceHandler(tokenPriceService)
+	walletHandler := handler.NewWalletHandler(walletService)
+	var wsHandler *handler.WSHandler
+	if wsRuntime != nil {
+		wsHandler = handler.NewWSHandler(wsRuntime.HTTPHandler(), wsRuntime.Monitor())
+	}
+
 	engine := router.New(router.Dependencies{
-		AuthHandler:        authHandler,
-		UserHandler:        userHandler,
-		CaptchaHandler:     captchaHandler,
-		AttachmentHandler:  attachmentHandler,
-		AdminReportHandler: adminReportHandler,
-		GroupHandler:       groupHandler,
-		InviteHandler:      inviteHandler,
-		FriendshipHandler:  friendshipHandler,
-		PollHandler:        pollHandler,
-		ChecklistHandler:   checklistHandler,
-		ExpenseHandler:     expenseHandler,
-		SettlementHandler:  settlementHandler,
-		LuckyDrawHandler:   luckyDrawHandler,
-		HamyarHandler:      hamyarHandler,
-		CaptchaService:     captchaService,
-		CaptchaEnabled:     cfg.Environment.Captcha.Enabled,
-		TokenMaker:         jwtMaker,
-		TokenRepo:          tokenRepo,
-		EmailFontFiles:     emailFontFiles,
+		AuthHandler:            authHandler,
+		UserHandler:            userHandler,
+		CaptchaHandler:         captchaHandler,
+		AttachmentHandler:      attachmentHandler,
+		AdminReportHandler:     adminReportHandler,
+		NotificationHandler:    notificationHandler,
+		TokenPriceHandler:      tokenPriceHandler,
+		WalletHandler:          walletHandler,
+		WSHandler:              wsHandler,
+		GroupHandler:           groupHandler,
+		GroupPlanHandler:       handler.NewGroupPlanHandler(groupPlanService),
+		InviteHandler:          inviteHandler,
+		FriendshipHandler:      friendshipHandler,
+		PollHandler:            pollHandler,
+		ChecklistHandler:       checklistHandler,
+		ExpenseHandler:         expenseHandler,
+		SettlementHandler:      settlementHandler,
+		FinancialReportHandler: financialReportHandler,
+		LuckyDrawHandler:       luckyDrawHandler,
+		HamyarHandler:          hamyarHandler,
+		CaptchaService:         captchaService,
+		CaptchaEnabled:         cfg.Environment.Captcha.Enabled,
+		TokenMaker:             jwtMaker,
+		TokenRepo:              tokenRepo,
+		EmailFontFiles:         emailFontFiles,
 	})
 
 	// 9. HTTP Server Lifecycle & Graceful Shutdown
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	wsRuntime.Start(ctx)
+	go groupPlanService.RunLifecycle(ctx, notificationService, attachmentService)
 
 	server := &http.Server{
 		Addr:              net.JoinHostPort(cfg.Environment.HttpServer.Domain, cfg.Environment.HttpServer.Port),
@@ -351,6 +458,7 @@ func main() {
 
 	<-ctx.Done()
 	log.Print("Shutdown signal received, shutting down gracefully...")
+	wsRuntime.Shutdown()
 	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancelShutdown()
 	if err := server.Shutdown(shutdownCtx); err != nil {

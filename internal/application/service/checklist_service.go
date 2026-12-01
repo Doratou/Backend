@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/Doratou/Backend/internal/application/adapter"
@@ -88,8 +89,9 @@ func (s *checklistService) Get(ctx context.Context, userID, groupID int64, req d
 			ChecklistMemberResponse: *dto.ToChecklistMemberResponse(member, urls), ClaimedItemCount: claimedByMember[member.ID],
 		})
 	}
+	canSetCompletion := checklistGroupWritable(group)
 	for i := range items {
-		response.Items = append(response.Items, dto.ToChecklistItemResponse(&items[i], group, viewer, urls))
+		response.Items = append(response.Items, dto.ToChecklistItemResponse(&items[i], group, viewer, urls, canSetCompletion))
 	}
 	return response, nil
 }
@@ -156,6 +158,26 @@ func (s *checklistService) setClaim(ctx context.Context, item *entity.ChecklistI
 	return nil
 }
 
+func (s *checklistService) SetPersonalCompletion(ctx context.Context, userID, groupID, itemID int64, completed bool) (*dto.ChecklistItemResponse, error) {
+	var response *dto.ChecklistItemResponse
+	err := s.withItemForUpdate(ctx, userID, groupID, itemID, func(txCtx context.Context, group *entity.Group, member *entity.GroupMember, item *entity.ChecklistItem) error {
+		if item.Type != enum.ChecklistItemTypePersonal {
+			return exception.ErrChecklistItemNotPersonal
+		}
+		if err := s.repo.SetPersonalCompletion(txCtx, item.ID, member.ID, completed); err != nil {
+			return err
+		}
+		item.MyCompleted = completed
+		var err error
+		response, err = s.itemResponse(txCtx, group, member, item)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return response, nil
+}
+
 func (s *checklistService) DeleteItem(ctx context.Context, userID, groupID, itemID int64) error {
 	return s.withItemForUpdate(ctx, userID, groupID, itemID, func(txCtx context.Context, group *entity.Group, member *entity.GroupMember, item *entity.ChecklistItem) error {
 		if item.AssignedToMemberID != nil && group.CreatedByUserID != member.UserID {
@@ -188,11 +210,15 @@ func (s *checklistService) withGroupAccess(ctx context.Context, userID, groupID 
 		if member.User.Status != enum.UserStatusActive {
 			return exception.ErrUserInactive
 		}
-		if write && group.Status != enum.GroupStatusActive {
+		if write && !checklistGroupWritable(group) {
 			return exception.ErrChecklistGroupInactive
 		}
 		return fn(txCtx, group, member)
 	})
+}
+
+func checklistGroupWritable(group *entity.Group) bool {
+	return group.IsActiveAt(time.Now())
 }
 
 func (s *checklistService) withItemForUpdate(ctx context.Context, userID, groupID, itemID int64, fn func(context.Context, *entity.Group, *entity.GroupMember, *entity.ChecklistItem) error) error {
@@ -213,7 +239,7 @@ func (s *checklistService) itemResponse(ctx context.Context, group *entity.Group
 	if err != nil {
 		return nil, err
 	}
-	response := dto.ToChecklistItemResponse(item, group, viewer, urls)
+	response := dto.ToChecklistItemResponse(item, group, viewer, urls, checklistGroupWritable(group))
 	return &response, nil
 }
 

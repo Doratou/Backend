@@ -58,7 +58,7 @@ type ExpensePaginationRequest struct {
 
 type ListExpensesRequest struct {
 	ExpensePaginationRequest
-	Scope enum.ExpenseListScope `form:"scope,default=all" binding:"oneof=all created_by_me owed_by_me"`
+	Scope enum.ExpenseListScope `form:"scope,default=all" binding:"oneof=all created_by_me owed_by_me participated_by_me"`
 }
 
 type ExpenseParticipantResponse struct {
@@ -70,12 +70,14 @@ type ExpenseParticipantResponse struct {
 	Status             enum.GroupMemberStatus `json:"status"`
 	JoinedAt           time.Time              `json:"joined_at"`
 	LeftAt             *time.Time             `json:"left_at"`
+	IsFormerMember     bool                   `json:"is_former_member"`
 }
 
 type ExpenseShareResponse struct {
-	MemberID         int64       `json:"member_id"`
-	Value            json.Number `json:"value"`
-	ShareAmountToman int64       `json:"share_amount_toman"`
+	MemberID         int64                       `json:"member_id"`
+	Value            json.Number                 `json:"value"`
+	ShareAmountToman int64                       `json:"share_amount_toman"`
+	Member           *ExpenseParticipantResponse `json:"member"`
 }
 
 type ExpenseResponse struct {
@@ -83,6 +85,7 @@ type ExpenseResponse struct {
 	GroupID            int64                       `json:"group_id"`
 	CreatedByMemberID  int64                       `json:"created_by_member_id"`
 	PaidByMemberID     int64                       `json:"paid_by_member_id"`
+	PaidByMember       *ExpenseParticipantResponse `json:"paid_by_member"`
 	Title              string                      `json:"title"`
 	Description        *string                     `json:"description"`
 	TotalAmountToman   int64                       `json:"total_amount_toman"`
@@ -125,7 +128,7 @@ type ExpenseParticipantListResponse struct {
 }
 
 func ToExpenseResponse(expense *entity.Expense, group *entity.Group, member *entity.GroupMember) ExpenseResponse {
-	frozen := group.Status != enum.GroupStatusActive
+	frozen := !group.IsActiveAt(time.Now())
 	editable := !frozen && (expense.CreatedByMemberID == member.ID || group.CreatedByUserID == member.UserID)
 	response := ExpenseResponse{
 		ID: expense.ID, GroupID: expense.GroupID, CreatedByMemberID: expense.CreatedByMemberID,
@@ -136,11 +139,20 @@ func ToExpenseResponse(expense *entity.Expense, group *entity.Group, member *ent
 		Shares: make([]ExpenseShareResponse, 0, len(expense.Shares)), AttachmentIDs: make([]int64, 0, len(expense.Attachments)),
 		Attachments: make([]ExpenseAttachmentResponse, 0, len(expense.Attachments)),
 	}
+	if expense.CreatedByMember != nil {
+		payer := ToExpenseParticipantResponse(expense.CreatedByMember)
+		response.PaidByMember = &payer
+	}
 	for _, share := range expense.Shares {
 		if share.DeletedAt.Valid {
 			continue
 		}
-		response.Shares = append(response.Shares, ExpenseShareResponse{MemberID: share.MemberID, Value: ExpenseSplitJSONValue(expense.SplitType, share.SplitValue), ShareAmountToman: share.ShareAmountToman})
+		part := ExpenseShareResponse{MemberID: share.MemberID, Value: ExpenseSplitJSONValue(expense.SplitType, share.SplitValue), ShareAmountToman: share.ShareAmountToman}
+		if share.Member != nil {
+			participant := ToExpenseParticipantResponse(share.Member)
+			part.Member = &participant
+		}
+		response.Shares = append(response.Shares, part)
 		if share.MemberID == member.ID {
 			response.MyShareAmountToman = share.ShareAmountToman
 		}
@@ -162,7 +174,8 @@ func ExpenseSplitJSONValue(splitType enum.ExpenseSplitType, value int64) json.Nu
 }
 
 func ToExpenseParticipantResponse(member *entity.GroupMember) ExpenseParticipantResponse {
-	response := ExpenseParticipantResponse{MemberID: member.ID, UserID: member.UserID, Status: member.Status, JoinedAt: member.JoinedAt, LeftAt: member.LeftAt}
+	response := ExpenseParticipantResponse{MemberID: member.ID, UserID: member.UserID, Status: member.Status,
+		JoinedAt: member.JoinedAt, LeftAt: member.LeftAt, IsFormerMember: !member.IsActive()}
 	if member.User != nil {
 		response.Name = member.User.Name
 		response.AvatarAttachmentID = member.User.AvatarAttachmentID

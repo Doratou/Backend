@@ -17,7 +17,7 @@ const (
 )
 
 // Auth creates a Gin middleware that verifies JWT access tokens on protected routes.
-func Auth(tokenMaker jwt.TokenMaker, tokenRepo cache.AuthnTokenRepository) gin.HandlerFunc {
+func Auth(tokenMaker jwt.TokenMaker, tokenRepo cache.AuthnTokenRepository, authenticatedHooks ...gin.HandlerFunc) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		header := c.GetHeader(authorizationHeaderKey)
 		if header == "" {
@@ -58,6 +58,12 @@ func Auth(tokenMaker jwt.TokenMaker, tokenRepo cache.AuthnTokenRepository) gin.H
 		}
 
 		tokencontext.SetClaims(c, claims)
+		for _, hook := range authenticatedHooks {
+			hook(c)
+			if c.IsAborted() {
+				return
+			}
+		}
 		c.Next()
 	}
 }

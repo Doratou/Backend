@@ -33,7 +33,7 @@ docs {
 
   ## Description
 
-  Changes only the fields present in the JSON body. Active original creator or current group owner only; SETTLING and CLOSED groups are frozen. Former members have no access, including a former creator. Payer, creator, group and expense_type are immutable. All expense/share/receipt changes are atomic. Concurrent saves serialize; the last applied values win. This endpoint has no optimistic version check.
+  Changes only the fields present in the JSON body. Active original creator or current group owner only; inactive groups are frozen. Former members have no access, including a former creator. Payer, creator, group and expense_type are immutable. All expense/share/receipt changes are atomic. Concurrent saves serialize; the last applied values win. This endpoint has no optimistic version check.
 
   ## Request
 
@@ -45,7 +45,7 @@ docs {
   | split_type | string enum | EQUAL, EXACT, PERCENTAGE, WEIGHTED; uppercase and case-sensitive. Changing the method requires shares in the same request. |
   | occurred_at | RFC3339 timestamp | Replace expense date. |
   | shares | array | Replaces the ENTIRE set, not a delta. Unique group member IDs; current or former members accepted. Non-empty. |
-  | attachment_ids | integer array | Complete desired receipt set; [] unlinks all. New receipts must be the editor own unclaimed EXPENSE_RECEIPT uploads, in this group or unscoped. Existing expense receipts may be retained regardless of uploader. |
+  | attachment_ids | integer array | Complete desired receipt set; [] unlinks all. New receipts must be the editor own unclaimed EXPENSE_RECEIPT uploads, in this group or unscoped. Existing expense receipts may be retained regardless of uploader. Maximum five IDs. |
 
   Omitted fields remain unchanged. Only description accepts null. An empty body or a body with no recognized editable fields returns 400 BAD_REQUEST. Unknown fields cannot change payer/creator; otherwise the project JSON binder ignores them. shares[].value follows Create Expense: EQUAL absent/null/1, EXACT non-negative integer amounts summing to total, PERCENTAGE numbers with at most two decimal places summing to 100, WEIGHTED positive integers. Number strings and exponent notation for share values are invalid.
 
@@ -113,6 +113,17 @@ docs {
       "group_id": 10,
       "created_by_member_id": 30,
       "paid_by_member_id": 30,
+      "paid_by_member": {
+        "member_id": 30,
+        "user_id": 130,
+        "name": "Ali",
+        "avatar_attachment_id": null,
+        "avatar_url": null,
+        "status": "ACTIVE",
+        "joined_at": "2026-11-01T10:00:00Z",
+        "left_at": null,
+        "is_former_member": false
+      },
       "title": "Dinner",
       "description": "Updated receipt details",
       "total_amount_toman": 100,
@@ -128,17 +139,50 @@ docs {
         {
           "member_id": 30,
           "value": 1,
-          "share_amount_toman": 34
+          "share_amount_toman": 34,
+          "member": {
+            "member_id": 30,
+            "user_id": 130,
+            "name": "Ali",
+            "avatar_attachment_id": null,
+            "avatar_url": null,
+            "status": "ACTIVE",
+            "joined_at": "2026-11-01T10:00:00Z",
+            "left_at": null,
+            "is_former_member": false
+          }
         },
         {
           "member_id": 31,
           "value": 1,
-          "share_amount_toman": 33
+          "share_amount_toman": 33,
+          "member": {
+            "member_id": 31,
+            "user_id": 131,
+            "name": "Reza",
+            "avatar_attachment_id": null,
+            "avatar_url": null,
+            "status": "ACTIVE",
+            "joined_at": "2026-11-01T10:00:00Z",
+            "left_at": null,
+            "is_former_member": false
+          }
         },
         {
           "member_id": 32,
           "value": 1,
-          "share_amount_toman": 33
+          "share_amount_toman": 33,
+          "member": {
+            "member_id": 32,
+            "user_id": 132,
+            "name": "Sara",
+            "avatar_attachment_id": null,
+            "avatar_url": null,
+            "status": "ACTIVE",
+            "joined_at": "2026-11-01T10:00:00Z",
+            "left_at": null,
+            "is_former_member": false
+          }
         }
       ],
       "my_share_amount_toman": 34,
@@ -158,6 +202,8 @@ docs {
   }
   ```
 
+  Responses include the payer in `paid_by_member` and each participant in `shares[].member`. Use each profile's `is_former_member` to show historical membership.
+
   ## Errors
 
   | HTTP | code | error | When |
@@ -167,6 +213,7 @@ docs {
   | 400 | `EXPENSE_SPLIT_TOTAL_MISMATCH` | `exact shares must sum to total_amount_toman and percentages must sum to 100` | EXACT values do not sum to the expense total or PERCENTAGE values do not sum to exactly 100. |
   | 400 | `EXPENSE_DUPLICATE_MEMBERS` | `shares must not contain duplicate member IDs` | A member_id appears more than once. |
   | 400 | `EXPENSE_DUPLICATE_ATTACHMENTS` | `attachment_ids must not contain duplicate IDs` | Repeated receipt IDs. |
+  | 400 | `EXPENSE_TOO_MANY_ATTACHMENTS` | `an expense can have at most 5 receipt files` | Supplied attachment list has more than five IDs. |
   | 400 | `INVALID_FILE_TYPE` | `file type or format is not supported` | An attachment is not an EXPENSE_RECEIPT. |
   | 403 | `ATTACHMENT_FORBIDDEN` | `you do not have permission to access or modify this attachment` | Receipt belongs to another expense/group, or an unbound receipt was uploaded by another user. |
   | 404 | `ATTACHMENT_NOT_FOUND` | `attachment not found` | Receipt ID does not exist or was deleted. |
@@ -181,7 +228,7 @@ docs {
   | 404 | `GROUP_NOT_FOUND` | `group not found` | Group does not exist or is soft-deleted. |
   | 404 | `EXPENSE_NOT_FOUND` | `expense not found` | Expense does not exist, is soft-deleted, or belongs to another group. |
   | 404 | `EXPENSE_PARTICIPANT_NOT_FOUND` | `a selected participant does not belong to this group's current or former members` | An ID is unknown or belongs to another group. |
-  | 409 | `EXPENSE_GROUP_INACTIVE` | `expenses cannot be changed while the group is inactive` | Group is SETTLING or CLOSED; expense creation, updates and deletion are frozen. |
+  | 409 | `EXPENSE_GROUP_INACTIVE` | `expenses cannot be changed while the group is inactive` | Group is SETTLING or CLOSED, or its premium active period has expired. |
   | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | Database or authentication infrastructure failed; causes remain private. |
   | 503 | `STORAGE_UNAVAILABLE` | `storage service is temporarily unavailable` | Receipt or avatar URL generation failed. |
 }

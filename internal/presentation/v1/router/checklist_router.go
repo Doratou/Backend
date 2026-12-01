@@ -18,5 +18,6 @@ func RegisterChecklistRoutes(rg *gin.RouterGroup, checklistHandler *handler.Chec
 	checklist.POST("/items", checklistHandler.CreateItem)
 	checklist.PUT("/items/:itemID/claim", checklistHandler.ClaimItem)
 	checklist.DELETE("/items/:itemID/claim", checklistHandler.ReleaseItem)
+	checklist.PUT("/items/:itemID/completion", checklistHandler.SetPersonalCompletion)
 	checklist.DELETE("/items/:itemID", checklistHandler.DeleteItem)
 }

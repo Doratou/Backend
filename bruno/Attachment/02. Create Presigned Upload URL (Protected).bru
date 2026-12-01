@@ -56,6 +56,8 @@ docs {
   ## Description
   
   Generates a temporary presigned `PUT` URL allowing the client (web or mobile) to upload the file directly to RustFS / S3 storage without routing binary payload through the application server.
+
+  PUT the raw file bytes as a File or Blob. The upload URL signs the Content-Length, which must equal `file_size_bytes`. Confirm with the same user, type, group ID and returned object key. Group uploads reserve capacity until confirmation or URL expiry. Insufficient capacity returns `409 GROUP_STORAGE_CAPACITY`.
   
   For EXPENSE_RECEIPT, omit expense_id (including in batch items). Upload/confirm first, then bind returned attachment IDs through Create/PUT/PATCH Expense attachment_ids. Receipts are always private; is_public=true is overridden. Until linked, only the uploader can read/delete them. Receipt presigned object keys are scoped to the uploader; confirm the exact key returned for that same user.
 
@@ -89,7 +91,7 @@ docs {
     "data": {
       "upload_url": "https://storage.example.com/uploads/key?X-Amz-Signature=...",
       "object_key": "raw-key.jpg",
-      "expires_at": "2026-11-02T19:15:00Z"
+      "expires_in_seconds": 900
     }
   }
   ```

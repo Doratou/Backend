@@ -30,7 +30,7 @@ func (r *expenseRepository) CreateWithShares(ctx context.Context, expense *entit
 		return exception.ErrBadRequest
 	}
 	err := r.getDB(ctx).Transaction(func(tx *gorm.DB) error {
-		group, err := r.findGroup(tx, expense.GroupID)
+		group, err := r.findGroup(tx, expense.GroupID, true)
 		if err != nil {
 			return err
 		}
@@ -77,16 +77,26 @@ func (r *expenseRepository) DeleteByID(ctx context.Context, groupID, expenseID i
 		if err := tx.Where("expense_id = ?", expense.ID).Delete(&entity.ExpenseShare{}).Error; err != nil {
 			return err
 		}
+		if err := tx.Where("expense_id = ? AND type = ?", expense.ID, enum.AttachmentTypeExpenseReceipt).Delete(&entity.Attachment{}).Error; err != nil {
+			return err
+		}
 		return tx.Where("id = ? AND group_id = ?", expense.ID, groupID).Delete(&entity.Expense{}).Error
 	})
 }
 
-func (r *expenseRepository) FindByID(ctx context.Context, groupID, expenseID int64) (*entity.Expense, error) {
-	return r.findExpense(r.getDB(ctx).Clauses(clause.Locking{Strength: "UPDATE", Table: clause.Table{Name: "expenses"}}).
+func preloadExpenseDetails(db *gorm.DB) *gorm.DB {
+	return db.Preload("CreatedByMember").
+		Preload("CreatedByMember.User", preloadFinancialUser).
 		Preload("Shares", func(db *gorm.DB) *gorm.DB { return db.Order("member_id ASC") }).
+		Preload("Shares.Member").Preload("Shares.Member.User", preloadFinancialUser).
 		Preload("Attachments", func(db *gorm.DB) *gorm.DB {
 			return db.Where("type = ?", enum.AttachmentTypeExpenseReceipt).Order("id ASC")
-		}), groupID, expenseID)
+		})
+}
+
+func (r *expenseRepository) FindByID(ctx context.Context, groupID, expenseID int64) (*entity.Expense, error) {
+	db := r.getDB(ctx).Clauses(clause.Locking{Strength: "UPDATE", Table: clause.Table{Name: "expenses"}})
+	return r.findExpense(preloadExpenseDetails(db), groupID, expenseID)
 }
 
 func (r *expenseRepository) FindByGroupID(ctx context.Context, groupID, memberID int64, scope enum.ExpenseListScope, limit, offset int) ([]*entity.Expense, int64, error) {
@@ -96,21 +106,21 @@ func (r *expenseRepository) FindByGroupID(ctx context.Context, groupID, memberID
 	switch scope {
 	case enum.ExpenseListScopeCreatedByMe:
 		query = query.Where("expenses.created_by_member_id = ?", memberID)
-	case enum.ExpenseListScopeOwedByMe:
+	case enum.ExpenseListScopeOwedByMe, enum.ExpenseListScopeParticipatedByMe:
 		shares := r.getDB(ctx).Model(&entity.ExpenseShare{}).Select("1").
 			Where("expense_shares.expense_id = expenses.id AND expense_shares.group_id = expenses.group_id").
-			Where("expense_shares.member_id = ? AND expense_shares.share_amount_toman > 0", memberID)
-		query = query.Where("expenses.created_by_member_id <> ?", memberID).Where("EXISTS (?)", shares)
+			Where("expense_shares.member_id = ?", memberID)
+		if scope == enum.ExpenseListScopeOwedByMe {
+			query = query.Where("expenses.created_by_member_id <> ?", memberID)
+			shares = shares.Where("expense_shares.share_amount_toman > 0")
+		}
+		query = query.Where("EXISTS (?)", shares)
 	}
 	var total int64
 	if err := query.Count(&total).Error; err != nil {
 		return nil, 0, expensePersistenceError(err)
 	}
-	err := query.Select("expenses.*").Clauses(clause.Locking{Strength: "SHARE", Table: clause.Table{Name: "expenses"}}).
-		Preload("Shares", func(db *gorm.DB) *gorm.DB { return db.Order("member_id ASC") }).
-		Preload("Attachments", func(db *gorm.DB) *gorm.DB {
-			return db.Where("type = ?", enum.AttachmentTypeExpenseReceipt).Order("id ASC")
-		}).
+	err := preloadExpenseDetails(query.Select("expenses.*").Clauses(clause.Locking{Strength: "SHARE", Table: clause.Table{Name: "expenses"}})).
 		Order("expenses.occurred_at DESC NULLS LAST").Order("expenses.id DESC").Limit(limit).Offset(offset).Find(&expenses).Error
 	if err != nil {
 		return nil, 0, expensePersistenceError(err)
@@ -118,8 +128,8 @@ func (r *expenseRepository) FindByGroupID(ctx context.Context, groupID, memberID
 	return expenses, total, nil
 }
 
-func (r *expenseRepository) FindGroupByID(ctx context.Context, groupID int64) (*entity.Group, error) {
-	return r.findGroup(r.getDB(ctx), groupID)
+func (r *expenseRepository) FindGroupByID(ctx context.Context, groupID int64, write bool) (*entity.Group, error) {
+	return r.findGroup(r.getDB(ctx), groupID, write)
 }
 
 func (r *expenseRepository) FindActiveMemberByUserID(ctx context.Context, groupID, userID int64) (*entity.GroupMember, error) {
@@ -217,9 +227,13 @@ func (r *expenseRepository) replaceShares(tx *gorm.DB, expense *entity.Expense) 
 	}).CreateInBatches(&expense.Shares, 1000).Error
 }
 
-func (r *expenseRepository) findGroup(db *gorm.DB, groupID int64) (*entity.Group, error) {
+func (r *expenseRepository) findGroup(db *gorm.DB, groupID int64, write bool) (*entity.Group, error) {
 	var group entity.Group
-	err := db.Clauses(clause.Locking{Strength: "SHARE"}).Where("id = ?", groupID).First(&group).Error
+	strength := "SHARE"
+	if write {
+		strength = "NO KEY UPDATE"
+	}
+	err := db.Clauses(clause.Locking{Strength: strength}).Where("id = ?", groupID).First(&group).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, exception.ErrGroupNotFound
 	}
@@ -246,7 +260,7 @@ func (r *expenseRepository) withWrite(ctx context.Context, groupID, expenseID in
 		return exception.ErrBadRequest
 	}
 	err := r.getDB(ctx).Transaction(func(tx *gorm.DB) error {
-		group, err := r.findGroup(tx, groupID)
+		group, err := r.findGroup(tx, groupID, true)
 		if err != nil {
 			return err
 		}
@@ -272,6 +286,9 @@ func expensePersistenceError(err error) error {
 	}
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
+		if pgErr.ConstraintName == "group_storage_capacity" || pgErr.ConstraintName == "group_storage_inactive" {
+			return settlementPersistenceError(err)
+		}
 		switch pgErr.Code {
 		case "23503":
 			switch pgErr.ConstraintName {

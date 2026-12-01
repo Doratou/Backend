@@ -1,8 +1,22 @@
 meta {
   name: Group (Protected)
-  seq: 4
+  seq: 7
 }
 
 auth {
-  mode: inherit
+  mode: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  # Groups
+  
+  Create Group starts a free, active group. Open **Group Premium** for plan details, quotes, purchases, and top-ups.
+  
+  A user may join up to 10 active free groups, including the ones they own. Free groups allow 100 active members and have 100 MiB of regular storage. Premium groups use their purchased member limit. Create Group, Clone Group and invite acceptance can return `409 FREE_GROUP_MEMBERSHIP_CAPACITY` or `409 GROUP_MEMBER_CAPACITY` when a requested active membership would exceed a limit.
+  
+  During `SETTLING`, group history stays visible and payment actions remain available. Group settings, membership and other group features are frozen. `CLOSED` is read-only.
 }

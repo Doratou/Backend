@@ -60,7 +60,7 @@ func (s *inviteService) SendDirect(ctx context.Context, userID int64, role enum.
 	if group.CreatedByUserID != userID {
 		return nil, exception.ErrDirectInviteForbidden
 	}
-	if group.Status != enum.GroupStatusActive {
+	if !group.IsActiveAt(time.Now()) {
 		return nil, exception.ErrGroupInactive
 	}
 
@@ -421,7 +421,7 @@ func buildInviteJoinGroupResponse(ctx context.Context, groups domainrepo.GroupRe
 	if err != nil {
 		return nil, err
 	}
-	result.Members = toGroupMemberResponses(members, group.CreatedByUserID)
+	result.Members = toGroupMemberResponses(members, group.CreatedByUserID, nil)
 	return &result, nil
 }
 

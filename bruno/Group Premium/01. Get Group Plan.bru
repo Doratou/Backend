@@ -1,0 +1,161 @@
+meta {
+  name: 01. Get Group Plan
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/v1/groups/{{premiumGroupId}}/plan
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  # Get Group Plan
+
+  - **Method** `GET`
+  - **Endpoint** `/api/v1/groups/:groupID/plan`
+  - **Auth** Bearer access token for an active group member
+
+  ## Description
+
+  Returns the group's plan tier, lifecycle state, capacity, file usage and Hamyar quota. The caller needs an active account and active membership, including when the group is in settlement or closed. Site admins also need active membership.
+
+  Use `can_manage` to show upgrade and top-up actions to the eligible owner. Use `status` and `settlement_deadline_at` to render the payment window.
+
+  ## Enum values
+
+  | Field | Values | Meaning |
+  | --- | --- | --- |
+  | `status` | `ACTIVE`, `SETTLING`, `CLOSED` | Group lifecycle state. `ACTIVE` allows plan changes. `SETTLING` is the payment window. `CLOSED` is archived and read-only. |
+  | `plan` | `FREE`, `PREMIUM` | Plan tier. A premium group keeps the `PREMIUM` tier during settlement and after closure. |
+
+  ## Request
+
+  ### Headers
+  | Field | Type | Required | Description |
+  | --- | --- | --- | --- |
+  | `Authorization` | `string` | Yes | Bearer access token (`Bearer <token>`). |
+
+  ### Path parameters
+  | Field | Type | Required | Description |
+  | --- | --- | --- | --- |
+  | `groupID` | `integer` | Yes | Positive signed 64-bit group ID. Bruno variable `premiumGroupId`. |
+
+  ### Query parameters
+  This endpoint has no query parameters.
+
+  ### Body
+  This endpoint has no request body.
+
+  ### Example request
+
+  ```http
+  GET /api/v1/groups/17/plan
+  Authorization: Bearer <access_token>
+  ```
+
+  ## Response
+
+  **`200 OK`**
+
+  ### Active free group viewed by its owner
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "group_id": 17,
+      "status": "ACTIVE",
+      "plan": "FREE",
+      "premium_until": null,
+      "settlement_deadline_at": null,
+      "active_members": 3,
+      "member_limit": 100,
+      "storage_limit_bytes": 104857600,
+      "storage_used_bytes": 2097152,
+      "settlement_receipt_limit_bytes": 0,
+      "settlement_receipt_used_bytes": 0,
+      "hamyar_uses_remaining": 0,
+      "can_manage": true
+    }
+  }
+  ```
+
+  ### Premium group in settlement
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "group_id": 17,
+      "status": "SETTLING",
+      "plan": "PREMIUM",
+      "premium_until": "2026-12-05T10:02:00Z",
+      "settlement_deadline_at": "2026-12-12T10:02:00Z",
+      "active_members": 3,
+      "member_limit": 10,
+      "storage_limit_bytes": 1178599424,
+      "storage_used_bytes": 2097152,
+      "settlement_receipt_limit_bytes": 31457280,
+      "settlement_receipt_used_bytes": 524288,
+      "hamyar_uses_remaining": 3,
+      "can_manage": false
+    }
+  }
+  ```
+
+  ### Response fields
+
+  | Field | Type | Meaning |
+  | --- | --- | --- |
+  | `group_id` | `integer` | Group ID from the path. |
+  | `status` | `string` | Current group lifecycle status. |
+  | `plan` | `string` | Plan tier. |
+  | `premium_until` | `RFC 3339 timestamp \| null` | End of the purchased active period. Null for a free group. |
+  | `settlement_deadline_at` | `RFC 3339 timestamp \| null` | Scheduled end of the payment window. Null before settlement starts. A group can close before this timestamp. |
+  | `active_members` | `integer` | Number of active group memberships at the time of the request. |
+  | `member_limit` | `integer` | Maximum active memberships. Free groups have a limit of 100. Premium groups use the purchased limit. |
+  | `storage_limit_bytes` | `integer` | Regular group capacity in bytes, including the 100 MiB base and any purchased storage. |
+  | `storage_used_bytes` | `integer` | Confirmed, non-deleted files in the regular storage pool, measured in bytes. |
+  | `settlement_receipt_limit_bytes` | `integer` | Capacity of the separate payment receipt pool in bytes. Zero before settlement starts. |
+  | `settlement_receipt_used_bytes` | `integer` | Confirmed, non-deleted files in the settlement receipt pool, measured in bytes. |
+  | `hamyar_uses_remaining` | `integer` | Remaining uses for successfully generated and saved Hamyar suggestions. |
+  | `can_manage` | `boolean` | True for the current owner while the group is active and eligible for premium changes. |
+
+  ### Storage and deadlines
+
+  Regular storage and settlement receipt storage are separate pools. At the start of settlement, the receipt pool gets 10 MiB per active member. The free plan's receipt pool is capped at 100 MiB. Each expense or payment receipt has a 5 MiB file limit. Upload reservations can temporarily reduce available space before those files appear in the reported usage.
+
+  The payment window lasts seven days unless the group is closed earlier. A premium group's active period ends at `premium_until`. Use `status` to detect early closure even when `settlement_deadline_at` is still in the future.
+
+  ## Errors
+
+  | HTTP | code | error | When it happens |
+  | --- | --- | --- | --- |
+  | 400 | `GROUP_INVALID_ID` | `groupID must be a positive integer` |  |
+  | 401 | `MISSING_TOKEN` | `authorization token is missing` | The Authorization header is missing or lacks a valid Bearer value. |
+  | 401 | `TOKEN_INVALID` | `authorization token is invalid` | The token is invalid, or a refresh token was used as an access token. |
+  | 401 | `TOKEN_EXPIRED` | `authorization token has expired` | The access token expired. Refresh it or sign in again. |
+  | 401 | `TOKEN_REVOKED` | `authorization token has been revoked` | The access token is on the server's blocklist. |
+  | 403 | `USER_INACTIVE` | `user account is deactivated` | The caller's account is inactive. |
+  | 403 | `GROUP_FORBIDDEN` | `you do not have permission to access this group` | The caller lacks an active membership in this group. |
+  | 404 | `USER_NOT_FOUND` | `user not found` | The caller's account is missing or soft-deleted. |
+  | 404 | `GROUP_NOT_FOUND` | `group not found` | The addressed group is missing or soft-deleted. |
+  | 422 | `FINANCIAL_AMOUNT_OUT_OF_RANGE` | `financial balance exceeds the supported range` | Automatic closure triggered by this request could not calculate the final group balance within the supported integer range. |
+  | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | A database, transaction or authentication dependency failed. |
+
+  ### `403 GROUP_FORBIDDEN` example
+
+  ```json
+  {
+    "success": false,
+    "code": "GROUP_FORBIDDEN",
+    "error": "you do not have permission to access this group"
+  }
+  ```
+}

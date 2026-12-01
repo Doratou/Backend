@@ -3,6 +3,8 @@ package postgres
 import (
 	"context"
 	"errors"
+	"sort"
+	"time"
 
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
@@ -30,7 +32,10 @@ func (r *groupRepository) CreateWithOwner(ctx context.Context, group *entity.Gro
 			return err
 		}
 		member := entity.GroupMember{GroupID: group.ID, UserID: group.CreatedByUserID, Status: enum.GroupMemberStatusActive}
-		return tx.Create(&member).Error
+		if err := tx.Create(&member).Error; err != nil {
+			return err
+		}
+		return bindGroupCover(tx, group)
 	})
 	if err != nil {
 		return settlementPersistenceError(err)
@@ -94,6 +99,9 @@ func (r *groupRepository) setMemberInactive(ctx context.Context, groupID int64, 
 		if group.Status == enum.GroupStatusClosed {
 			return exception.ErrGroupClosed
 		}
+		if !group.IsActiveAt(time.Now()) {
+			return exception.ErrGroupInactive
+		}
 		result := tx.Model(&entity.GroupMember{}).Where("group_id = ? AND "+idColumn+" = ? AND status = ?", groupID, id, enum.GroupMemberStatusActive).
 			Updates(map[string]any{"status": enum.GroupMemberStatusInactive, "left_at": gorm.Expr("CURRENT_TIMESTAMP")})
 		if result.Error != nil {
@@ -119,6 +127,9 @@ func (r *groupRepository) TransferOwnership(ctx context.Context, groupID, newOwn
 
 		if group.Status == enum.GroupStatusClosed {
 			return exception.ErrGroupClosed
+		}
+		if !group.IsActiveAt(time.Now()) {
+			return exception.ErrGroupInactive
 		}
 		var member entity.GroupMember
 		if err := tx.Where("group_id = ? AND user_id = ? AND status = ?", groupID, newOwnerID, enum.GroupMemberStatusActive).First(&member).Error; err != nil {
@@ -242,8 +253,31 @@ func (r *groupRepository) Update(ctx context.Context, group *entity.Group) error
 }
 
 func (r *groupRepository) UpdateCover(ctx context.Context, group *entity.Group) error {
-	if err := r.getDB(ctx).Model(&entity.Group{}).Where("id = ? AND deleted_at IS NULL", group.ID).Updates(map[string]interface{}{"cover_attachment_id": group.CoverAttachmentID}).Error; err != nil {
-		return settlementPersistenceError(err)
+	return settlementPersistenceError(r.getDB(ctx).Transaction(func(tx *gorm.DB) error {
+		var current entity.Group
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&current, group.ID).Error; err != nil {
+			return err
+		}
+		group.CreatedByUserID = current.CreatedByUserID
+		if err := bindGroupCover(tx, group); err != nil {
+			return err
+		}
+		return tx.Model(&current).Update("cover_attachment_id", group.CoverAttachmentID).Error
+	}))
+}
+
+func bindGroupCover(tx *gorm.DB, group *entity.Group) error {
+	if group.CoverAttachmentID == nil {
+		return nil
+	}
+	result := tx.Model(&entity.Attachment{}).
+		Where("id = ? AND uploaded_by_user_id = ? AND type = ? AND (group_id IS NULL OR group_id = ?)", *group.CoverAttachmentID, group.CreatedByUserID, enum.AttachmentTypeGroupCover, group.ID).
+		Update("group_id", group.ID)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return exception.ErrAttachmentForbidden
 	}
 	return nil
 }
@@ -291,17 +325,15 @@ func (r *groupRepository) CloneWithMembers(ctx context.Context, sourceGroupID in
 		if err := tx.Where("group_id = ? AND status = ?", sourceGroupID, enum.GroupMemberStatusActive).Find(&members).Error; err != nil {
 			return err
 		}
+		copies := []entity.GroupMember{{GroupID: newGroup.ID, UserID: newGroup.CreatedByUserID, Status: enum.GroupMemberStatusActive}}
 		for _, member := range members {
 			if member.UserID == newGroup.CreatedByUserID {
 				continue
 			}
-			copy := entity.GroupMember{GroupID: newGroup.ID, UserID: member.UserID, Status: enum.GroupMemberStatusActive}
-			if err := tx.Create(&copy).Error; err != nil {
-				return err
-			}
+			copies = append(copies, entity.GroupMember{GroupID: newGroup.ID, UserID: member.UserID, Status: enum.GroupMemberStatusActive})
 		}
-		owner := entity.GroupMember{GroupID: newGroup.ID, UserID: newGroup.CreatedByUserID, Status: enum.GroupMemberStatusActive}
-		return tx.Create(&owner).Error
+		sort.Slice(copies, func(i, j int) bool { return copies[i].UserID < copies[j].UserID })
+		return tx.Create(&copies).Error
 	}); err != nil {
 		return settlementPersistenceError(err)
 	}

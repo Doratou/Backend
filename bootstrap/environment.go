@@ -19,12 +19,63 @@ type Environment struct {
 	Email      EmailConfig   `mapstructure:",squash"`
 	OAuth      OAuthConfig   `mapstructure:",squash"`
 
-	Invite     InvitationConfig  `mapstructure:",squash"`
-	Friendship FriendshipConfig  `mapstructure:",squash"`
-	RustFS     RustFSConfig      `mapstructure:",squash"`
-	PoW        PoWConfig         `mapstructure:",squash"`
-	Google     GoogleOAuthConfig `mapstructure:",squash"`
-	AvalAI     AvalAIConfig      `mapstructure:",squash"`
+	Invite       InvitationConfig   `mapstructure:",squash"`
+	Friendship   FriendshipConfig   `mapstructure:",squash"`
+	RustFS       RustFSConfig       `mapstructure:",squash"`
+	PoW          PoWConfig          `mapstructure:",squash"`
+	Google       GoogleOAuthConfig  `mapstructure:",squash"`
+	AvalAI       AvalAIConfig       `mapstructure:",squash"`
+	Workers      WorkerConfig       `mapstructure:",squash"`
+	QueueTTL     QueueTTLConfig     `mapstructure:",squash"`
+	Notification NotificationConfig `mapstructure:",squash"`
+	WS           WSConfig           `mapstructure:",squash"`
+	Wallet       WalletConfig       `mapstructure:",squash"`
+}
+
+type WalletConfig struct {
+	MockRandomEnabled  bool  `mapstructure:"WALLET_MOCK_RANDOM_ENABLED"`
+	MockSuccessPercent int64 `mapstructure:"WALLET_MOCK_SUCCESS_PERCENT"`
+}
+
+type WSConfig struct {
+	Enabled            *bool         `mapstructure:"WS_ENABLED"`
+	AuthRequired       *bool         `mapstructure:"WS_AUTH_REQUIRED"`
+	InsecureSkipVerify bool          `mapstructure:"WS_INSECURE_SKIP_VERIFY"`
+	OriginPatterns     string        `mapstructure:"WS_ORIGIN_PATTERNS"`
+	ReadLimitBytes     int64         `mapstructure:"WS_READ_LIMIT_BYTES"`
+	SendBufferSize     int           `mapstructure:"WS_SEND_BUFFER_SIZE"`
+	WriteTimeout       time.Duration `mapstructure:"WS_WRITE_TIMEOUT"`
+	PingInterval       time.Duration `mapstructure:"WS_PING_INTERVAL"`
+	PongTimeout        time.Duration `mapstructure:"WS_PONG_TIMEOUT"`
+	ShutdownTimeout    time.Duration `mapstructure:"WS_SHUTDOWN_TIMEOUT"`
+	MaxConnsPerUser    int           `mapstructure:"WS_MAX_CONNS_PER_USER"`
+	SlowConsumerPolicy string        `mapstructure:"WS_SLOW_CONSUMER_POLICY"`
+	PubSubChannel      string        `mapstructure:"WS_PUBSUB_CHANNEL"`
+}
+
+type NotificationConfig struct {
+	RealtimeTTL    time.Duration `mapstructure:"NOTIFICATION_WS_REALTIME_TTL"`
+	StandardTTL    time.Duration `mapstructure:"NOTIFICATION_WS_STANDARD_TTL"`
+	NormalTTL      time.Duration `mapstructure:"NOTIFICATION_WS_NORMAL_TTL"`
+	SeedDemoEvents bool          `mapstructure:"NOTIFICATION_SEED_DEMO_EVENTS"`
+}
+
+type QueueTTLConfig struct {
+	EmailQueueTTL time.Duration `mapstructure:"EMAIL_QUEUE_TTL"`
+	SMSQueueTTL   time.Duration `mapstructure:"SMS_QUEUE_TTL"`
+	DLQMessageTTL time.Duration `mapstructure:"DLQ_MESSAGE_TTL"`
+}
+
+type WorkerConfig struct {
+	EmailConcurrency int           `mapstructure:"EMAIL_WORKER_CONCURRENCY"`
+	EmailPrefetch    int           `mapstructure:"EMAIL_WORKER_PREFETCH"`
+	EmailMaxRetries  int           `mapstructure:"EMAIL_WORKER_MAX_RETRIES"`
+	EmailRetryDelay  time.Duration `mapstructure:"EMAIL_WORKER_RETRY_DELAY"`
+
+	SMSConcurrency int           `mapstructure:"SMS_WORKER_CONCURRENCY"`
+	SMSPrefetch    int           `mapstructure:"SMS_WORKER_PREFETCH"`
+	SMSMaxRetries  int           `mapstructure:"SMS_WORKER_MAX_RETRIES"`
+	SMSRetryDelay  time.Duration `mapstructure:"SMS_WORKER_RETRY_DELAY"`
 }
 type OAuthConfig struct {
 	Protcol string `mapstructure:"OAUTH_PROTCOL"`
@@ -156,6 +207,8 @@ func NewEnvironment() (*Environment, error) {
 	v := viper.New()
 	v.SetConfigFile(".env")
 	v.SetConfigType("env")
+	v.SetDefault("WALLET_MOCK_RANDOM_ENABLED", true)
+	v.SetDefault("WALLET_MOCK_SUCCESS_PERCENT", 75)
 
 	for _, key := range EnvKeys {
 		if err := v.BindEnv(key); err != nil {
@@ -168,6 +221,9 @@ func NewEnvironment() (*Environment, error) {
 	var environment Environment
 	if err := v.Unmarshal(&environment); err != nil {
 		return nil, fmt.Errorf("read environment settings: %w", err)
+	}
+	if environment.Wallet.MockSuccessPercent < 0 || environment.Wallet.MockSuccessPercent > 100 {
+		return nil, fmt.Errorf("WALLET_MOCK_SUCCESS_PERCENT must be between 0 and 100")
 	}
 
 	return &environment, nil

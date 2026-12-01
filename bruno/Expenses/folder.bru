@@ -1,6 +1,6 @@
 meta {
   name: Expenses
-  seq: 13
+  seq: 17
 }
 
 auth {
@@ -25,13 +25,17 @@ docs {
 
   ## Manual setup
 
-  Set expenseGroupId, expenseId, expenseTotalAmountToman, expenseSplitType expenseShares and expenseAttachmentIds yourself in Local and save. No response sets these identifiers. The folder clears only corresponding runtime values so manually saved values win. Login/Refresh still automatically populate token.
+  Set expenseGroupId, expenseId, expenseTotalAmountToman, expenseSplitType, expenseShares and expenseAttachmentIds yourself in Local and save. No response sets these identifiers. The folder clears only corresponding runtime values so manually saved values win. Login/Refresh still automatically populate token.
 
   Start with List Eligible Participants. Copy member_id values, not user_id. For EQUAL, set expenseShares to [{"member_id":30},{"member_id":31}]. Use actual IDs from your group; documentation examples use illustrative group 10 and memberships 30/31/32.
 
   For EXACT, set value to each member's non-negative integer amount, summing to total_amount_toman. For PERCENTAGE, values must sum to 100 with at most two decimal places. For WEIGHTED, use positive integer weights such as 2,1,1. EQUAL permits absent/null value or 1.
 
-  All number values are JSON numbers, not strings; split values do not accept exponent notation. total_amount_toman and integer values fit signed BIGINT. Amounts are TOMAN. Percentages are stored exactly as hundredths of a percent and returned as numeric percentages. Allocations use exact integer arithmetic with deterministic largest-remainder rounding and ascending member ID to break ties. All final share amounts sum exactly to the expense amount, even for very small totals.
+  Send numbers as JSON numeric values and use ordinary decimal notation for split values. total_amount_toman and integer values fit signed BIGINT. Amounts are TOMAN. Percentages are stored exactly as hundredths of a percent and returned as numeric percentages. Allocations use exact integer arithmetic with deterministic largest-remainder rounding and ascending member ID to break ties. All final share amounts sum exactly to the expense amount, even for very small totals.
+
+  ## List filters
+
+  Use `scope=all`, `scope=created_by_me` and `scope=participated_by_me` for the three tabs. Participation means the caller has a saved share. `scope=owed_by_me` is available for positive shares on another member's expense. Use Financial Reports / Get Financial Overview for expense totals across all pages.
 
   ## Permission and lifecycle
 
@@ -45,20 +49,19 @@ docs {
 
   PUT is a full replacement of title, description, total_amount_toman, split_type and shares. Omitted/null description clears it; omitted/null occurred_at preserves it. Do not send a payer ID, creator ID, group ID or expense_type. New expenses use expense_type=NORMAL; NORMAL/PREMIUM is distinct from EQUAL/EXACT/PERCENTAGE/WEIGHTED.
 
-  All expense and share writes are transactional. Invalid updates cannot partially change allocations. Concurrent PUTs produce one complete set, never a mix; the last applied update wins. This version has no optimistic version check or POST idempotency key. Prevent duplicate form submissions in the client. Deletion soft-deletes the expense and shares; it does not physically delete receipts or wipe any user's existing settlement.
+  All expense and share writes are transactional. Invalid updates cannot partially change allocations. Concurrent PUTs produce one complete set, never a mix; the last applied update wins. This version has no optimistic version check or POST idempotency key. Prevent duplicate form submissions in the client. Deletion soft-deletes the expense, shares, and linked expense receipts together and releases the receipts' group storage quota.
 
   PATCH changes only supplied fields; description:null clears it. Other nulls are invalid. Amount-only changes recalculate EQUAL/PERCENTAGE/WEIGHTED shares; EXACT must still sum to the new total. Changing split_type requires sending shares. PUT/PATCH preserve receipts when attachment_ids is omitted; [] detaches all; a non-empty list replaces the whole set.
 
   ## Receipts
 
-  1. Open 07. Upload Expense Receipt, select an image or PDF and Send. Maximum size is 10 MiB. Do not send expense_id. Files are private regardless of is_public.
+  1. Open 07. Upload Expense Receipt, select an image or PDF and send. Use up to five files per expense, each at most 5 MiB. Omit expense_id and settlement_id. The backend sets is_public to false.
   2. Copy each response data.id into the manual expenseAttachmentIds array, for example [1201,1202]. No script sets these IDs.
   3. Create with attachment_ids or attach to an existing expense using PATCH {"attachment_ids":[1201,1202]}. The saved PUT example omits this optional field so it preserves files.
   4. Before linking, only the uploader can access a receipt. After linking, active group members can read it; only the active expense creator or current group owner can replace/unlink/delete it. Former members lose access. Group freeze also blocks receipt changes/deletion.
-  5. Unlinking keeps the stored file private for its original uploader. Deleting an expense does not physically delete its files. Previously issued signed URLs remain usable until expiry; they are not immediately revocable.
+  5. Unlinking keeps the stored file private for its original uploader. Use Attachment / Delete Attachment to discard an upload that has yet to be linked. Deleting an expense soft-deletes its linked receipts and releases their storage quota. Previously issued signed URLs remain usable until expiry.
 
   ## Suggested manual checks
 
   Use two active members, one outsider and one former member. Create each split type, include/exclude the payer, use a former member in shares, verify exact totals and rounding, then edit as creator and group owner. Confirm a third member cannot edit/delete and a former creator cannot access the expense after leaving. Check `SETTLING` and `CLOSED` groups, duplicate members, foreign IDs, empty shares, invalid percentages/weights, amount mismatches, bad dates, wrong-group expense IDs and repeated deletion.
-
 }
