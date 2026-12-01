@@ -66,6 +66,17 @@ docs {
       "group_id": 10,
       "created_by_member_id": 30,
       "paid_by_member_id": 30,
+      "paid_by_member": {
+        "member_id": 30,
+        "user_id": 130,
+        "name": "Ali",
+        "avatar_attachment_id": null,
+        "avatar_url": null,
+        "status": "ACTIVE",
+        "joined_at": "2026-11-01T10:00:00Z",
+        "left_at": null,
+        "is_former_member": false
+      },
       "title": "Dinner",
       "description": "Dinner after the trip",
       "total_amount_toman": 100,
@@ -81,17 +92,50 @@ docs {
         {
           "member_id": 30,
           "value": 1,
-          "share_amount_toman": 34
+          "share_amount_toman": 34,
+          "member": {
+            "member_id": 30,
+            "user_id": 130,
+            "name": "Ali",
+            "avatar_attachment_id": null,
+            "avatar_url": null,
+            "status": "ACTIVE",
+            "joined_at": "2026-11-01T10:00:00Z",
+            "left_at": null,
+            "is_former_member": false
+          }
         },
         {
           "member_id": 31,
           "value": 1,
-          "share_amount_toman": 33
+          "share_amount_toman": 33,
+          "member": {
+            "member_id": 31,
+            "user_id": 131,
+            "name": "Reza",
+            "avatar_attachment_id": null,
+            "avatar_url": null,
+            "status": "ACTIVE",
+            "joined_at": "2026-11-01T10:00:00Z",
+            "left_at": null,
+            "is_former_member": false
+          }
         },
         {
           "member_id": 32,
           "value": 1,
-          "share_amount_toman": 33
+          "share_amount_toman": 33,
+          "member": {
+            "member_id": 32,
+            "user_id": 132,
+            "name": "Sara",
+            "avatar_attachment_id": null,
+            "avatar_url": null,
+            "status": "ACTIVE",
+            "joined_at": "2026-11-01T10:00:00Z",
+            "left_at": null,
+            "is_former_member": false
+          }
         }
       ],
       "my_share_amount_toman": 34,
@@ -119,6 +163,7 @@ docs {
   | `group_id` | `integer` | Parent group. |
   | `created_by_member_id` | `integer` | Original creator's group membership ID. |
   | `paid_by_member_id` | `integer` | Original payer's group membership ID. Equal to created_by_member_id. |
+  | `paid_by_member` | `object` | Payer's membership ID, display name, avatar and `is_former_member`. |
   | `title` | `string` | Stored display title. |
   | `description` | `string \| null` | Optional details. Null when absent or cleared. |
   | `total_amount_toman` | `integer` | Total expense in toman. |
@@ -132,6 +177,7 @@ docs {
   | `can_delete` | `boolean` | True for the creator or current owner while ACTIVE. |
   | `shares` | `array` | Saved shares, in ascending member_id order. Legacy expenses can return an empty array. |
   | `shares[].member_id` | `integer` | Current or former group membership ID. |
+  | `shares[].member` | `object` | Participant profile with the same fields as an eligible participant, including `is_former_member`. |
   | `shares[].value` | `number` | Configured split input. A percentage in PERCENTAGE, weight in WEIGHTED, toman in EXACT or 1 in EQUAL. |
   | `shares[].share_amount_toman` | `integer` | Final allocated whole-toman amount. |
   | `my_share_amount_toman` | `integer` | The caller's saved share, or 0 when none. Includes the payer's own share when allocated. |

@@ -23,11 +23,11 @@ docs {
 
   ## Description
 
-  Returns the complete directed graph of recorded expense shares. An edge runs from the member assigned a share to the member who paid the expense. Use `share_id` as the edge key so three expenses from Ali to Reza render as three arrows. Each edge carries its own title, amount and occurrence time.
+  Returns recorded expense shares in `edges` and confirmed receipts in `settlement_edges`. An expense arrow goes from the member assigned the share to the original payer. A receipt arrow goes from the actual sender to the actual recipient, even when the settlement solver applied the payment through other pairs.
 
-  Only positive shares payable to another member produce edges. Nodes represent the members referenced by those edges, ordered by membership ID ascending. Edges are ordered by occurrence time descending with nulls last, then by expense ID descending and share ID ascending.
+  Only positive shares payable to another member produce expense arrows. Each confirmed receipt creates one receipt arrow. Pending, rejected and canceled receipts are excluded. Nodes come from both sets of arrows, in ascending membership ID order. Shares are sorted by occurrence time, with nulls last, then expense ID descending and share ID ascending. Receipts are sorted by payment time and ID descending.
 
-  Reza is a former member in this example. His raw shares and all three arrows from Ali remain visible. Expense edits and deletions are reflected. Confirming a payment only updates settlement planning.
+  Reza is a former member in this example. His historical shares and receipts remain visible. Expense edits and deletions are reflected in `edges`. Confirming a receipt adds an arrow to `settlement_edges` and updates the separate simplified plan.
 
   Every report requires a valid Bearer access token, an ACTIVE account and ACTIVE membership in the specified group with no departure timestamp. Group owners and system admins need active membership too. All example IDs are illustrative.
 
@@ -37,6 +37,7 @@ docs {
   | --- | --- | --- |
   | `group_status` | `ACTIVE`, `SETTLING`, `CLOSED` | All three states allow reports to be read. |
   | `currency` | `TOMAN` | All amount fields are expressed in integer toman. |
+  | `type` | `EXPENSE_SHARE`, `CONFIRMED_SETTLEMENT` | Identifies the arrow's source. |
 
   Status values are uppercase and case-sensitive. Member flags and permission flags are JSON booleans.
 
@@ -106,7 +107,8 @@ docs {
           "share_id": 144,
           "expense_id": 44,
           "expense_title": "Hotel",
-          "occurred_at": "2026-11-20T13:00:00Z"
+          "occurred_at": "2026-11-20T13:00:00Z",
+          "type": "EXPENSE_SHARE"
         },
         {
           "from_member_id": 30,
@@ -115,7 +117,8 @@ docs {
           "share_id": 143,
           "expense_id": 43,
           "expense_title": "Shopping",
-          "occurred_at": "2026-11-20T12:00:00Z"
+          "occurred_at": "2026-11-20T12:00:00Z",
+          "type": "EXPENSE_SHARE"
         },
         {
           "from_member_id": 30,
@@ -124,7 +127,8 @@ docs {
           "share_id": 142,
           "expense_id": 42,
           "expense_title": "Taxi",
-          "occurred_at": "2026-11-20T11:00:00Z"
+          "occurred_at": "2026-11-20T11:00:00Z",
+          "type": "EXPENSE_SHARE"
         },
         {
           "from_member_id": 30,
@@ -133,9 +137,31 @@ docs {
           "share_id": 141,
           "expense_id": 41,
           "expense_title": "Dinner",
-          "occurred_at": "2026-11-20T10:00:00Z"
+          "occurred_at": "2026-11-20T10:00:00Z",
+          "type": "EXPENSE_SHARE"
         }
-      ]
+      ],
+      "settlement_edges": [
+        {
+          "from_member_id": 30,
+          "to_member_id": 31,
+          "amount_toman": 50000,
+          "settlement_id": 1501,
+          "type": "CONFIRMED_SETTLEMENT",
+          "paid_at": "2026-11-20T14:00:00Z",
+          "confirmed_at": "2026-11-20T14:05:00Z"
+        }
+      ],
+      "summary": {
+        "expense_shares": {
+          "count": 4,
+          "total_amount_toman": 400000
+        },
+        "confirmed_settlements": {
+          "count": 1,
+          "total_amount_toman": 50000
+        }
+      }
     }
   }
   ```
@@ -150,6 +176,8 @@ docs {
   | `currency` | Fixed string TOMAN. Amount fields ending in _toman are integer toman. |
   | `nodes` | Profiles for the memberships referenced by returned edges. |
   | `edges` | Separate expense-share arrows. The group graph is returned in full. |
+  | `settlement_edges` | Confirmed receipts only. Each item has `settlement_id`, `type`, `from_member_id`, `to_member_id`, `amount_toman`, `paid_at` and `confirmed_at`. |
+  | `summary.expense_shares`, `summary.confirmed_settlements` | Each has its own `count` and `total_amount_toman`. Display them separately because they describe different events. |
   | `from_member_id` | Integer. Membership ID of the participant assigned the expense share. |
   | `to_member_id` | Integer. Membership ID of the original expense payer. |
   | `amount_toman` | Positive integer. Recorded expense share in toman. |
@@ -170,7 +198,7 @@ docs {
 
   ### Empty result
 
-  In a separate group without positive shares payable to another member, both graph arrays are empty.
+  In a separate group without positive shares payable to another member or confirmed receipts, all graph arrays are empty and both summaries are zero.
 
   ```json
   {
@@ -181,14 +209,25 @@ docs {
       "group_status": "ACTIVE",
       "currency": "TOMAN",
       "nodes": [],
-      "edges": []
+      "edges": [],
+      "settlement_edges": [],
+      "summary": {
+        "expense_shares": {
+          "count": 0,
+          "total_amount_toman": 0
+        },
+        "confirmed_settlements": {
+          "count": 0,
+          "total_amount_toman": 0
+        }
+      }
     }
   }
   ```
 
   ## Frontend use
 
-  Use `nodes[].member_id` to match both endpoints of each arrow, even when the same user has memberships in several groups. An active viewer with no positive expense relationship may be absent from `nodes`.
+  Match arrows by `nodes[].member_id`. Use `type` to color or dash confirmed receipts and label former members from `is_former_member`. Key expense arrows by `share_id` and receipt arrows by `settlement_id` with their type as a prefix. Open the source expense or receipt using its ID. A member with no arrows can be absent from `nodes`. The two summaries describe different events. Use Get Financial Overview for the viewer's outstanding balance.
 
   ## Errors
 
@@ -203,6 +242,7 @@ docs {
   | 403 | `FINANCIAL_REPORT_FORBIDDEN` | `only active group members can access financial reports` | The caller lacks active membership in the addressed group. |
   | 404 | `USER_NOT_FOUND` | `user not found` | The caller does not exist or has been soft-deleted. |
   | 404 | `GROUP_NOT_FOUND` | `group not found` | The group does not exist or has been soft-deleted. |
+  | 422 | `FINANCIAL_AMOUNT_OUT_OF_RANGE` | `financial balance exceeds the supported range` | An arrow total exceeds the supported integer range. |
   | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | A database, transaction or token-blacklist operation failed. |
 
   Internal causes stay server-side. The error response contains success=false, code and error.

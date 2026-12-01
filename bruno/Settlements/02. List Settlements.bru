@@ -32,6 +32,8 @@ docs {
 
   Lists the payment records visible to the signed-in member. Filters apply to the visible set before pagination. `SUCCESS` and `REJECT`, including their receipts, are visible to all active group members. `PENDING` and `CANCELED` are visible only to their active sender or recipient.
 
+  For the two tables, use `direction=incoming` and `direction=outgoing`. The response also counts the viewer's receipts by direction and status across all pages. Delete is available only on a writable pending receipt sent by the viewer.
+
   `SETTLEMENT_BALANCE_CHANGED` is advisory. A pending record can include it when the current balance or active membership differs from the revision saved at creation. Earlier records without a saved revision have no such warning.
 
   An active account and active membership with no departure timestamp are required. A site admin also needs active membership. Example IDs are illustrative. Use IDs from your own group. Read access is available in `ACTIVE`, `SETTLING` and `CLOSED`.
@@ -102,13 +104,15 @@ docs {
             "member_id": 30,
             "user_id": 130,
             "name": "Ali",
-            "avatar_url": null
+            "avatar_url": null,
+            "is_former_member": false
           },
           "to_member": {
             "member_id": 32,
             "user_id": 132,
             "name": "Sara",
-            "avatar_url": null
+            "avatar_url": null,
+            "is_former_member": false
           },
           "amount_toman": 200000,
           "status": "PENDING",
@@ -143,6 +147,20 @@ docs {
         "page": 1,
         "limit": 20,
         "total": 1
+      },
+      "counts": {
+        "incoming": {
+          "pending": 1,
+          "confirmed": 0,
+          "rejected": 0,
+          "canceled": 0
+        },
+        "outgoing": {
+          "pending": 0,
+          "confirmed": 0,
+          "rejected": 0,
+          "canceled": 0
+        }
       }
     }
   }
@@ -158,6 +176,7 @@ docs {
   | `pagination.page` | `integer` | Effective page number. |
   | `pagination.limit` | `integer` | Effective page size. |
   | `pagination.total` | `integer` | Count before slicing, after any filters and access rules. An out-of-range page still returns this count. |
+  | `counts.incoming`, `counts.outgoing` | `object` | Counts of the caller's receipts by status, with `pending`, `confirmed`, `rejected` and `canceled`. Independent of `page`, `limit`, `status` and `direction`. |
 
   ### Fields of each item
 
@@ -200,6 +219,7 @@ docs {
   | `user_id` | `integer` | Global user ID. |
   | `name` | `string` | Display name, or an empty string when unavailable. |
   | `avatar_url` | `string \| null` | Signed avatar URL when available. |
+  | `is_former_member` | `boolean` | True if this specific sender or recipient is no longer an active member of this group. |
 
   ### No matches
 
@@ -212,6 +232,20 @@ docs {
         "page": 1,
         "limit": 20,
         "total": 0
+      },
+      "counts": {
+        "incoming": {
+          "pending": 0,
+          "confirmed": 0,
+          "rejected": 0,
+          "canceled": 0
+        },
+        "outgoing": {
+          "pending": 0,
+          "confirmed": 0,
+          "rejected": 0,
+          "canceled": 0
+        }
       }
     }
   }

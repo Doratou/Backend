@@ -24,127 +24,86 @@ body:multipart-form {
 docs {
   # Upload Settlement Receipt
 
-  - **Method** `POST`
-  - **Endpoint** `/api/v1/attachments/upload`
-  - **Auth** Bearer access token
+  **Method** `POST`
+  **Endpoint** `/api/v1/attachments/upload`
+  **Auth** Bearer access token
 
   ## Description
 
-  Uploads one private file for an active caller and returns the attachment ID. Add `data.id` to `attachment_ids` in Create Settlement. Only the uploader can bind an unlinked file, and a linked payment receipt is locked for direct edits or deletion. Before linking, access belongs to the uploader. Bruno prompts for a local file when you open the multipart form. Create Settlement accepts one receipt ID per payment.
-
-  The server detects MIME from the bytes. It accepts detected `image/*` or `application/pdf`, with a limit of 5 MiB (5,242,880 bytes). If you include `group_id`, the caller must be an active member and the group must be `ACTIVE` or `SETTLING`. Omit the field entirely for a staged receipt without group context.
-
-  ## Enum values
-
-  | Field | Values | Meaning |
-  | --- | --- | --- |
-  | `type` | `SETTLEMENT_RECEIPT` | Receipt category to use with this request. |
-  | `group status when group_id is supplied` | `ACTIVE`, `SETTLING` | Accepted group lifecycle states. |
+  Uploads the optional receipt before Create Settlement. The unbound upload is visible only to its uploader. Copy `data.id` into `settlementAttachmentIds`, for example `[1201]`. Create Settlement accepts one file per payment. Use Attachment / Delete Attachment to discard an unlinked upload.
 
   ## Request
 
-  ### Headers
-  | Field | Type | Required | Description |
+  Select a local file in Bruno's Body tab. Send `multipart/form-data` and let the client set the multipart boundary. The request has no path or query parameters.
+
+  | Field | Type | Required | Meaning |
   | --- | --- | --- | --- |
-  | `Authorization` | `string` | Yes | Bearer access token (`Bearer <token>`). |
-  | `Content-Type` | `string` | Yes | `multipart/form-data`. Let the HTTP client add the boundary. |
+  | `file` | File | Yes | Binary image or PDF, up to 5 MiB (5,242,880 bytes). The backend checks the detected MIME type and size. |
+  | `type` | String | Yes | Use the uppercase enum `SETTLEMENT_RECEIPT`. |
+  | `group_id` | Integer | No | The chosen group ID. Supply it to apply group storage checks at upload. When supplied, the caller must be an active member of an ACTIVE group or a SETTLING group with time left in its payment window. |
+  | `is_public` | Boolean | No | The backend always sets this to false for payment receipts. |
 
-  ### Path parameters
-  This endpoint has no path parameters.
-
-  ### Query parameters
-  This endpoint has no query parameters.
-
-  ### Body
-  | Field | Type | Required | Description |
-  | --- | --- | --- | --- |
-  | `file` | `file` | Yes | One non-empty image or PDF, up to 5 MiB. |
-  | `type` | `string` | Yes | Send `SETTLEMENT_RECEIPT`. |
-  | `group_id` | `integer` | No | Group for optional membership and lifecycle validation. This Bruno request uses `settlementGroupId`. |
-  | `is_public` | `boolean` | No | The server always stores receipts as private. |
-  | `expense_id / settlement_id` | `integer` | Omit | Link the file when saving its expense or payment. Supplying either ID returns `BAD_REQUEST`. |
-
-  Example multipart fields with a PDF selected in the `file` control.
-
-  ```text
-  file      receipt.pdf
-  type      SETTLEMENT_RECEIPT
-  group_id  10
-  is_public false
-  ```
+  Omit `settlement_id` and `expense_id`. Create Settlement binds the file using `attachment_ids` after upload.
 
   ## Response
 
-  **`201 Created`**
+  **`201 Created`**. The hash and signature below are illustrative.
 
   ```json
   {
     "success": true,
     "data": {
-      "id": 1301,
-      "uploaded_by_user_id": 130,
+      "id": 1201,
+      "uploaded_by_user_id": 3,
       "group_id": 10,
       "type": "SETTLEMENT_RECEIPT",
       "original_filename": "receipt.pdf",
-      "object_key": "attachments/settlement_receipt/130/2026/11/example_receipt.pdf",
+      "object_key": "attachments/settlement_receipt/3/2026/11/00000000-0000-4000-8000-000000000001_receipt.pdf",
       "mime_type": "application/pdf",
-      "file_size_bytes": 28413,
-      "file_hash": "14eaf9d8d862296aae97f8fd2963967b0c0f02553bc515ea28fa337ab78e7fb8",
+      "file_size_bytes": 1000,
+      "file_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "is_public": false,
-      "access_url": "https://storage.example.com/signed/receipt.pdf",
-      "uploaded_at": "2026-11-20T09:15:00Z",
-      "created_at": "2026-11-20T09:15:00Z",
-      "updated_at": "2026-11-20T09:15:00Z"
+      "access_url": "https://storage.example.com/receipt?X-Amz-Signature=example",
+      "uploaded_at": "2026-11-18T10:00:00Z",
+      "created_at": "2026-11-18T10:00:00Z",
+      "updated_at": "2026-11-18T10:00:00Z"
     }
   }
   ```
 
   ### Response fields
 
-  | Field | Type | Meaning |
-  | --- | --- | --- |
-  | `id` | `integer` | Receipt ID to place in `attachment_ids`. |
-  | `uploaded_by_user_id` | `integer` | Authenticated uploader's user ID. |
-  | `group_id` | `integer (optional)` | Returned when supplied. |
-  | `type` | `string` | Receipt type. |
-  | `original_filename` | `string` | Original filename from the uploading client. |
-  | `object_key` | `string` | Storage identifier. Use the attachment ID for API operations. |
-  | `mime_type` | `string` | MIME type detected from the content. |
-  | `file_size_bytes` | `integer` | Number of bytes received. |
-  | `file_hash` | `string` | SHA-256 hex digest of the uploaded bytes. |
-  | `width / height` | `integer (optional)` | Image dimensions when the server can decode them. Omitted for PDFs. |
-  | `is_public` | `boolean` | Always false for receipts. |
-  | `access_url` | `string` | Temporary download URL. Can be an empty string if signing fails after upload. |
-  | `uploaded_at / created_at / updated_at` | `RFC 3339 timestamp` | Upload, record creation and last change. |
+  | Field | Meaning |
+  | --- | --- |
+  | `id` | Attachment ID to send in `attachment_ids`. |
+  | `uploaded_by_user_id`, `group_id` | Uploader's account ID and the target group ID if supplied. |
+  | `type`, `is_public` | `SETTLEMENT_RECEIPT` and false. |
+  | `original_filename`, `mime_type`, `file_size_bytes` | Display filename, detected MIME type and size in bytes. |
+  | `file_hash`, `object_key` | SHA-256 hash and storage key. |
+  | `width`, `height` | Image dimensions when available. They are omitted for PDF. |
+  | `access_url` | Temporary signed preview. Reopen receipt details to renew an expired link after the receipt is linked. |
+  | `uploaded_at`, `created_at`, `updated_at` | RFC 3339 timestamps. |
 
-  An unlinked receipt response omits `settlement_id`. The example URL is illustrative.
+  The shared presigned upload and confirm requests also support this type. Confirmation verifies the file and returns the attachment ID for Create Settlement.
 
   ## Errors
 
-  | HTTP | code | error | When it happens |
+  | HTTP | code | error | When |
   | --- | --- | --- | --- |
-  | 400 | `BAD_REQUEST` | `bad request payload or parameters` | Invalid multipart data, missing or unreadable file, zero bytes, invalid form value or supplied expense_id/settlement_id. |
-  | 400 | `INVALID_FILE_TYPE` | `file type or format is not supported` | Unrecognized type or detected bytes are outside the supported image/PDF types. |
-  | 400 | `GROUP_INVALID_STATUS` | `status must be ACTIVE, SETTLING or CLOSED` | The supplied group is outside the allowed upload states for this receipt. |
-  | 401 | `MISSING_TOKEN` | `authorization token is missing` | Missing Authorization header or invalid Bearer header format. |
-  | 401 | `TOKEN_INVALID` | `authorization token is invalid` | Invalid access token, including use of a refresh token in its place. |
-  | 401 | `TOKEN_EXPIRED` | `authorization token has expired` | Access token expired. Refresh it or sign in again. |
-  | 401 | `TOKEN_REVOKED` | `authorization token has been revoked` | Access token is blacklisted. |
-  | 403 | `USER_INACTIVE` | `user account is deactivated` | Caller account is inactive. |
-  | 403 | `GROUP_FORBIDDEN` | `you do not have permission to access this group` | The uploader lacks active membership in the supplied group. |
-  | 404 | `USER_NOT_FOUND` | `user not found` | Caller account is missing or soft-deleted. |
-  | 404 | `GROUP_NOT_FOUND` | `group not found` | Group is missing or soft-deleted. |
+  | 400 | `BAD_REQUEST` | `bad request payload or parameters` | Missing file, invalid form, or a link ID supplied during upload. |
+  | 400 | `INVALID_FILE_TYPE` | `file type or format is not supported` | Unsupported content type. |
+  | 400 | `GROUP_INVALID_STATUS` | `status must be ACTIVE, SETTLING or CLOSED` | The supplied group does not currently allow settlement receipt uploads. |
+  | 401 | `MISSING_TOKEN` | `authorization token is missing` | Bearer token is missing. |
+  | 401 | `TOKEN_INVALID` | `authorization token is invalid` | Bearer token is invalid. |
+  | 401 | `TOKEN_EXPIRED` | `authorization token has expired` | Bearer token has expired. |
+  | 401 | `TOKEN_REVOKED` | `authorization token has been revoked` | Bearer token has been revoked. |
+  | 403 | `USER_INACTIVE` | `user account is deactivated` | Uploader account is inactive. |
+  | 403 | `GROUP_FORBIDDEN` | `you do not have permission to access this group` | Uploader is not an active member. |
+  | 404 | `USER_NOT_FOUND` | `user not found` | Uploader account does not exist. |
+  | 404 | `GROUP_NOT_FOUND` | `group not found` | Supplied group does not exist. |
+  | 409 | `GROUP_INACTIVE` | `group is inactive and cannot accept new members` | The storage guard rejected the upload because the group stopped accepting files. |
+  | 409 | `GROUP_STORAGE_CAPACITY` | `the group has insufficient storage for this file` | Group storage quota is exhausted. |
   | 413 | `FILE_TOO_LARGE` | `file size exceeds maximum allowed limit` | File exceeds 5 MiB. |
-  | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | Database, transaction or token verification dependency failed. |
-  | 503 | `STORAGE_UNAVAILABLE` | `storage service is temporarily unavailable` | Writing the file to storage failed. |
-
-  ### `413 FILE_TOO_LARGE` example
-
-  ```json
-  {
-    "success": false,
-    "code": "FILE_TOO_LARGE",
-    "error": "file size exceeds maximum allowed limit"
-  }
-  ```
+  | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | Database or unexpected server failure. |
+  | 503 | `STORAGE_UNAVAILABLE` | `storage service is temporarily unavailable` | Storage upload failed. |
 }

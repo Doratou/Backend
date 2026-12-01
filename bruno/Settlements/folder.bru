@@ -9,7 +9,7 @@ docs {
 
   Payment routes require a Bearer access token, an active account and active membership with no departure timestamp. Use group membership IDs as sender and recipient identifiers. The recipient-picker request uses the group member route and also allows site admins. For receipt upload, supplying `group_id` requires active membership and a writable group.
 
-  Group status enum: `ACTIVE`, `SETTLING`, `CLOSED`. Both ACTIVE and SETTLING allow settlement writes; CLOSED allows reads only. Expenses, polls and draws remain frozen whenever the group is not ACTIVE.
+  Group status enum: `ACTIVE`, `SETTLING`, `CLOSED`. Settlement writes are allowed in ACTIVE and during the SETTLING payment window. Payment actions stop at the settlement deadline or when the group closes. Reads remain available to active members.
 
   Payment status enum (uppercase, case-sensitive): `PENDING`, `SUCCESS`, `REJECT`, `CANCELED`. PENDING and CANCELED are visible only to their active sender/recipient. SUCCESS and REJECT, including receipts, are visible to every active group member. Filtered list counts follow the same visibility rules.
 
@@ -32,11 +32,13 @@ docs {
 
   ## List filters
 
-  Use `status=PENDING&direction=incoming` to find payments to approve, and `status=PENDING&direction=outgoing` to track payments you sent. Use `status=SUCCESS` for confirmed history, optionally with `direction=incoming` or `direction=outgoing`. The request documentation shows all accepted enum values and how pagination interacts with visibility.
+  Use `direction=incoming` and `direction=outgoing` for the two tables. Add `status=PENDING`, `status=SUCCESS` or `status=REJECT` for tabs. Use the response's `counts` for each direction's totals across pages. Use `can_confirm`, `can_reject` and `can_delete` on each row to show available actions.
+
+  Use List Active Recipients for the picker and Get My Settlement Plan for suggested amounts. Match `outgoing[].to_member_id` to the recipient's membership ID. The plan can suggest several transfers, and each receipt is registered for one recipient.
 
   ## Receipt privacy
 
-  SETTLEMENT_RECEIPT is always private. Metadata, streaming download, signed URL batches, ZIP downloads and group attachment lists enforce the same visibility. Linking happens only through Create Settlement; do not send settlement_id or expense_id when uploading/confirming a receipt. Once linked, direct deletion is blocked with 409 SETTLEMENT_RECEIPT_LOCKED, including for its uploader/owner. Delete a pending payment first to detach its files.
+  SETTLEMENT_RECEIPT is always private. Metadata, streaming download, signed URL batches, ZIP downloads and group attachment lists enforce the same visibility. Create Settlement links up to one image or PDF of at most 5 MiB. Omit settlement_id and expense_id when uploading or confirming the upload. Once linked, direct deletion is blocked with 409 SETTLEMENT_RECEIPT_LOCKED. The sender can delete a pending payment to detach the file.
 
   Receipt signed download URLs expire after the configured presigned TTL (currently 15 minutes). Previously issued signed URLs cannot be revoked instantly. Presigned PUT uploads are copied to a fresh server-controlled object on confirmation; subsequent PUTs to the original upload URL do not change the confirmed receipt.
 

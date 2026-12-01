@@ -23,7 +23,7 @@ docs {
 
   ## Description
 
-  Lists the group's active membership rows using the existing group endpoint. Each row provides the `member_id` to use when choosing a payment recipient. Remove the caller's own membership from the picker. When a payment is saved, Create Settlement also verifies that the selected member has an active account and has not left the group.
+  Lists the group's active memberships with their names and avatars using the existing group endpoint. Remove the caller's own `member_id` from the picker. Get My Settlement Plan supplies both that ID as `viewer_member_id` and the suggested amount for each recipient. Match `outgoing[].to_member_id` to this list and use `outgoing[].amount_toman` as the suggested amount. Other listed members can still be selected. Enable only one selection and submit its `member_id` as `to_member_id`. Create Settlement checks that the recipient remains an active member with an active account.
 
   The group member list allows an active member or a site admin to read it, including users with admin access outside the group. Payment operations themselves require active membership. Read access is available in `ACTIVE`, `SETTLING` and `CLOSED`. Example IDs are illustrative. Use IDs from your own group.
 
@@ -65,14 +65,18 @@ docs {
         "user_id": 130,
         "name": "Ali",
         "role": "OWNER",
-        "joined_at": "2026-11-17T08:00:00Z"
+        "joined_at": "2026-11-17T08:00:00Z",
+        "avatar_attachment_id": 1210,
+        "avatar_url": "https://storage.example.com/avatars/ali.png"
       },
       {
         "member_id": 32,
         "user_id": 132,
         "name": "Sara",
         "role": "MEMBER",
-        "joined_at": "2026-11-17T09:00:00Z"
+        "joined_at": "2026-11-17T09:00:00Z",
+        "avatar_attachment_id": null,
+        "avatar_url": null
       }
     ]
   }
@@ -87,6 +91,8 @@ docs {
   | `name` | `string` | Display name, or an empty string if unavailable. |
   | `role` | `string` | OWNER or MEMBER. |
   | `joined_at` | `RFC 3339 timestamp` | Membership join time. |
+  | `avatar_attachment_id` | `integer or null` | Avatar attachment ID when one exists. |
+  | `avatar_url` | `string or null` | Display URL when available. Render an initials or default avatar fallback for null. |
 
   ### No member rows
 
@@ -107,7 +113,7 @@ docs {
   | 401 | `TOKEN_EXPIRED` | `authorization token has expired` | Access token expired. Refresh it or sign in again. |
   | 401 | `TOKEN_REVOKED` | `authorization token has been revoked` | Access token is blacklisted. |
   | 403 | `GROUP_FORBIDDEN` | `you do not have permission to access this group` | Caller lacks active membership and is not a site admin. |
-  | 404 | `GROUP_NOT_FOUND` | `group not found` | Group is missing or soft-deleted. |
+  | 404 | `GROUP_NOT_FOUND` | `group not found` | Group does not exist or is soft-deleted, including when a numeric ID is zero or negative. |
   | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | Database, transaction or token verification dependency failed. |
 
   ### `403 GROUP_FORBIDDEN` example

@@ -148,7 +148,7 @@ docs {
   | `balance_revision` | Opaque 64-character value derived from active membership IDs and outstanding pairwise obligations. Compare values within the same group. Read the group status separately. |
   | `is_optimal` | True if the plan has the proven minimum number of transfers. False if the planner returned a valid fallback within its budget. |
   | `is_final` | True for the archived plan in a CLOSED group. |
-  | `can_register_payments` | Boolean. true in ACTIVE and SETTLING, false in CLOSED. Create Settlement still checks the chosen recipient and the caller. |
+  | `can_register_payments` | Boolean. True while the group accepts new receipts. False once the settlement deadline is reached or the group is CLOSED. Create Settlement also checks the chosen recipient and caller. |
   | `outgoing` | Proposed transfers whose sender is viewer_member_id. |
   | `incoming` | Proposed transfers whose receiver is viewer_member_id. |
   | `from_member_id` | Integer. Membership ID of the proposed payer. |

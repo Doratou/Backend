@@ -35,7 +35,7 @@ docs {
 
   ## List filters
 
-  Use `scope=all` for all current expenses, `scope=created_by_me` for expenses created by the caller and `scope=owed_by_me` for positive recorded shares assigned to the caller on another member's expense. The caller's recorded own share is part of `my_share_amount_toman` on each expense. For suggested payments after netting confirmed settlements, use the Financial Reports folder.
+  Use `scope=all`, `scope=created_by_me` and `scope=participated_by_me` for the three tabs. Participation means the caller has a saved share. `scope=owed_by_me` is available for positive shares on another member's expense. Use Financial Reports / Get Financial Overview for expense totals across all pages.
 
   ## Permission and lifecycle
 
@@ -55,11 +55,11 @@ docs {
 
   ## Receipts
 
-  1. Open 07. Upload Expense Receipt, select an image or PDF and Send. Maximum size is 5 MiB. Do not send expense_id. Files are private regardless of is_public.
+  1. Open 07. Upload Expense Receipt, select an image or PDF and send. Use up to five files per expense, each at most 5 MiB. Omit expense_id and settlement_id. The backend sets is_public to false.
   2. Copy each response data.id into the manual expenseAttachmentIds array, for example [1201,1202]. No script sets these IDs.
   3. Create with attachment_ids or attach to an existing expense using PATCH {"attachment_ids":[1201,1202]}. The saved PUT example omits this optional field so it preserves files.
   4. Before linking, only the uploader can access a receipt. After linking, active group members can read it; only the active expense creator or current group owner can replace/unlink/delete it. Former members lose access. Group freeze also blocks receipt changes/deletion.
-  5. Unlinking keeps the stored file private for its original uploader. Deleting an expense does not physically delete its files. Previously issued signed URLs remain usable until expiry; they are not immediately revocable.
+  5. Unlinking keeps the stored file private for its original uploader. Use Attachment / Delete Attachment to discard an upload that has yet to be linked. Deleting an expense soft-deletes its linked receipts and releases their storage quota. Previously issued signed URLs remain usable until expiry.
 
   ## Suggested manual checks
 

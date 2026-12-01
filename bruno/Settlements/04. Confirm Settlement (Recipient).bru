@@ -71,13 +71,15 @@ docs {
         "member_id": 30,
         "user_id": 130,
         "name": "Ali",
-        "avatar_url": null
+        "avatar_url": null,
+        "is_former_member": false
       },
       "to_member": {
         "member_id": 32,
         "user_id": 132,
         "name": "Sara",
-        "avatar_url": null
+        "avatar_url": null,
+        "is_former_member": false
       },
       "amount_toman": 200000,
       "status": "SUCCESS",
@@ -156,6 +158,7 @@ docs {
   | `user_id` | `integer` | Global user ID. |
   | `name` | `string` | Display name, or an empty string when unavailable. |
   | `avatar_url` | `string \| null` | Signed avatar URL when available. |
+  | `is_former_member` | `boolean` | True if this specific sender or recipient is no longer an active member of this group. |
 
   A confirmation without a balance revision change returns `warnings: []`.
 

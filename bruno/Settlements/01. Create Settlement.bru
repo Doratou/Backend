@@ -102,13 +102,15 @@ docs {
         "member_id": 30,
         "user_id": 130,
         "name": "Ali",
-        "avatar_url": null
+        "avatar_url": null,
+        "is_former_member": false
       },
       "to_member": {
         "member_id": 32,
         "user_id": 132,
         "name": "Sara",
-        "avatar_url": null
+        "avatar_url": null,
+        "is_former_member": false
       },
       "amount_toman": 200000,
       "status": "PENDING",
@@ -182,6 +184,7 @@ docs {
   | `user_id` | `integer` | Global user ID. |
   | `name` | `string` | Display name, or an empty string when unavailable. |
   | `avatar_url` | `string \| null` | Signed avatar URL when available. |
+  | `is_former_member` | `boolean` | True if this specific sender or recipient is no longer an active member of this group. |
 
   Copy `data.id` into `settlementId` for Get, Confirm, Reject or Delete.
 
@@ -214,7 +217,8 @@ docs {
   | 404 | `GROUP_NOT_FOUND` | `group not found` | Group is missing or soft-deleted. |
   | 404 | `SETTLEMENT_RECIPIENT_NOT_FOUND` | `recipient must be an active member with an active account in this group` | Recipient membership is missing, outside the group or inactive, or the recipient account is missing or inactive. |
   | 404 | `ATTACHMENT_NOT_FOUND` | `attachment not found` | A specified receipt is missing or soft-deleted. |
-  | 409 | `SETTLEMENT_GROUP_CLOSED` | `payments cannot be changed after the group is closed` | Payment writes are blocked in CLOSED groups. |
+  | 409 | `SETTLEMENT_GROUP_CLOSED` | `payments cannot be changed after the group is closed` | The group is CLOSED or its settlement deadline has passed. |
+  | 409 | `GROUP_STORAGE_CAPACITY` | `the group has insufficient storage for this file` | Attaching the uploaded file exceeds the group's storage quota. |
   | 422 | `FINANCIAL_AMOUNT_OUT_OF_RANGE` | `financial balance exceeds the supported range` | The current ledger balance is outside the supported signed 64-bit range. |
   | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | Database, transaction or token verification dependency failed. |
   | 503 | `STORAGE_UNAVAILABLE` | `storage service is temporarily unavailable` | Required attachment URL signing failed. |

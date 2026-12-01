@@ -29,7 +29,7 @@ docs {
 
   ## Description
 
-  Lists the group's current non-deleted expenses with complete splits and receipt metadata. Use `scope` to list all records, records created by the caller or records with a positive share assigned to the caller and paid by another member. The share filter reflects recorded allocations. Confirming a settlement does not remove a record from that filter.
+  Lists the group's current non-deleted expenses with complete splits and receipt metadata. For the three UI tabs use `all`, `created_by_me` and `participated_by_me`. The latter matches any saved share for the viewer, including a zero share or an expense the viewer paid. Confirming a receipt leaves these filters unchanged. Use Get Financial Overview for totals across all pages.
 
   An active account and active membership with no departure timestamp are required. A site admin also needs active membership. Example IDs are illustrative. Use IDs from your own group. Reads are available in `ACTIVE`, `SETTLING` and `CLOSED`.
 
@@ -43,7 +43,7 @@ docs {
 
   | Field | Values | Meaning |
   | --- | --- | --- |
-  | `scope` | `all`, `created_by_me`, `owed_by_me` | Lowercase, case-sensitive expense filter. |
+  | `scope` | `all`, `created_by_me`, `participated_by_me`, `owed_by_me` | Lowercase, case-sensitive expense filter. |
 
   ## Request
 
@@ -62,11 +62,11 @@ docs {
   | --- | --- | --- | --- |
   | `page` | `integer` | No | Defaults to 1. Minimum 1. |
   | `limit` | `integer` | No | Defaults to 20. Range 1 to 100. |
-  | `scope` | `string` | No | Defaults to all. created_by_me matches the caller's creator membership. owed_by_me matches a positive share and excludes expenses paid by the caller. |
+  | `scope` | `string` | No | Defaults to all. created_by_me matches the caller's creator membership. participated_by_me matches a saved share. owed_by_me matches a positive share and excludes expenses paid by the caller. |
 
   Omitted or empty page and limit use their defaults. Explicit zero, negatives, non-integers, limits above 100 and overflowing offsets return `BAD_REQUEST`. Sorted by occurred_at descending, with nulls last, then expense ID descending.
 
-  Example filter `?scope=owed_by_me&page=1&limit=20`.
+  Example filter `?scope=participated_by_me&page=1&limit=20`.
 
   ### Body
   Send this request without a body.
@@ -85,6 +85,17 @@ docs {
           "group_id": 10,
           "created_by_member_id": 30,
           "paid_by_member_id": 30,
+          "paid_by_member": {
+            "member_id": 30,
+            "user_id": 130,
+            "name": "Ali",
+            "avatar_attachment_id": null,
+            "avatar_url": null,
+            "status": "ACTIVE",
+            "joined_at": "2026-11-01T10:00:00Z",
+            "left_at": null,
+            "is_former_member": false
+          },
           "title": "Dinner",
           "description": "Dinner after the trip",
           "total_amount_toman": 100,
@@ -100,17 +111,50 @@ docs {
             {
               "member_id": 30,
               "value": 1,
-              "share_amount_toman": 34
+              "share_amount_toman": 34,
+              "member": {
+                "member_id": 30,
+                "user_id": 130,
+                "name": "Ali",
+                "avatar_attachment_id": null,
+                "avatar_url": null,
+                "status": "ACTIVE",
+                "joined_at": "2026-11-01T10:00:00Z",
+                "left_at": null,
+                "is_former_member": false
+              }
             },
             {
               "member_id": 31,
               "value": 1,
-              "share_amount_toman": 33
+              "share_amount_toman": 33,
+              "member": {
+                "member_id": 31,
+                "user_id": 131,
+                "name": "Reza",
+                "avatar_attachment_id": null,
+                "avatar_url": null,
+                "status": "ACTIVE",
+                "joined_at": "2026-11-01T10:00:00Z",
+                "left_at": null,
+                "is_former_member": false
+              }
             },
             {
               "member_id": 32,
               "value": 1,
-              "share_amount_toman": 33
+              "share_amount_toman": 33,
+              "member": {
+                "member_id": 32,
+                "user_id": 132,
+                "name": "Sara",
+                "avatar_attachment_id": null,
+                "avatar_url": null,
+                "status": "ACTIVE",
+                "joined_at": "2026-11-01T10:00:00Z",
+                "left_at": null,
+                "is_former_member": false
+              }
             }
           ],
           "my_share_amount_toman": 33,
@@ -146,6 +190,7 @@ docs {
   | `group_id` | `integer` | Parent group. |
   | `created_by_member_id` | `integer` | Original creator's group membership ID. |
   | `paid_by_member_id` | `integer` | Original payer's group membership ID. Equal to created_by_member_id. |
+  | `paid_by_member` | `object` | Payer's membership ID, display name, avatar and `is_former_member`. |
   | `title` | `string` | Stored display title. |
   | `description` | `string \| null` | Optional details. Null when absent or cleared. |
   | `total_amount_toman` | `integer` | Total expense in toman. |
@@ -159,6 +204,7 @@ docs {
   | `can_delete` | `boolean` | True for the creator or current owner while ACTIVE. |
   | `shares` | `array` | Saved shares, in ascending member_id order. Legacy expenses can return an empty array. |
   | `shares[].member_id` | `integer` | Current or former group membership ID. |
+  | `shares[].member` | `object` | Participant profile with the same fields as an eligible participant, including `is_former_member`. |
   | `shares[].value` | `number` | Configured split input. A percentage in PERCENTAGE, weight in WEIGHTED, toman in EXACT or 1 in EQUAL. |
   | `shares[].share_amount_toman` | `integer` | Final allocated whole-toman amount. |
   | `my_share_amount_toman` | `integer` | The caller's saved share, or 0 when none. Includes the payer's own share when allocated. |
