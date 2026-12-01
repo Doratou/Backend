@@ -18,6 +18,19 @@ func NewFinancialReportHandler(reports adapter.FinancialReportService) *Financia
 	return &FinancialReportHandler{reports: reports}
 }
 
+func (h *FinancialReportHandler) Overview(c *gin.Context) {
+	userID, groupID, ok := financialReportIdentity(c)
+	if !ok {
+		return
+	}
+	report, err := h.reports.Overview(c.Request.Context(), userID, groupID)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	success(c, http.StatusOK, report)
+}
+
 func (h *FinancialReportHandler) OwedByMe(c *gin.Context) {
 	h.expenseShares(c, true)
 }

@@ -13,6 +13,7 @@ func RegisterFinancialReportRoutes(rg *gin.RouterGroup, reportHandler *handler.F
 		panic("financial report routes require authentication middleware")
 	}
 	reports := rg.Group("/groups/:groupID/reports", authMiddleware)
+	reports.GET("/overview", reportHandler.Overview)
 	reports.GET("/expenses/owed-by-me", reportHandler.OwedByMe)
 	reports.GET("/expenses/owed-to-me", reportHandler.OwedToMe)
 	reports.GET("/expenses/graph", reportHandler.ExpenseGraph)

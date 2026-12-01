@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"math"
 	"slices"
 	"time"
 
@@ -30,7 +31,7 @@ func NewFinancialReportService(repo domainDB.FinancialReportRepository, users do
 	return &financialReportService{repo: repo, users: users, readTrx: readTrx, urls: urls, plans: plans}
 }
 
-func (s *financialReportService) readGroup(ctx context.Context, userID, groupID int64, read func(context.Context, dto.FinancialReportContext) error) error {
+func (s *financialReportService) readGroup(ctx context.Context, userID, groupID int64, read func(context.Context, dto.FinancialReportContext, *entity.Group) error) error {
 	if userID <= 0 || groupID <= 0 {
 		return exception.ErrBadRequest
 	}
@@ -50,8 +51,50 @@ func (s *financialReportService) readGroup(ctx context.Context, userID, groupID 
 		if err != nil {
 			return err
 		}
-		return read(txCtx, dto.FinancialReportContext{GroupID: groupID, GroupStatus: group.Status, ViewerMemberID: viewer, Currency: "TOMAN"})
+		return read(txCtx, dto.FinancialReportContext{GroupID: groupID, GroupStatus: group.Status, ViewerMemberID: viewer, Currency: "TOMAN"}, group)
 	})
+}
+
+func (s *financialReportService) Overview(ctx context.Context, userID, groupID int64) (*dto.FinancialOverviewResponse, error) {
+	var report dto.FinancialOverviewResponse
+	err := s.readGroup(ctx, userID, groupID, func(tx context.Context, scope dto.FinancialReportContext, group *entity.Group) error {
+		totals, err := s.repo.OverviewTotals(tx, groupID, scope.ViewerMemberID)
+		if err != nil {
+			return err
+		}
+		counts, err := s.repo.CountPersonalSettlements(tx, groupID, scope.ViewerMemberID)
+		if err != nil {
+			return err
+		}
+		positions, _, _, err := s.settlementPositions(tx, groupID, group.Status == enum.GroupStatusClosed)
+		if err != nil {
+			return err
+		}
+		netSettlements := totals.MyConfirmedSentToman - totals.MyConfirmedReceivedToman
+		if netSettlements > 0 && totals.MyExpensePaidToman > math.MaxInt64-netSettlements {
+			return exception.ErrFinancialAmountOutOfRange
+		}
+		now := time.Now()
+		report = dto.FinancialOverviewResponse{
+			FinancialReportContext: scope,
+			GroupExpensesToman:     totals.GroupExpensesToman, MyExpenseShareToman: totals.MyExpenseShareToman,
+			MyExpensePaidToman: totals.MyExpensePaidToman, MyConfirmedSentToman: totals.MyConfirmedSentToman,
+			MyConfirmedReceivedToman: totals.MyConfirmedReceivedToman, MyNetPaidToman: totals.MyExpensePaidToman + netSettlements,
+			ReceiptCounts: counts, CanCreateExpenses: group.IsActiveAt(now), CanRegisterPayments: group.AcceptsSettlementAt(now),
+			SettlementDeadlineAt: group.SettlementDeadlineAt,
+		}
+		for _, position := range positions {
+			if position.MemberID == scope.ViewerMemberID {
+				report.NetAmountToman = position.NetToman
+				break
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &report, nil
 }
 
 func (s *financialReportService) ExpenseShares(ctx context.Context, userID, groupID int64, owedByMe bool, pagination dto.ExpensePaginationRequest) (*dto.ExpenseShareReport, error) {
@@ -59,7 +102,7 @@ func (s *financialReportService) ExpenseShares(ctx context.Context, userID, grou
 	if err != nil {
 		return nil, err
 	}
-	report, edges, members, total, err := s.expenseReport(ctx, userID, groupID, &owedByMe, limit, offset)
+	report, edges, members, total, err := s.expenseReport(ctx, userID, groupID, owedByMe, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -76,41 +119,87 @@ func (s *financialReportService) ExpenseShares(ctx context.Context, userID, grou
 }
 
 func (s *financialReportService) ExpenseGraph(ctx context.Context, userID, groupID int64) (*dto.ExpenseGraphReport, error) {
-	report, edges, members, _, err := s.expenseReport(ctx, userID, groupID, nil, 0, 0)
+	var report dto.ExpenseGraphReport
+	var members []entity.GroupMember
+	err := s.readGroup(ctx, userID, groupID, func(tx context.Context, scope dto.FinancialReportContext, _ *entity.Group) error {
+		shares, _, err := s.repo.ListExpenseShares(tx, groupID, 0, 0, 0, 0)
+		if err != nil {
+			return err
+		}
+		settlements, err := s.repo.ListConfirmedSettlements(tx, groupID)
+		if err != nil {
+			return err
+		}
+		report.FinancialReportContext = scope
+		report.Edges = make([]dto.ExpenseGraphEdge, 0, len(shares))
+		report.SettlementEdges = make([]dto.ConfirmedSettlementEdge, 0, len(settlements))
+		memberIDs := make(map[int64]bool)
+		for _, share := range shares {
+			if err := addGraphAmount(&report.Summary.ExpenseShares, share.AmountToman); err != nil {
+				return err
+			}
+			report.Edges = append(report.Edges, dto.ExpenseGraphEdge{
+				ExpenseReportEdge: toExpenseReportEdge(share), Type: enum.FinancialGraphEdgeExpenseShare,
+			})
+			memberIDs[share.FromMemberID], memberIDs[share.ToMemberID] = true, true
+		}
+		for _, settlement := range settlements {
+			if err := addGraphAmount(&report.Summary.ConfirmedSettlements, settlement.AmountToman); err != nil {
+				return err
+			}
+			report.SettlementEdges = append(report.SettlementEdges, dto.ConfirmedSettlementEdge{
+				Transfer: settlement.Transfer, SettlementID: settlement.SettlementID, Type: enum.FinancialGraphEdgeConfirmedSettlement,
+				PaidAt: settlement.PaidAt, ConfirmedAt: settlement.ConfirmedAt,
+			})
+			memberIDs[settlement.FromMemberID], memberIDs[settlement.ToMemberID] = true, true
+		}
+		ids := make([]int64, 0, len(memberIDs))
+		for id := range memberIDs {
+			ids = append(ids, id)
+		}
+		members, err = s.repo.ListMembers(tx, groupID, ids)
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
-	nodes := make([]dto.FinancialReportMember, 0, len(members))
-	for _, member := range members {
-		nodes = append(nodes, member)
+	profiles, err := s.memberProfiles(ctx, userID, members)
+	if err != nil {
+		return nil, err
 	}
-	slices.SortFunc(nodes, func(a, b dto.FinancialReportMember) int {
-		switch {
-		case a.MemberID < b.MemberID:
-			return -1
-		case a.MemberID > b.MemberID:
-			return 1
-		default:
-			return 0
-		}
-	})
-	return &dto.ExpenseGraphReport{FinancialReportContext: report, Nodes: nodes, Edges: edges}, nil
+	report.Nodes = make([]dto.FinancialReportMember, 0, len(members))
+	for _, member := range members {
+		report.Nodes = append(report.Nodes, profiles[member.ID])
+	}
+	return &report, nil
 }
 
-func (s *financialReportService) expenseReport(ctx context.Context, userID, groupID int64, owedByMe *bool, limit, offset int) (dto.FinancialReportContext, []dto.ExpenseReportEdge, map[int64]dto.FinancialReportMember, int64, error) {
+func toExpenseReportEdge(share domainDB.ExpenseReportShare) dto.ExpenseReportEdge {
+	return dto.ExpenseReportEdge{Transfer: share.Transfer, ShareID: share.ShareID,
+		ExpenseID: share.ExpenseID, ExpenseTitle: share.ExpenseTitle, OccurredAt: share.OccurredAt}
+}
+
+func addGraphAmount(totals *dto.GraphTotals, amount int64) error {
+	if amount > math.MaxInt64-totals.TotalAmountToman {
+		return exception.ErrFinancialAmountOutOfRange
+	}
+	totals.Count++
+	totals.TotalAmountToman += amount
+	return nil
+}
+
+func (s *financialReportService) expenseReport(ctx context.Context, userID, groupID int64, owedByMe bool, limit, offset int) (dto.FinancialReportContext, []dto.ExpenseReportEdge, map[int64]dto.FinancialReportMember, int64, error) {
 	var report dto.FinancialReportContext
 	var shares []domainDB.ExpenseReportShare
 	var members []entity.GroupMember
 	var total int64
-	err := s.readGroup(ctx, userID, groupID, func(txCtx context.Context, scope dto.FinancialReportContext) error {
+	err := s.readGroup(ctx, userID, groupID, func(txCtx context.Context, scope dto.FinancialReportContext, _ *entity.Group) error {
 		report = scope
 		var from, to int64
-		if owedByMe != nil {
-			if *owedByMe {
-				from = scope.ViewerMemberID
-			} else {
-				to = scope.ViewerMemberID
-			}
+		if owedByMe {
+			from = scope.ViewerMemberID
+		} else {
+			to = scope.ViewerMemberID
 		}
 		var err error
 		shares, total, err = s.repo.ListExpenseShares(txCtx, groupID, from, to, limit, offset)
@@ -138,8 +227,7 @@ func (s *financialReportService) expenseReport(ctx context.Context, userID, grou
 	}
 	edges := make([]dto.ExpenseReportEdge, 0, len(shares))
 	for _, share := range shares {
-		edges = append(edges, dto.ExpenseReportEdge{Transfer: share.Transfer, ShareID: share.ShareID,
-			ExpenseID: share.ExpenseID, ExpenseTitle: share.ExpenseTitle, OccurredAt: share.OccurredAt})
+		edges = append(edges, toExpenseReportEdge(share))
 	}
 	return report, edges, profiles, total, nil
 }
@@ -157,7 +245,13 @@ func (s *financialReportService) SettlementGraph(ctx context.Context, userID, gr
 	for _, position := range positions {
 		nodes = append(nodes, dto.SettlementGraphNode{FinancialReportMember: profiles[position.MemberID], NetAmountToman: position.NetToman})
 	}
-	return &dto.SettlementGraphReport{SettlementReportContext: scope, Nodes: nodes, Edges: edges}, nil
+	var totals dto.GraphTotals
+	for _, edge := range edges {
+		if err := addGraphAmount(&totals, edge.AmountToman); err != nil {
+			return nil, err
+		}
+	}
+	return &dto.SettlementGraphReport{SettlementReportContext: scope, Nodes: nodes, Edges: edges, Summary: totals}, nil
 }
 
 func (s *financialReportService) MySettlements(ctx context.Context, userID, groupID int64) (*dto.MySettlementReport, error) {
@@ -200,33 +294,19 @@ func (s *financialReportService) MySettlements(ctx context.Context, userID, grou
 
 func (s *financialReportService) settlementPlan(ctx context.Context, userID, groupID int64) (dto.SettlementReportContext, []finance.Position, []finance.Transfer, []entity.GroupMember, error) {
 	var report dto.SettlementReportContext
-	var ledger *finance.Ledger
 	var members []entity.GroupMember
 	var positions []finance.Position
 	var snapshot *entity.GroupSettlementSnapshot
-	err := s.readGroup(ctx, userID, groupID, func(txCtx context.Context, scope dto.FinancialReportContext) error {
+	err := s.readGroup(ctx, userID, groupID, func(txCtx context.Context, scope dto.FinancialReportContext, group *entity.Group) error {
 		var err error
 		report = dto.SettlementReportContext{FinancialReportContext: scope,
-			CanRegisterPayments: scope.GroupStatus != enum.GroupStatusClosed, IsFinal: scope.GroupStatus == enum.GroupStatusClosed}
-		if report.IsFinal && s.plans != nil {
-			snapshot, err = s.plans.FindSettlementSnapshot(txCtx, groupID)
-			if err != nil {
-				return err
-			}
+			CanRegisterPayments: group.AcceptsSettlementAt(time.Now()), IsFinal: scope.GroupStatus == enum.GroupStatusClosed}
+		positions, snapshot, report.BalanceRevision, err = s.settlementPositions(txCtx, groupID, report.IsFinal)
+		if err != nil {
+			return err
 		}
 		if snapshot != nil {
-			positions = snapshot.Positions
-			report.BalanceRevision, report.IsOptimal = snapshot.BalanceRevision, snapshot.IsOptimal
-		} else {
-			ledger, err = loadFinancialLedger(txCtx, s.repo, groupID)
-			if err != nil {
-				return err
-			}
-			positions, err = ledger.Positions()
-			if err != nil {
-				return financialCalculationError(err)
-			}
-			report.BalanceRevision = ledger.Revision()
+			report.IsOptimal = snapshot.IsOptimal
 		}
 		ids := make([]int64, 0, len(positions))
 		for _, position := range positions {
@@ -249,6 +329,27 @@ func (s *financialReportService) settlementPlan(ctx context.Context, userID, gro
 	}
 	report.IsOptimal = optimal
 	return report, positions, edges, members, nil
+}
+
+func (s *financialReportService) settlementPositions(ctx context.Context, groupID int64, final bool) ([]finance.Position, *entity.GroupSettlementSnapshot, string, error) {
+	if final && s.plans != nil {
+		snapshot, err := s.plans.FindSettlementSnapshot(ctx, groupID)
+		if err != nil {
+			return nil, nil, "", err
+		}
+		if snapshot != nil {
+			return snapshot.Positions, snapshot, snapshot.BalanceRevision, nil
+		}
+	}
+	ledger, err := loadFinancialLedger(ctx, s.repo, groupID)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	positions, err := ledger.Positions()
+	if err != nil {
+		return nil, nil, "", financialCalculationError(err)
+	}
+	return positions, nil, ledger.Revision(), nil
 }
 
 func (s *financialReportService) memberProfiles(ctx context.Context, userID int64, members []entity.GroupMember) (map[int64]dto.FinancialReportMember, error) {

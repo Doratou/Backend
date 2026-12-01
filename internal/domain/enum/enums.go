@@ -351,6 +351,13 @@ func (e ExpenseListScope) IsValid() bool {
 	}
 }
 
+type FinancialGraphEdgeType string
+
+const (
+	FinancialGraphEdgeExpenseShare        FinancialGraphEdgeType = "EXPENSE_SHARE"
+	FinancialGraphEdgeConfirmedSettlement FinancialGraphEdgeType = "CONFIRMED_SETTLEMENT"
+)
+
 // LuckyDrawStatus enum values: "DRAFT", "COMPLETED".
 type LuckyDrawStatus string
 

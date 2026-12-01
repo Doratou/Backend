@@ -28,7 +28,7 @@ func (r *financialReportRepository) getDB(ctx context.Context) *gorm.DB {
 
 func (r *financialReportRepository) FindGroup(ctx context.Context, groupID int64) (*entity.Group, error) {
 	var group entity.Group
-	err := r.getDB(ctx).Select("id", "status").First(&group, groupID).Error
+	err := r.getDB(ctx).Select("id", "status", "premium_until", "settlement_deadline_at").First(&group, groupID).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, exception.ErrGroupNotFound
 	}
@@ -57,6 +57,43 @@ func (r *financialReportRepository) ListMembers(ctx context.Context, groupID int
 
 func preloadFinancialUser(db *gorm.DB) *gorm.DB {
 	return db.Unscoped().Select("id", "name", "avatar_attachment_id")
+}
+
+func (r *financialReportRepository) ListConfirmedSettlements(ctx context.Context, groupID int64) ([]domainDB.ConfirmedSettlementReportEdge, error) {
+	var settlements []domainDB.ConfirmedSettlementReportEdge
+	err := r.getDB(ctx).Model(&entity.Settlement{}).
+		Select("id AS settlement_id, from_member_id, to_member_id, amount_toman, paid_at, confirmed_at").
+		Where("group_id = ? AND status = ?", groupID, enum.SettlementStatusSuccess).
+		Order("paid_at DESC, id DESC").Scan(&settlements).Error
+	return settlements, financialReportPersistenceError(err)
+}
+
+func (r *financialReportRepository) OverviewTotals(ctx context.Context, groupID, memberID int64) (domainDB.FinancialOverviewTotals, error) {
+	var totals domainDB.FinancialOverviewTotals
+	err := r.getDB(ctx).Raw(`
+		WITH expenses_total AS (
+			SELECT COALESCE(SUM(e.total_amount_toman), 0)::bigint AS group_expenses_toman,
+			       COALESCE(SUM(e.total_amount_toman) FILTER (WHERE e.created_by_member_id = @member_id), 0)::bigint AS my_expense_paid_toman,
+			       COALESCE(SUM(sh.share_amount_toman), 0)::bigint AS my_expense_share_toman
+			FROM expenses e
+			LEFT JOIN expense_shares sh ON sh.expense_id = e.id AND sh.group_id = e.group_id
+			    AND sh.member_id = @member_id AND sh.deleted_at IS NULL
+			WHERE e.group_id = @group_id AND e.deleted_at IS NULL
+		), settlements_total AS (
+			SELECT COALESCE(SUM(amount_toman) FILTER (WHERE from_member_id = @member_id), 0)::bigint AS my_confirmed_sent_toman,
+			       COALESCE(SUM(amount_toman) FILTER (WHERE to_member_id = @member_id), 0)::bigint AS my_confirmed_received_toman
+			FROM settlements
+			WHERE group_id = @group_id AND status = 'SUCCESS' AND deleted_at IS NULL
+				AND (from_member_id = @member_id OR to_member_id = @member_id)
+		)
+		SELECT * FROM expenses_total CROSS JOIN settlements_total
+	`, sql.Named("group_id", groupID), sql.Named("member_id", memberID)).Scan(&totals).Error
+	return totals, financialReportPersistenceError(err)
+}
+
+func (r *financialReportRepository) CountPersonalSettlements(ctx context.Context, groupID, memberID int64) (domainDB.PersonalSettlementCounts, error) {
+	counts, err := countPersonalSettlements(r.getDB(ctx), groupID, memberID)
+	return counts, financialReportPersistenceError(err)
 }
 
 func (r *financialReportRepository) ListExpenseShares(ctx context.Context, groupID, fromMemberID, toMemberID int64, limit, offset int) ([]domainDB.ExpenseReportShare, int64, error) {
