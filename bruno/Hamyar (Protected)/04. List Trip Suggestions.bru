@@ -56,7 +56,7 @@ docs {
   | `items[].input` | `object` | Original trip request fields, including city, preferences, activities, and notes. |
   | `items[].weather_snapshot` | `object` | Weather data included in the generation prompt, when available; omitted when unavailable. |
   | `items[].summary` | `string` | Persian summary returned by the checklist generator. |
-  | `items[].items` | `object[]` | Suggested preparation items, each with `name`, `priority`, and `reason`. |
+  | `items[].items` | `object[]` | Suggested preparation items, each with `name`, `type` (`GROUP` or `PERSONAL`), `priority`, and `reason`. |
   | `items[].model` | `string` | AI model configured for the generation request. |
   | `items[].prompt_version` | `string` | Prompt version used to generate the checklist. |
   | `items[].created_at` | `string` | Creation timestamp in the server's serialized time format. |
@@ -86,12 +86,13 @@ docs {
           "items": [
             {
               "name": "کفش مناسب پیاده‌روی",
+              "type": "PERSONAL",
               "priority": "ضروری",
               "reason": "برای مسیرهای طبیعت‌گردی مناسب است."
             }
           ],
           "model": "configured-model",
-          "prompt_version": "v1",
+          "prompt_version": "v3",
           "created_at": "2026-11-19T10:30:00Z"
         }
       ],

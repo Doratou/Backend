@@ -1,6 +1,10 @@
 package dto
 
-import "time"
+import (
+	"time"
+
+	"github.com/Doratou/Backend/internal/domain/enum"
+)
 
 type TripSuggestionRequest struct {
 	CityName      string   `json:"city_name" binding:"required,max=60"`
@@ -21,6 +25,7 @@ type TripSuggestionRequest struct {
 
 type TripSuggestionItem struct {
 	Name     string                 `json:"name"`
+	Type     enum.ChecklistItemType `json:"type"`
 	Priority TripSuggestionPriority `json:"priority"`
 	Reason   string                 `json:"reason"`
 }

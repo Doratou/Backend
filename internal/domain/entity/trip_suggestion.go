@@ -23,6 +23,7 @@ type TripSuggestionItem struct {
 	BaseEntity
 	SuggestionID int64  `gorm:"column:suggestion_id;not null;index" json:"suggestion_id"`
 	Name         string `gorm:"column:name;type:text;not null" json:"name"`
+	Type         string `gorm:"column:type;type:checklist_item_type;not null;default:GROUP" json:"type"`
 	Priority     string `gorm:"column:priority;not null" json:"priority"`
 	Reason       string `gorm:"column:reason;type:text;not null;default:''" json:"reason"`
 }

@@ -290,7 +290,7 @@ func main() {
 		log.Fatalf("initialize AI client: %v", err)
 	}
 	tripSuggestionService := service.NewTripSuggestionService(
-		llmClient, weatherService, tripSuggestionRepo, aiModel, groupPlanService, dbTrxManager,
+		llmClient, weatherService, tripSuggestionRepo, checklistRepo, aiModel, groupPlanService, dbTrxManager,
 	)
 	settlementService := service.NewSettlementService(settlementRepo, financialReportRepo, userRepo, dbTrxManager, attachmentService)
 	expenseService := service.NewExpenseService(expenseRepo, userRepo, dbTrxManager, attachmentService)
