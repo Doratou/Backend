@@ -285,10 +285,13 @@ func main() {
 	)
 	tokenPriceService := service.NewTokenPriceService(tokenPriceRepo)
 	weatherService := service.NewWeatherService(weatherInfra.NewCachedWeatherProvider(weatherInfra.NewOpenMeteoClient(), redisCache))
-	aiModel := cfg.Environment.AvalAI.Model
-	tripSuggestionService := service.NewTripSuggestionService(ai.NewAvalAIClient(ai.AvalAIConfig{
-		APIKey: cfg.Environment.AvalAI.APIKey, BaseURL: cfg.Environment.AvalAI.BaseURL, Model: aiModel,
-	}), weatherService, tripSuggestionRepo, aiModel, groupPlanService, dbTrxManager)
+	llmClient, aiModel, err := ai.NewClientFromEnv(cfg.Environment.AI, cfg.Environment.AvalAI, cfg.Environment.TokenRouter)
+	if err != nil {
+		log.Fatalf("initialize AI client: %v", err)
+	}
+	tripSuggestionService := service.NewTripSuggestionService(
+		llmClient, weatherService, tripSuggestionRepo, aiModel, groupPlanService, dbTrxManager,
+	)
 	settlementService := service.NewSettlementService(settlementRepo, financialReportRepo, userRepo, dbTrxManager, attachmentService)
 	expenseService := service.NewExpenseService(expenseRepo, userRepo, dbTrxManager, attachmentService)
 	readTrxManager := database.NewReadSnapshotTrxManager(postgresDB)
