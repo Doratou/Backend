@@ -31,15 +31,7 @@ func NewCachedWeatherProvider(
 	}
 }
 
-func (p *cachedWeatherProvider) Forecast(
-	ctx context.Context,
-	latitude, longitude float64,
-	startDate, endDate string,
-) (*dto.WeatherForecastResponse, error) {
-	if p.provider == nil {
-		return nil, fmt.Errorf("weather provider is nil")
-	}
-
+func weatherCacheKey(latitude, longitude float64, startDate, endDate string) (float64, float64, string) {
 	// Use the same rounded coordinates for both the cache key and API request.
 	latitude = math.Round(latitude*100) / 100
 	longitude = math.Round(longitude*100) / 100
@@ -52,41 +44,72 @@ func (p *cachedWeatherProvider) Forecast(
 		startDate,
 		endDate,
 	)
+	return latitude, longitude, key
+}
+
+func (p *cachedWeatherProvider) getFromCache(ctx context.Context, key string) (*dto.WeatherForecastResponse, bool) {
+	if p.cache == nil {
+		return nil, false
+	}
+	redisClient := p.cache.GetRDB()
+	if redisClient == nil {
+		return nil, false
+	}
+
+	cached, err := redisClient.Get(ctx, key).Result()
+	switch {
+	case err == nil:
+		var forecast dto.WeatherForecastResponse
+		if unmarshalErr := json.Unmarshal([]byte(cached), &forecast); unmarshalErr == nil &&
+			isValidCachedForecast(&forecast) {
+			log.Printf("[WEATHER CACHE] HIT key=%s", key)
+			return &forecast, true
+		}
+
+		log.Printf("[WEATHER CACHE] INVALID entry, deleting key=%s", key)
+		if deleteErr := redisClient.Del(ctx, key).Err(); deleteErr != nil {
+			log.Printf("[WEATHER CACHE] failed to delete invalid entry: %v", deleteErr)
+		}
+	case err == redis.Nil:
+		log.Printf("[WEATHER CACHE] MISS key=%s", key)
+	default:
+		// Redis is an optimization. If it is unavailable, treat as a cache miss.
+		log.Printf("[WEATHER CACHE] GET ERROR: %v", err)
+	}
+	return nil, false
+}
+
+func (p *cachedWeatherProvider) CachedForecast(
+	ctx context.Context,
+	latitude, longitude float64,
+	startDate, endDate string,
+) (*dto.WeatherForecastResponse, bool, error) {
+	_, _, key := weatherCacheKey(latitude, longitude, startDate, endDate)
+	forecast, hit := p.getFromCache(ctx, key)
+	return forecast, hit, nil
+}
+
+func (p *cachedWeatherProvider) Forecast(
+	ctx context.Context,
+	latitude, longitude float64,
+	startDate, endDate string,
+) (*dto.WeatherForecastResponse, error) {
+	if p.provider == nil {
+		return nil, fmt.Errorf("weather provider is nil")
+	}
+
+	latitude, longitude, key := weatherCacheKey(latitude, longitude, startDate, endDate)
 
 	var redisClient redis.Cmdable
-
 	if p.cache != nil {
 		redisClient = p.cache.GetRDB()
 	}
 
 	// 1. Try Redis first.
-	if redisClient != nil {
-		cached, err := redisClient.Get(ctx, key).Result()
-
-		switch {
-		case err == nil:
-			var forecast dto.WeatherForecastResponse
-
-			if unmarshalErr := json.Unmarshal([]byte(cached), &forecast); unmarshalErr == nil &&
-				isValidCachedForecast(&forecast) {
-				log.Printf("[WEATHER CACHE] HIT key=%s", key)
-				return &forecast, nil
-			}
-
-			log.Printf("[WEATHER CACHE] INVALID entry, deleting key=%s", key)
-
-			if deleteErr := redisClient.Del(ctx, key).Err(); deleteErr != nil {
-				log.Printf("[WEATHER CACHE] failed to delete invalid entry: %v", deleteErr)
-			}
-
-		case err == redis.Nil:
-			log.Printf("[WEATHER CACHE] MISS key=%s", key)
-
-		default:
-			// Redis is an optimization. If it is unavailable, continue with API.
-			log.Printf("[WEATHER CACHE] GET ERROR: %v", err)
-		}
-	} else {
+	if forecast, hit := p.getFromCache(ctx, key); hit {
+		return forecast, nil
+	}
+	if redisClient == nil {
 		log.Printf("[WEATHER CACHE] Redis is not configured; fetching directly from API")
 	}
 

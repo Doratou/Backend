@@ -101,10 +101,34 @@ func (h *HamyarHandler) ListSuggestions(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
 		return
 	}
-	success(c, http.StatusOK, dto.PaginatedResponse[dto.TripSuggestionHistoryItem]{
+	success(c, http.StatusOK, dto.PaginatedResponse[dto.TripSuggestionListItem]{
 		Items:      result.Items,
 		Pagination: dto.PaginationResponse{Page: page, Limit: limit, Total: result.Total},
 	})
+}
+
+func (h *HamyarHandler) GetSuggestion(c *gin.Context) {
+	groupID, err := parseIDParam(c, "groupID")
+	if err != nil || groupID <= 0 {
+		failLogged(c, exception.ErrGroupInvalidID)
+		return
+	}
+	suggestionID, err := parseIDParam(c, "suggestionID")
+	if err != nil || suggestionID <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid suggestion id"})
+		return
+	}
+	item, err := h.tripSuggestion.GetByID(c.Request.Context(), groupID, suggestionID)
+	if err != nil {
+		if errors.Is(err, exception.ErrTripSuggestionNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "trip suggestion not found"})
+			return
+		}
+		log.Printf("get trip suggestion error: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		return
+	}
+	success(c, http.StatusOK, item)
 }
 
 func (h *HamyarHandler) Suggest(c *gin.Context) {
@@ -146,12 +170,12 @@ func (h *HamyarHandler) Suggest(c *gin.Context) {
 	c.JSON(http.StatusOK, res)
 }
 
-func (h *HamyarHandler) Forecast(c *gin.Context) {
+func parseWeatherForecastParams(c *gin.Context) (float64, float64, string, string, bool) {
 	lat, errLat := strconv.ParseFloat(c.Query("lat"), 64)
 	lng, errLng := strconv.ParseFloat(c.Query("lng"), 64)
 	if errLat != nil || errLng != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "lat and lng query parameters are required numeric coordinates"})
-		return
+		return 0, 0, "", "", false
 	}
 	startDate, endDate := c.Query("start_date"), c.Query("end_date")
 	const dateLayout = "2006-01-02"
@@ -159,12 +183,20 @@ func (h *HamyarHandler) Forecast(c *gin.Context) {
 	end, endErr := time.Parse(dateLayout, endDate)
 	if startErr != nil || endErr != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "start_date and end_date are required in YYYY-MM-DD format"})
-		return
+		return 0, 0, "", "", false
 	}
 	today, _ := time.Parse(dateLayout, time.Now().UTC().Format(dateLayout))
 	latestDate := today.AddDate(0, 0, 14)
 	if end.Before(start) || start.Before(today) || start.After(latestDate) || end.After(latestDate) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "start_date and end_date must be between today and " + latestDate.Format(dateLayout) + ", and end_date must be on or after start_date (14-day forecast limit)"})
+		return 0, 0, "", "", false
+	}
+	return lat, lng, startDate, endDate, true
+}
+
+func (h *HamyarHandler) Forecast(c *gin.Context) {
+	lat, lng, startDate, endDate, ok := parseWeatherForecastParams(c)
+	if !ok {
 		return
 	}
 	forecast, err := h.weather.ForecastForDates(c.Request.Context(), lat, lng, startDate, endDate)
@@ -175,6 +207,28 @@ func (h *HamyarHandler) Forecast(c *gin.Context) {
 		}
 		log.Printf("weather forecast error: %v", err)
 		c.JSON(http.StatusBadGateway, gin.H{"error": "weather service is currently unavailable"})
+		return
+	}
+	c.JSON(http.StatusOK, forecast)
+}
+
+func (h *HamyarHandler) CachedForecast(c *gin.Context) {
+	lat, lng, startDate, endDate, ok := parseWeatherForecastParams(c)
+	if !ok {
+		return
+	}
+	forecast, hit, err := h.weather.CachedForecastForDates(c.Request.Context(), lat, lng, startDate, endDate)
+	if err != nil {
+		if errors.Is(err, exception.ErrInvalidWeatherCoordinates) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		log.Printf("cached weather forecast error: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		return
+	}
+	if !hit || forecast == nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "cached weather forecast not found"})
 		return
 	}
 	c.JSON(http.StatusOK, forecast)

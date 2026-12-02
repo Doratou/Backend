@@ -1,0 +1,59 @@
+meta {
+  name: 05. Get Cached Weather Forecast
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/v1/groups/{{hamyarGroupId}}/hamyar/weather/cached?lat=35.6892&lng=51.3890&start_date={{startDate}}&end_date={{endDate}}
+  body: none
+  auth: bearer
+}
+
+headers {
+  Authorization: Bearer {{token}}
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+vars:pre-request {
+  endDate: 2026-12-15
+  startDate: 2026-12-10
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+  forwardAuthorizationHeader: false
+}
+
+docs {
+  ## Method, Endpoint, and Authentication
+  
+  `GET /api/v1/groups/{groupID}/hamyar/weather/cached?lat=<latitude>&lng=<longitude>&start_date=<YYYY-MM-DD>&end_date=<YYYY-MM-DD>` — requires a Bearer access token; requester must own the group. `groupID` is the positive integer ID of the group whose owner is making the request.
+  
+  Returns the cached weather forecast from Redis for the supplied WGS84 coordinates (rounded to 2 decimal places) and requested date range, if available. Unlike `GET /weather`, this endpoint **never** calls Open-Meteo on a cache miss; instead it immediately returns `404`.
+  
+  ## Query parameters
+  
+  | Parameter | Type | Required | Description |
+  | --- | --- | --- | --- |
+  | `lat` | `number` | Yes | WGS84 latitude from -90 through 90, inclusive. |
+  | `lng` | `number` | Yes | WGS84 longitude from -180 through 180, inclusive. |
+  | `start_date` | `string` | Yes | Forecast start date in `YYYY-MM-DD` format; today through 14 days from today, inclusive. |
+  | `end_date` | `string` | Yes | Forecast end date in `YYYY-MM-DD` format; on or after `start_date` and no later than 14 days from today, inclusive. |
+  
+  ## Successful response
+  
+  **`200 OK`** — returns the exact same `WeatherForecastResponse` payload as `GET /api/v1/groups/{groupID}/hamyar/weather`.
+  
+  ## Errors
+  
+  - `400` — `lat` or `lng` is missing, non-numeric, or outside WGS84 bounds; `start_date` or `end_date` is missing, invalid, before today, more than 14 days ahead, or `end_date` is before `start_date`.
+  - `401` — access token is missing or invalid.
+  - `403` — requester is not the owner of the specified group.
+  - `404` — either the specified group does not exist, or no cached weather forecast exists for the requested coordinates and date range (`{"error": "cached weather forecast not found"}`).
+  - `500` — unexpected server error.
+}

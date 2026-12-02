@@ -265,28 +265,70 @@ func (s *tripSuggestionService) ListByGroup(
 		return nil, err
 	}
 
-	items := make([]dto.TripSuggestionHistoryItem, 0, len(suggestions))
+	items := make([]dto.TripSuggestionListItem, 0, len(suggestions))
 	for _, suggestion := range suggestions {
-		suggestionItems := make([]dto.TripSuggestionItem, 0, len(suggestion.Items))
-		for _, item := range suggestion.Items {
-			suggestionItems = append(suggestionItems, dto.TripSuggestionItem{
-				Name:     item.Name,
-				Type:     normalizeChecklistItemType(enum.ChecklistItemType(item.Type)),
-				Priority: dto.TripSuggestionPriority(item.Priority),
-				Reason:   item.Reason,
-			})
-		}
-		items = append(items, dto.TripSuggestionHistoryItem{
-			ID: suggestion.ID, GroupID: suggestion.GroupID, CreatedByUserID: suggestion.CreatedByUserID,
-			Latitude: suggestion.Latitude, Longitude: suggestion.Longitude,
-			StartDate: suggestion.StartDate, EndDate: suggestion.EndDate, PeopleCount: suggestion.PeopleCount,
-			Input: suggestion.Input, WeatherSnapshot: suggestion.WeatherSnapshot,
-			Summary: suggestion.Summary, Items: suggestionItems, Model: suggestion.Model,
-			PromptVersion: suggestion.PromptVersion, CreatedAt: suggestion.CreatedAt,
+		items = append(items, dto.TripSuggestionListItem{
+			ID:          suggestion.ID,
+			CityName:    inputStringField(suggestion.Input, "city_name"),
+			TripType:    inputStringField(suggestion.Input, "trip_type"),
+			StartDate:   suggestion.StartDate,
+			EndDate:     suggestion.EndDate,
+			PeopleCount: suggestion.PeopleCount,
+			CreatedAt:   suggestion.CreatedAt,
 		})
 	}
 
 	return &dto.TripSuggestionHistoryResponse{Items: items, Total: total, Page: page, Limit: limit}, nil
+}
+
+func (s *tripSuggestionService) GetByID(
+	ctx context.Context,
+	groupID, suggestionID int64,
+) (*dto.TripSuggestionHistoryItem, error) {
+	suggestion, err := s.repository.GetByID(ctx, groupID, suggestionID)
+	if err != nil {
+		return nil, err
+	}
+
+	suggestionItems := make([]dto.TripSuggestionItem, 0, len(suggestion.Items))
+	for _, item := range suggestion.Items {
+		suggestionItems = append(suggestionItems, dto.TripSuggestionItem{
+			Name:     item.Name,
+			Type:     normalizeChecklistItemType(enum.ChecklistItemType(item.Type)),
+			Priority: dto.TripSuggestionPriority(item.Priority),
+			Reason:   item.Reason,
+		})
+	}
+
+	return &dto.TripSuggestionHistoryItem{
+		ID:              suggestion.ID,
+		GroupID:         suggestion.GroupID,
+		CreatedByUserID: suggestion.CreatedByUserID,
+		Latitude:        suggestion.Latitude,
+		Longitude:       suggestion.Longitude,
+		StartDate:       suggestion.StartDate,
+		EndDate:         suggestion.EndDate,
+		PeopleCount:     suggestion.PeopleCount,
+		Input:           suggestion.Input,
+		WeatherSnapshot: suggestion.WeatherSnapshot,
+		Summary:         suggestion.Summary,
+		Items:           suggestionItems,
+		Model:           suggestion.Model,
+		PromptVersion:   suggestion.PromptVersion,
+		CreatedAt:       suggestion.CreatedAt,
+	}, nil
+}
+
+func inputStringField(input map[string]interface{}, key string) string {
+	if input == nil {
+		return ""
+	}
+	v, ok := input[key]
+	if !ok || v == nil {
+		return ""
+	}
+	s, _ := v.(string)
+	return s
 }
 
 func isValidForecastForTrip(forecast *dto.WeatherForecastResponse) bool {

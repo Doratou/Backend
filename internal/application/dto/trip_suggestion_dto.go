@@ -43,6 +43,16 @@ type TripSuggestionResponse struct {
 	Items   []TripSuggestionItem `json:"items"`
 }
 
+type TripSuggestionListItem struct {
+	ID          int64     `json:"id"`
+	CityName    string    `json:"city_name"`
+	TripType    string    `json:"trip_type,omitempty"`
+	StartDate   string    `json:"start_date"`
+	EndDate     string    `json:"end_date"`
+	PeopleCount int16     `json:"people_count"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
 type TripSuggestionHistoryItem struct {
 	ID              int64                  `json:"id"`
 	GroupID         int64                  `json:"group_id"`
@@ -62,8 +72,8 @@ type TripSuggestionHistoryItem struct {
 }
 
 type TripSuggestionHistoryResponse struct {
-	Items []TripSuggestionHistoryItem `json:"items"`
-	Total int64                       `json:"total"`
-	Page  int                         `json:"page"`
-	Limit int                         `json:"limit"`
+	Items []TripSuggestionListItem `json:"items"`
+	Total int64                    `json:"total"`
+	Page  int                      `json:"page"`
+	Limit int                      `json:"limit"`
 }
