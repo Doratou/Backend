@@ -195,11 +195,11 @@ func (s *tripSuggestionService) SuggestItems(
 	}
 
 	// Save prompt locally before sending it to the AI.
-	if err := saveTripPrompt(tripSystemPrompt, userPrompt); err != nil {
-		return nil, fmt.Errorf("save trip suggestion prompt: %w", err)
-	}
+	// if err := saveTripPrompt(tripSystemPrompt, userPrompt); err != nil {
+	// 	return nil, fmt.Errorf("save trip suggestion prompt: %w", err)
+	// }
 
-	log.Printf("[TRIP PROMPT] prompt saved to notes/trip_suggestion_prompt.txt")
+	// log.Printf("[TRIP PROMPT] prompt saved to notes/trip_suggestion_prompt.txt")
 
 	raw, err := s.llm.Complete(ctx, tripSystemPrompt, userPrompt)
 	if err != nil {
