@@ -1,0 +1,11 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Ignore expired test JWT committed in historical Bruno file"
+commits = [
+  "ec496c3cccd02a3a69f0f2434d0034c0ad5a6275",
+]
+paths = [
+  '''bruno/Group \(Protected\)/03\. Get Group By Id\.bru''',
+]

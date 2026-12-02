@@ -23,13 +23,13 @@ import (
 )
 
 const (
-	dateLayout           = "2006-01-02"
-	maxTripDays          = 60
-	maxForecastDaysAhead = 14
-	maxItemsCount        = 25
-	maxCityNameRunes     = 60
-	maxNotesRunes        = 250
-	maxSummaryRunes      = 400
+	dateLayout                = "2006-01-02"
+	maxTripDays               = 60
+	maxForecastDaysAhead      = 14
+	maxItemsCount             = 25
+	maxCityNameRunes          = 60
+	maxNotesRunes             = 250
+	maxSummaryRunes           = 400
 	maxItemNameRunes          = 80
 	maxItemReasonRunes        = 200
 	maxExistingChecklistItems = 200
