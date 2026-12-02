@@ -24,7 +24,9 @@ type Environment struct {
 	RustFS       RustFSConfig       `mapstructure:",squash"`
 	PoW          PoWConfig          `mapstructure:",squash"`
 	Google       GoogleOAuthConfig  `mapstructure:",squash"`
+	AI           AIConfig           `mapstructure:",squash"`
 	AvalAI       AvalAIConfig       `mapstructure:",squash"`
+	TokenRouter  TokenRouterConfig  `mapstructure:",squash"`
 	Workers      WorkerConfig       `mapstructure:",squash"`
 	QueueTTL     QueueTTLConfig     `mapstructure:",squash"`
 	Notification NotificationConfig `mapstructure:",squash"`
@@ -95,10 +97,21 @@ type GoogleOAuthConfig struct {
 	RedirectEndPoint string `mapstructure:"GOOGLE_REDIRECT_ENDPOINT"`
 }
 
+type AIConfig struct {
+	Provider       string        `mapstructure:"AI_PROVIDER"`
+	RequestTimeout time.Duration `mapstructure:"AI_REQUEST_TIMEOUT"`
+}
+
 type AvalAIConfig struct {
 	APIKey  string `mapstructure:"AVALAI_API_KEY" json:"-"`
 	BaseURL string `mapstructure:"AVALAI_BASE_URL"`
 	Model   string `mapstructure:"AVALAI_MODEL"`
+}
+
+type TokenRouterConfig struct {
+	APIKey  string `mapstructure:"TOKENROUTER_API_KEY" json:"-"`
+	BaseURL string `mapstructure:"TOKENROUTER_BASE_URL"`
+	Model   string `mapstructure:"TOKENROUTER_MODEL"`
 }
 
 type FriendshipConfig struct {
@@ -209,6 +222,10 @@ func NewEnvironment() (*Environment, error) {
 	v.SetConfigType("env")
 	v.SetDefault("WALLET_MOCK_RANDOM_ENABLED", true)
 	v.SetDefault("WALLET_MOCK_SUCCESS_PERCENT", 75)
+	v.SetDefault("AI_PROVIDER", "avalai")
+	v.SetDefault("AI_REQUEST_TIMEOUT", 4*time.Minute)
+	v.SetDefault("TOKENROUTER_BASE_URL", "https://api.tokenrouter.com/v1")
+	v.SetDefault("TOKENROUTER_MODEL", "deepseek/deepseek-v4.1-flash-1017-free")
 
 	for _, key := range EnvKeys {
 		if err := v.BindEnv(key); err != nil {

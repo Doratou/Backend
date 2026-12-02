@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/exception"
@@ -52,9 +53,22 @@ func (r *tripSuggestionRepository) ListByGroup(ctx context.Context, groupID int6
 	}
 
 	suggestions := make([]entity.TripSuggestion, 0)
-	if err := db.Preload("Items").Where("group_id = ?", groupID).
+	if err := db.Select("id, group_id, start_date, end_date, people_count, input, created_at").
+		Where("group_id = ?", groupID).
 		Order("created_at DESC").Order("id DESC").Limit(limit).Offset(offset).Find(&suggestions).Error; err != nil {
 		return nil, 0, exception.Wrap(exception.ErrInternal, err)
 	}
 	return suggestions, total, nil
+}
+
+func (r *tripSuggestionRepository) GetByID(ctx context.Context, groupID, suggestionID int64) (*entity.TripSuggestion, error) {
+	db := database.ExtractTrxOrDB(ctx, r.db).GetGormDB().WithContext(ctx)
+	var suggestion entity.TripSuggestion
+	if err := db.Preload("Items").Where("group_id = ? AND id = ?", groupID, suggestionID).First(&suggestion).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, exception.ErrTripSuggestionNotFound
+		}
+		return nil, exception.Wrap(exception.ErrInternal, err)
+	}
+	return &suggestion, nil
 }

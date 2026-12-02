@@ -1,0 +1,112 @@
+meta {
+  name: 06. Get Trip Suggestion Details
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/api/v1/groups/{{hamyarGroupId}}/hamyar/trip-suggestions/{{suggestionId}}
+  body: none
+  auth: bearer
+}
+
+headers {
+  Authorization: Bearer {{token}}
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+vars:pre-request {
+  suggestionId: 1
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+  forwardAuthorizationHeader: false
+}
+
+docs {
+  ## Method, Endpoint, and Authentication
+  
+  `GET /api/v1/groups/{groupID}/hamyar/trip-suggestions/{suggestionID}` — requires a Bearer access token. The requester must be an active member of the specified group; group owners are also members. Both `groupID` and `suggestionID` must be positive integers.
+  
+  Returns the full details of a single saved trip suggestion in the group, including the original input parameters, weather snapshot (when available), Persian summary, and all suggested checklist items.
+  
+  ## Path parameters
+  
+  | Parameter | Type | Required | Description |
+  | --- | --- | --- | --- |
+  | `groupID` | `integer` | Yes | Positive integer ID of the group. |
+  | `suggestionID` | `integer` | Yes | Positive integer ID of the saved trip suggestion. |
+  
+  ## Successful response
+  
+  **`200 OK`** — response uses the standard `{ "success": true, "data": ... }` envelope.
+  
+  | Field | Type | Description |
+  | --- | --- | --- |
+  | `id` | `integer` | Suggestion record ID. |
+  | `group_id` | `integer` | Owning group ID. |
+  | `created_by_user_id` | `integer` | User ID of the group owner who generated the suggestion. |
+  | `latitude`, `longitude` | `number` | Destination coordinates used to generate the suggestion. |
+  | `start_date`, `end_date` | `string` | Trip dates in `YYYY-MM-DD` format. |
+  | `people_count` | `integer` | Number of travelers. |
+  | `input` | `object` | Original trip request fields, including city, preferences, activities, and notes. |
+  | `weather_snapshot` | `object` | Weather data included in the generation prompt, when available; omitted when unavailable. |
+  | `summary` | `string` | Persian summary returned by the checklist generator. |
+  | `items` | `object[]` | Suggested preparation items, each with `name`, `type` (`GROUP` or `PERSONAL`), `priority`, and `reason`. |
+  | `model` | `string` | AI model configured for the generation request. |
+  | `prompt_version` | `string` | Prompt version used to generate the checklist. |
+  | `created_at` | `string` | Creation timestamp in the server's serialized time format. |
+  
+  ```json
+  {
+    "success": true,
+    "data": {
+      "id": 48,
+      "group_id": 9,
+      "created_by_user_id": 8,
+      "latitude": 36.9,
+      "longitude": 50.65,
+      "start_date": "2026-12-12",
+      "end_date": "2026-12-15",
+      "people_count": 4,
+      "input": {
+        "city_name": "رامسر",
+        "trip_type": "forest_nature",
+        "people_count": 4
+      },
+      "summary": "وسایل پیشنهادی سفر رامسر آماده شده‌اند.",
+      "items": [
+        {
+          "name": "کفش مناسب پیاده‌روی",
+          "type": "PERSONAL",
+          "priority": "ضروری",
+          "reason": "برای مسیرهای طبیعت‌گردی مناسب است."
+        },
+        {
+          "name": "جعبه کمک‌های اولیه",
+          "type": "GROUP",
+          "priority": "ضروری",
+          "reason": "برای استفاده‌ی مشترک اعضای گروه لازم است."
+        }
+      ],
+      "model": "configured-model",
+      "prompt_version": "v3",
+      "created_at": "2026-12-02T10:30:00Z"
+    }
+  }
+  ```
+  
+  ## Errors
+  
+  - `400 GROUP_INVALID_ID` — invalid `groupID`.
+  - `400` — invalid `suggestionID`.
+  - `401` — access token is missing or invalid.
+  - `403` — requester is not an active member of the specified group.
+  - `404` — the specified group or trip suggestion does not exist.
+  - `500` — unexpected error while reading the suggestion details.
+}
