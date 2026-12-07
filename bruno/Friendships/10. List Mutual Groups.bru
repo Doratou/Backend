@@ -71,12 +71,14 @@ docs {
         {
           "id": 12,
           "title": "Weekend trip",
+          "cover_attachment_id": 84,
           "cover_url": "https://storage.example.com/group-covers/weekend-trip.png?signature=example",
           "member_count": 5
         },
         {
           "id": 5,
           "title": "Dinner plans",
+          "cover_attachment_id": null,
           "cover_url": null,
           "member_count": 3
         }
@@ -94,7 +96,8 @@ docs {
   | --- | --- |
   | `data.items[].id` | Group ID used to open the group. |
   | `data.items[].title` | Current group title. |
-  | `data.items[].cover_url` | Temporary URL for the cover image. Use a placeholder if null. This can happen when there is no cover, access is unavailable, or storage cannot generate a URL. |
+  | `data.items[].cover_attachment_id` | ID of the group's cover attachment, or `null` when the group has no cover. Use it with `GET /api/v1/attachments/:id/download` and the viewer's Bearer token to fetch the image through the API. |
+  | `data.items[].cover_url` | Signed URL valid for 15 minutes. It can be `null` when there is no cover, access is unavailable, or storage cannot generate a URL. Use `cover_attachment_id` when the direct URL is unavailable or fails to load. |
   | `data.items[].member_count` | Number of active members who have not left this group. |
   | `data.pagination.total` | Number of matching groups before pagination. |
 
