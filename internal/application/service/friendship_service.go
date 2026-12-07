@@ -253,7 +253,12 @@ func (s *friendshipService) ListMutualGroups(ctx context.Context, userID, friend
 
 	items := make([]dto.MutualGroupResponse, 0, len(groups))
 	for _, group := range groups {
-		item := dto.MutualGroupResponse{ID: group.ID, Title: group.Title, MemberCount: group.MemberCount}
+		item := dto.MutualGroupResponse{
+			ID:                group.ID,
+			Title:             group.Title,
+			CoverAttachmentID: group.CoverAttachmentID,
+			MemberCount:       group.MemberCount,
+		}
 		if group.CoverAttachmentID != nil {
 			if url := coverURLs[*group.CoverAttachmentID]; url != "" {
 				item.CoverURL = &url

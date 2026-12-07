@@ -76,10 +76,11 @@ type FriendListResponse struct {
 }
 
 type MutualGroupResponse struct {
-	ID          int64   `json:"id"`
-	Title       string  `json:"title"`
-	CoverURL    *string `json:"cover_url"`
-	MemberCount int64   `json:"member_count"`
+	ID                int64   `json:"id"`
+	Title             string  `json:"title"`
+	CoverAttachmentID *int64  `json:"cover_attachment_id"`
+	CoverURL          *string `json:"cover_url"`
+	MemberCount       int64   `json:"member_count"`
 }
 
 func ToFriendRequestResponse(friendship *entity.Friendship) FriendRequestResponse {
