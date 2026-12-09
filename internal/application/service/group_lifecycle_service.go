@@ -67,11 +67,11 @@ func (s *GroupPlanService) advance(ctx context.Context, groupID int64, includePr
 				return s.closeGroupIfSettled(tx, group)
 			}
 		}
-		return s.closeGroup(tx, groupID, true)
+		return s.closeGroup(tx, groupID)
 	})
 }
 
-func (s *GroupPlanService) ChangeStatus(ctx context.Context, userID, groupID int64, role enum.UserRole, status enum.GroupStatus, confirmArchive bool) error {
+func (s *GroupPlanService) changeStatus(ctx context.Context, userID, groupID int64, role enum.UserRole, status enum.GroupStatus, closeIfSettled bool) error {
 	return s.trx.WithTransaction(ctx, func(tx context.Context) error {
 		group, err := s.repo.FindGroup(tx, groupID, true)
 		if err != nil {
@@ -80,22 +80,24 @@ func (s *GroupPlanService) ChangeStatus(ctx context.Context, userID, groupID int
 		if role != enum.UserRoleAdmin && group.CreatedByUserID != userID {
 			return exception.ErrGroupForbidden
 		}
-		if group.Status == status {
-			return nil
-		}
-		if status == enum.GroupStatusClosed {
-			if group.Status == enum.GroupStatusActive {
-				if err := s.groups.SetStatus(tx, groupID, enum.GroupStatusSettling); err != nil {
-					return err
+		if group.Status != status {
+			if status == enum.GroupStatusClosed {
+				if group.Status == enum.GroupStatusActive {
+					if err := s.groups.SetStatus(tx, groupID, enum.GroupStatusSettling); err != nil {
+						return err
+					}
 				}
+				return s.closeGroup(tx, groupID)
 			}
-			return s.closeGroup(tx, groupID, confirmArchive)
+			if err := s.groups.SetStatus(tx, groupID, status); err != nil {
+				return err
+			}
+			group.Status = status
 		}
-		if err := s.groups.SetStatus(tx, groupID, status); err != nil {
-			return err
+		if closeIfSettled {
+			return s.closeGroupIfSettled(tx, group)
 		}
-		group.Status = status
-		return s.closeGroupIfSettled(tx, group)
+		return nil
 	})
 }
 
@@ -131,11 +133,9 @@ func (s *GroupPlanService) closeGroupIfSettled(ctx context.Context, group *entit
 	return nil
 }
 
-func (s *GroupPlanService) closeGroup(ctx context.Context, groupID int64, cancelPending bool) error {
-	if cancelPending {
-		if err := s.repo.CancelPendingSettlements(ctx, groupID, time.Now().UTC()); err != nil {
-			return err
-		}
+func (s *GroupPlanService) closeGroup(ctx context.Context, groupID int64) error {
+	if err := s.repo.CancelPendingSettlements(ctx, groupID, time.Now().UTC()); err != nil {
+		return err
 	}
 	if err := s.groups.SetStatus(ctx, groupID, enum.GroupStatusClosed); err != nil {
 		return err

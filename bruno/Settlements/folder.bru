@@ -28,7 +28,7 @@ docs {
   4. Check C/owner cannot see this pending record or its receipt. B can confirm or reject; only A can delete while pending.
   5. Confirm one payment, reject a second, delete a third. Confirm/reject history and receipts become visible to C; deleted records disappear. No final record can be edited/deleted.
   6. Try a sender leaving after Create: B can still confirm. Try recipient leaving/removal: payment becomes `CANCELED` with `canceled_at` set and stays canceled if B rejoins.
-  7. Start settlement on a group with an outstanding balance or a pending payment. Confirm, reject or delete the remaining pending payments. Once the net balances are zero and there are no pending payments, the group closes automatically. Try **Change Group Status** with `{"status":"CLOSED","confirm_archive":true}` on a separate group to test manual archive and cancellation.
+  7. Start settlement on a group with an outstanding balance or a pending payment. Confirm, reject or delete the remaining pending payments. Once the net balances are zero and there are no pending payments, the group closes automatically. Try **Change Group Status** with `{"status":"CLOSED"}` on a separate group to test manual archive and cancellation.
 
   ## List filters
 
@@ -44,7 +44,7 @@ docs {
 
   ## Group lifecycle
 
-  PATCH /api/v1/groups/:groupID/status accepts `ACTIVE`, `SETTLING` and `CLOSED`. The owner or a site admin can archive an active or settling group. Closing with pending payments requires `confirm_archive: true`, which cancels them and sets `canceled_at`. At the seven-day deadline the server cancels remaining pending payments and archives the group automatically. Group archive saves the final settlement graph and freezes further payment actions. A group with non-deleted payment history cannot be deleted (409 GROUP_HAS_SETTLEMENTS).
+  PATCH /api/v1/groups/:groupID/status accepts `ACTIVE`, `SETTLING` and `CLOSED`. Use `CLOSED` to archive an active or settling group as the owner or a site admin. Manual archive and the seven-day deadline both cancel remaining pending payments and set `canceled_at`. Group archive saves the final settlement graph and freezes further payment actions. A group with non-deleted payment history cannot be deleted (409 GROUP_HAS_SETTLEMENTS).
 
   ## Scope
 

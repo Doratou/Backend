@@ -314,7 +314,7 @@ func (s *groupService) ChangeCover(ctx context.Context, userID int64, role enum.
 }
 
 func (s *groupService) Archive(ctx context.Context, userID int64, role enum.UserRole, groupID int64) error {
-	return s.plans.ChangeStatus(ctx, userID, groupID, role, enum.GroupStatusSettling, false)
+	return s.plans.changeStatus(ctx, userID, groupID, role, enum.GroupStatusSettling, false)
 }
 
 func (s *groupService) Delete(ctx context.Context, userID int64, role enum.UserRole, groupID int64) error {
@@ -515,7 +515,7 @@ func (s *groupService) ChangeStatus(ctx context.Context, userID int64, role enum
 	if !req.Status.IsValid() {
 		return nil, exception.ErrGroupInvalidStatus
 	}
-	if err := s.plans.ChangeStatus(ctx, userID, groupID, role, req.Status, req.ConfirmArchive); err != nil {
+	if err := s.plans.changeStatus(ctx, userID, groupID, role, req.Status, true); err != nil {
 		return nil, err
 	}
 	group, count, err := s.groups.FindByID(ctx, groupID)

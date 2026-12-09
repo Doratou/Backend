@@ -20,8 +20,7 @@ auth:bearer {
 
 body:json {
   {
-    "status": "{{settlementGroupStatus}}",
-    "confirm_archive": {{settlementConfirmArchive}}
+    "status": "{{settlementGroupStatus}}"
   }
 }
 
@@ -34,13 +33,14 @@ docs {
 
   ## Request
 
-  Set `settlementGroupId` and `settlementGroupStatus` in the Bruno environment. Set `settlementConfirmArchive` to `true` only after confirming the archive warning.
+  Set `settlementGroupId` and `settlementGroupStatus` in the Bruno environment.
 
   | Field | Type | Required | Meaning |
   | --- | --- | --- | --- |
   | `groupID` | Positive integer | Yes | ID of the group to manage. |
   | `status` | String | Yes | Uppercase `ACTIVE`, `SETTLING` or `CLOSED`. |
-  | `confirm_archive` | Boolean | No | Authorizes cancellation of all pending payments when requesting `CLOSED`. Defaults to `false`. |
+
+  Send `ACTIVE` to an already active group to keep its current state. Status changes that would reopen a settling or closed group return `409 GROUP_STATUS_TRANSITION`.
 
   **Start settlement**
 
@@ -53,7 +53,7 @@ docs {
   Show an irreversible-action warning before sending this request. Tell the owner that pending payments will be canceled, financial history will remain readable, and any remaining balance will be frozen.
 
   ```json
-  {"status": "CLOSED", "confirm_archive": true}
+  {"status": "CLOSED"}
   ```
 
   ## Lifecycle
@@ -67,8 +67,8 @@ docs {
   - Free and premium groups can be moved to `SETTLING` or directly to `CLOSED` by the owner at any time while active. A group already in `SETTLING` can also be archived manually.
   - Premium expiry starts the same settlement flow automatically. The payment window lasts seven days from the start of settlement, or from the premium expiry time when it starts automatically.
   - The group closes automatically on entry to settlement or after a payment action if all active members have zero net balances and no pending payments remain. The background lifecycle also checks existing settling groups and closes groups at their deadlines.
-  - At the deadline, pending payments become `CANCELED` and the final balance is saved. Manually archiving with explicit confirmation has the same effect on pending payments. Confirmed and rejected payment records remain in history.
-  - Repeating the current status succeeds. A settling group cannot return to `ACTIVE` and a closed group cannot reopen. The existing `POST /groups/:groupID/archive` request starts settlement.
+  - At the deadline, pending payments become `CANCELED` and the final balance is saved. Manually archiving has the same effect on pending payments. Confirmed and rejected payment records remain in history.
+  - Repeating `CLOSED` on a closed group succeeds. Requesting `SETTLING` on a settling group checks for early closure again.
 
   ## Response
 
@@ -102,6 +102,5 @@ docs {
   | 403 | `GROUP_FORBIDDEN` | The caller is neither the group owner nor a site admin. |
   | 404 | `GROUP_NOT_FOUND` | The group does not exist or was deleted. |
   | 409 | `GROUP_STATUS_TRANSITION` | The requested transition would reopen a group. |
-  | 409 | `GROUP_PENDING_SETTLEMENTS` | Pending payments exist and `confirm_archive` was omitted or false. |
   | 500 | `INTERNAL_SERVER_ERROR` | The lifecycle change failed. |
 }

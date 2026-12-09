@@ -27,11 +27,11 @@ docs {
 
   ## Description
 
-  Starts settlement for an ACTIVE group and records `archived_at`. If every active member's net balance is zero and there are no pending settlements, the group immediately becomes `CLOSED` and the final settlement graph is saved.
+  Moves an active group to `SETTLING` and records `archived_at`.
 
-  A group with a nonzero balance or a pending settlement stays `SETTLING`. Expenses, polls and draws are read-only and allowed settlement actions remain available during that period. Repeating this request on a group already in `SETTLING` succeeds without another transition.
+  Expenses, polls and draws are read-only and allowed settlement actions remain available during that period. Repeating this request on a group already in `SETTLING` succeeds without another transition.
 
-  For the **Archive now** action, use **14. Change Group Status (Owner)** with `status: "CLOSED"`. This applies to both free and premium groups.
+  Use **14. Change Group Status (Owner)** for a start-settlement action that checks for immediate closure or to archive directly. Both free and premium groups are supported.
 
   ## Request
 
