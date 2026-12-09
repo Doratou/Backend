@@ -50,9 +50,9 @@ docs {
 
   Creates a DRAFT without choosing a winner. Any active group member can create when there is no draft. The creator is taken from the authenticated group membership; body fields cannot choose a different creator or group.
 
-  Every endpoint requires a valid Bearer access token, an ACTIVE account and ACTIVE membership in the specified group. All active members can see the shared draft/history and run the draw. Only the original creator can edit; a group owner or system admin has no editing override. The group must be ACTIVE for Create, Update and Run. Draws in `SETTLING` or `CLOSED` groups remain readable with `is_frozen=true`.
+  Every endpoint requires a valid Bearer access token, an ACTIVE account and ACTIVE membership in the specified group. All active members can see the shared draft/history and run the draw. Only the original creator can edit; a group owner or system admin has no editing override. The group must be ACTIVE for Create, Update, Run and Delete. Draws in `SETTLING` or `CLOSED` groups remain readable with `is_frozen=true`.
 
-  A group has at most one non-deleted DRAFT. Completing it makes room for a new draft. There are no delete, cancel, reset or new-winner rerun routes. Run retries return the original result and completed_at while the group is active. Update and Run lock the same row; concurrent Run calls cannot store different winners. Always animate using the final candidates and zero-based result.index returned by Run.
+  A group has at most one non-deleted DRAFT. Completing or deleting it makes room for a new draft. The creator or current group owner may delete a DRAFT. Completed draws remain in history. Run retries return the original result and completed_at while the group is active. Update, Run and Delete lock the same row; concurrent Run calls cannot store different winners. Always animate using the final candidates and zero-based result.index returned by Run.
 
   ## Enum values
 
