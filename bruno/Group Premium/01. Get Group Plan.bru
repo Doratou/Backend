@@ -131,7 +131,7 @@ docs {
 
   Regular storage and settlement receipt storage are separate pools. At the start of settlement, the receipt pool gets 10 MiB per active member. The free plan's receipt pool is capped at 100 MiB. Each expense or payment receipt has a 5 MiB file limit. Upload reservations can temporarily reduce available space before those files appear in the reported usage.
 
-  The payment window lasts seven days unless the group is closed earlier. A premium group's active period ends at `premium_until`. Use `status` to detect early closure even when `settlement_deadline_at` is still in the future.
+  A premium group's active period ends at `premium_until` unless its owner starts settlement or archives it earlier. The payment window lasts up to seven days. A group with zero net balances and no pending settlements closes immediately on entry or as soon as the last payment action clears these conditions. Use `status` to detect early closure even when `settlement_deadline_at` is still in the future.
 
   ## Errors
 
