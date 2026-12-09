@@ -80,7 +80,7 @@ func (s *financialReportService) Overview(ctx context.Context, userID, groupID i
 			GroupExpensesToman:     totals.GroupExpensesToman, MyExpenseShareToman: totals.MyExpenseShareToman,
 			MyExpensePaidToman: totals.MyExpensePaidToman, MyConfirmedSentToman: totals.MyConfirmedSentToman,
 			MyConfirmedReceivedToman: totals.MyConfirmedReceivedToman, MyNetPaidToman: totals.MyExpensePaidToman + netSettlements,
-			ReceiptCounts: counts, CanCreateExpenses: group.IsActiveAt(now), CanRegisterPayments: group.AcceptsSettlementAt(now),
+			ReceiptCounts: counts, CanCreateExpenses: group.IsActive(), CanRegisterPayments: group.AcceptsSettlementAt(now),
 			SettlementDeadlineAt: group.SettlementDeadlineAt,
 		}
 		for _, position := range positions {

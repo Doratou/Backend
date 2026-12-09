@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/Doratou/Backend/internal/application/adapter"
@@ -235,7 +234,7 @@ func (s *pollService) withGroupAccess(ctx context.Context, userID, groupID int64
 		if member.Status != enum.GroupMemberStatusActive || member.LeftAt != nil {
 			return exception.ErrPollForbidden
 		}
-		if write && !group.IsActiveAt(time.Now()) {
+		if write && !group.IsActive() {
 			return exception.ErrPollGroupInactive
 		}
 		return fn(trxCtx, group, member)

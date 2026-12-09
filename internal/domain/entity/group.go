@@ -31,8 +31,16 @@ type Group struct {
 
 func (Group) TableName() string { return "groups" }
 
-func (g *Group) IsActiveAt(now time.Time) bool {
-	return g.Status == enum.GroupStatusActive && (g.PremiumUntil == nil || g.PremiumUntil.After(now))
+func (g *Group) IsActive() bool {
+	return g.Status == enum.GroupStatusActive
+}
+
+func (g *Group) PremiumExpiredAt(now time.Time) bool {
+	return g.PremiumUntil != nil && !g.PremiumUntil.After(now)
+}
+
+func (g *Group) IsPremiumAt(now time.Time) bool {
+	return g.IsPremium && !g.PremiumExpiredAt(now)
 }
 
 func (g *Group) AcceptsSettlementAt(now time.Time) bool {

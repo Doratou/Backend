@@ -33,7 +33,7 @@ func (r *inviteRepository) CreateDirect(ctx context.Context, invite *entity.Dire
 			}
 			return err
 		}
-		if !group.IsActiveAt(time.Now()) {
+		if !group.IsActive() {
 			return exception.ErrGroupInactive
 		}
 		if group.CreatedByUserID != invite.SenderUserID {
@@ -100,7 +100,7 @@ func (r *inviteRepository) RespondDirect(ctx context.Context, inviteID, recipien
 				}
 				return err
 			}
-			if !group.IsActiveAt(time.Now()) {
+			if !group.IsActive() {
 				return exception.ErrGroupInactive
 			}
 			var member entity.GroupMember
@@ -171,7 +171,7 @@ func (r *inviteRepository) CreateLink(ctx context.Context, groupID, creatorUserI
 		if group.Status == enum.GroupStatusClosed {
 			return exception.ErrGroupClosed
 		}
-		if !group.IsActiveAt(time.Now()) {
+		if !group.IsActive() {
 			return exception.ErrGroupInactive
 		}
 		var activeInvite entity.LinkInvite
@@ -307,7 +307,7 @@ func (r *inviteRepository) JoinGroupWithLink(ctx context.Context, inviteID, user
 			}
 			return err
 		}
-		if !group.IsActiveAt(time.Now()) {
+		if !group.IsActive() {
 			return exception.ErrGroupInactive
 		}
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", inviteID).First(&invite).Error; err != nil {
@@ -369,7 +369,7 @@ func (r *inviteRepository) withOpenGroup(ctx context.Context, groupID int64, fn 
 		if group.Status == enum.GroupStatusClosed {
 			return exception.ErrGroupClosed
 		}
-		if !group.IsActiveAt(time.Now()) {
+		if !group.IsActive() {
 			return exception.ErrGroupInactive
 		}
 		return fn(tx)

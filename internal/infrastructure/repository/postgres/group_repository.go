@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"sort"
-	"time"
 
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
@@ -99,7 +98,7 @@ func (r *groupRepository) setMemberInactive(ctx context.Context, groupID int64, 
 		if group.Status == enum.GroupStatusClosed {
 			return exception.ErrGroupClosed
 		}
-		if !group.IsActiveAt(time.Now()) {
+		if !group.IsActive() {
 			return exception.ErrGroupInactive
 		}
 		result := tx.Model(&entity.GroupMember{}).Where("group_id = ? AND "+idColumn+" = ? AND status = ?", groupID, id, enum.GroupMemberStatusActive).
@@ -128,7 +127,7 @@ func (r *groupRepository) TransferOwnership(ctx context.Context, groupID, newOwn
 		if group.Status == enum.GroupStatusClosed {
 			return exception.ErrGroupClosed
 		}
-		if !group.IsActiveAt(time.Now()) {
+		if !group.IsActive() {
 			return exception.ErrGroupInactive
 		}
 		var member entity.GroupMember
@@ -178,7 +177,7 @@ func (r *groupRepository) FindByMember(ctx context.Context, userID int64, filter
 		query = query.Where("groups.status = ?", *filter.Status)
 	}
 	if filter.IsPremium != nil {
-		query = query.Where("groups.is_premium = ?", *filter.IsPremium)
+		query = query.Where("(groups.is_premium AND (groups.premium_until IS NULL OR groups.premium_until > statement_timestamp())) = ?", *filter.IsPremium)
 	}
 	if filter.Role != nil {
 		switch *filter.Role {

@@ -60,7 +60,7 @@ func (s *inviteService) SendDirect(ctx context.Context, userID int64, role enum.
 	if group.CreatedByUserID != userID {
 		return nil, exception.ErrDirectInviteForbidden
 	}
-	if !group.IsActiveAt(time.Now()) {
+	if !group.IsActive() {
 		return nil, exception.ErrGroupInactive
 	}
 

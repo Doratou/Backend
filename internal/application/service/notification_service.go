@@ -344,7 +344,7 @@ func (s *notificationService) CreateGroupAnnouncement(ctx context.Context, owner
 	if group.CreatedByUserID != ownerUserID {
 		return nil, exception.ErrForbiddenRole
 	}
-	if !group.IsActiveAt(time.Now()) {
+	if !group.IsActive() {
 		return nil, exception.ErrGroupInactive
 	}
 

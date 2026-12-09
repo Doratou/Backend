@@ -61,25 +61,29 @@ func (s *GroupPlanService) authorizedGroup(ctx context.Context, userID, groupID 
 	return group, nil
 }
 
-func groupPlanResponse(group *entity.Group, usage domainDB.GroupPlanUsage, viewerID int64) dto.GroupPlanResponse {
+func groupPlanResponse(group *entity.Group, usage domainDB.GroupPlanUsage, viewerID int64, now time.Time) dto.GroupPlanResponse {
 	plan := enum.GroupPlanFree
 	limit := int64(entity.FreeGroupMemberLimit)
-	if group.IsPremium {
+	var premiumUntil *time.Time
+	var hamyarUses int64
+	if group.IsPremiumAt(now) {
 		plan = enum.GroupPlanPremium
+		premiumUntil = group.PremiumUntil
+		hamyarUses = group.HamyarUsesRemaining
 		if group.PremiumMemberLimit > 0 {
 			limit = group.PremiumMemberLimit
 		}
 	}
 	return dto.GroupPlanResponse{
 		GroupID: group.ID, Status: group.Status, Plan: plan,
-		PremiumUntil: group.PremiumUntil, SettlementDeadlineAt: group.SettlementDeadlineAt,
+		PremiumUntil: premiumUntil, SettlementDeadlineAt: group.SettlementDeadlineAt,
 		ActiveMembers: usage.ActiveMembers, MemberLimit: limit,
 		StorageLimitBytes:           entity.GroupBaseStorageBytes + group.PremiumStorageBytes,
 		StorageUsedBytes:            usage.StorageUsedBytes,
 		SettlementReceiptLimitBytes: group.SettlementReceiptLimitBytes,
 		SettlementReceiptUsedBytes:  usage.SettlementReceiptUsedBytes,
-		HamyarUsesRemaining:         group.HamyarUsesRemaining,
-		CanManage:                   group.CreatedByUserID == viewerID && group.IsActiveAt(time.Now()),
+		HamyarUsesRemaining:         hamyarUses,
+		CanManage:                   group.CreatedByUserID == viewerID && group.IsActive(),
 	}
 }
 
@@ -94,7 +98,7 @@ func (s *GroupPlanService) Get(ctx context.Context, userID, groupID int64) (*dto
 		if err != nil {
 			return err
 		}
-		response = groupPlanResponse(group, usage, userID)
+		response = groupPlanResponse(group, usage, userID, time.Now())
 		return nil
 	})
 	return &response, err
@@ -108,8 +112,11 @@ func (s *GroupPlanService) Quote(ctx context.Context, userID, groupID int64, req
 			return err
 		}
 		now := time.Now().UTC().Truncate(time.Microsecond)
-		if !group.IsActiveAt(now) {
+		if !group.IsActive() {
 			return exception.ErrGroupInactive
+		}
+		if err := s.expirePremium(tx, group, now); err != nil {
+			return err
 		}
 		usage, err := s.repo.Usage(tx, groupID)
 		if err != nil {
@@ -133,7 +140,7 @@ func (s *GroupPlanService) Quote(ctx context.Context, userID, groupID int64, req
 		response = dto.GroupPremiumQuoteResponse{
 			QuoteID: quote.ID, ExpiresAt: quote.ExpiresAt, PriceTokens: quote.PriceTokens,
 			CapacityTenthsOfToken: seatDays, StorageTokens: 5 * req.ExtraStorageGiB,
-			HamyarTokens: 2 * req.ExtraHamyarUses, ResultingPlan: groupPlanResponse(&projected, usage, userID),
+			HamyarTokens: 2 * req.ExtraHamyarUses, ResultingPlan: groupPlanResponse(&projected, usage, userID, now),
 		}
 		return nil
 	})
@@ -241,7 +248,7 @@ func (s *GroupPlanService) Purchase(ctx context.Context, userID, groupID int64, 
 			return nil
 		}
 		now := time.Now().UTC().Truncate(time.Microsecond)
-		if !group.IsActiveAt(now) {
+		if !group.IsActive() {
 			return exception.ErrGroupInactive
 		}
 		if !quote.ExpiresAt.After(now) || quote.PlanVersion != group.PlanVersion {
@@ -274,7 +281,7 @@ func (s *GroupPlanService) Purchase(ctx context.Context, userID, groupID int64, 
 		if err := s.wallet.CreateTransaction(tx, &transaction); err != nil {
 			return err
 		}
-		response = dto.GroupPremiumPurchaseResponse{Plan: groupPlanResponse(group, usage, userID), WalletTransaction: walletTransactionResponse(transaction)}
+		response = dto.GroupPremiumPurchaseResponse{Plan: groupPlanResponse(group, usage, userID, now), WalletTransaction: walletTransactionResponse(transaction)}
 		saved, err := json.Marshal(response)
 		if err != nil {
 			return exception.Wrap(exception.ErrInternal, err)
@@ -294,7 +301,7 @@ func (s *GroupPlanService) ConsumeHamyar(ctx context.Context, userID, groupID in
 	if err != nil {
 		return err
 	}
-	if !group.IsActiveAt(time.Now()) || group.PremiumUntil == nil || group.HamyarUsesRemaining == 0 {
+	if !group.IsActive() || group.PremiumUntil == nil || !group.IsPremiumAt(time.Now()) || group.HamyarUsesRemaining == 0 {
 		return exception.ErrGroupHamyarQuota
 	}
 	group.HamyarUsesRemaining--
@@ -306,7 +313,7 @@ func (s *GroupPlanService) CheckHamyar(ctx context.Context, userID, groupID int6
 	if err != nil {
 		return err
 	}
-	if !group.IsActiveAt(time.Now()) || group.PremiumUntil == nil || group.HamyarUsesRemaining == 0 {
+	if !group.IsActive() || group.PremiumUntil == nil || !group.IsPremiumAt(time.Now()) || group.HamyarUsesRemaining == 0 {
 		return exception.ErrGroupHamyarQuota
 	}
 	return nil
