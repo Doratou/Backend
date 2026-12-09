@@ -18,7 +18,7 @@ body:json {
   {
     "member_limit": 10,
     "extra_days": 7,
-    "extra_storage_gib": 1
+    "extra_storage_mib": 500
   }
 }
 
@@ -31,7 +31,7 @@ docs {
 
   ## Description
 
-  Creates a quote for upgrading a free group or adding resources to an active premium group. A quote records the price and previews the resulting plan. The owner spends tokens only by completing Purchase Group Premium. You can request a quote before funding the wallet.
+  Creates a quote for upgrading a free group or adding resources to an active premium group. A group whose premium expired can start a new premium period and retains its purchased storage. A quote records the price and previews the resulting plan. The owner spends tokens only by completing Purchase Group Premium. You can request a quote before funding the wallet.
 
   The quote belongs to the current owner and group plan revision. It lasts up to five minutes. For an existing premium plan, the quote expires at the plan deadline if that deadline comes sooner.
 
@@ -61,10 +61,11 @@ docs {
   ### Body
   | Field | Type | Required | Description |
   | --- | --- | --- | --- |
-  | `member_limit` | `integer \| null` | First upgrade | Total seats after purchase. Provide an integer from 1 to 2,147,483,647. The limit must cover the current active member count and cannot be lower than the current premium limit. For a top-up that keeps the same limit, omit the field or send null. |
-  | `extra_days` | `integer` | First upgrade | Additional days, from 0 to 36,500. The first upgrade requires at least one day. On a top-up, omit or send 0 to keep the existing expiry. |
-  | `extra_storage_gib` | `integer` | No | Additional whole GiB, from 0 to 2,147,483,647, subject to total capacity fitting the supported range. Omit or send 0 to keep the current storage. |
-  | `extra_hamyar_uses` | `integer` | No | Additional uses, from 0 to 2,147,483,647, subject to the supported total. Omit or send 0 for the first upgrade, which grants four uses automatically. Positive values apply to premium top-ups. |
+  | `member_limit` | `integer \| null` | First purchase of a premium period | Total seat limit from 1 to 50. It must cover the current active members. For an active premium plan, it can only increase. Omit it or send null to keep the current premium limit. |
+  | `extra_days` | `integer` | First purchase of a premium period | Number of days to add. The first purchase needs 1 to 30 days. An extension allows up to 30 days remaining after purchase. Omit or send 0 to keep the current expiry. |
+  | `extra_storage_mib` | `integer` | No | Additional capacity in increments of 100 MiB. The total including the 100 MiB base and earlier purchases can reach 5 GiB. Storage already purchased is retained at expiry. |
+  | `extra_storage_gib` | `integer` | No | Legacy input for whole GiB. Send a positive value in only one storage field. Each started 100 MiB of a legacy GiB purchase is charged one storage block. |
+  | `extra_hamyar_uses` | `integer` | No | Additional uses, from 0 to 2,147,483,647, subject to the supported total. 3 tokens per use. The first purchase of a premium period grants four uses automatically. Omit or send 0 on that purchase. |
 
   ### Example request for the first upgrade
 
@@ -72,19 +73,30 @@ docs {
   {
     "member_limit": 10,
     "extra_days": 7,
-    "extra_storage_gib": 1
+    "extra_storage_mib": 500
   }
   ```
 
   ### How the price is calculated
 
-  Every 10 seat-days costs one token. For an initial upgrade, multiply the purchased seats by the purchased days. For an active premium plan, charge new seats for the remaining days at quote time and use the new total seat limit for added days. Count a partial remaining day as one whole day.
+The first purchase of a premium period includes a 10-token base. Each seat-day costs 1 token and each additional 100 MiB costs 5 tokens. For a premium top-up, new seats are billed for the days remaining at quote time. Added days are billed for the resulting total seats. A partial remaining day counts as one day.
 
-  Round the seat-day charge up to a whole token. Add 5 tokens per additional GiB and 2 tokens per additional Hamyar use. The example costs 7 tokens for 70 seat-days and 5 tokens for storage, for a total of 12 tokens.
+  Apply the bracket percentage to the full subtotal of the base, seat-days and storage for the current purchase. Round up once to a whole token. Add paid Hamyar uses at 3 tokens each. Each top-up starts with its own subtotal.
+
+  | Subtotal before Hamyar | Percentage charged |
+  | --- | --- |
+  | 0?19 | 100% |
+  | 20?29 | 90% |
+  | 30?39 | 85% |
+  | 40?49 | 80% |
+  | 50?59 | 75% |
+  | 60 or more | 70% |
+
+  The first example totals 105 tokens before discounts (10 base, 70 seat-days and 25 storage). At 70%, the owner pays 74 tokens. For 40 tokens before discounts, the owner pays 32 tokens.
 
   ### Example top-up
 
-  Suppose the group has 10 seats and three remaining days after rounding. This request adds two seats for the remaining days, extends the plan by two days at 12 seats, and buys one Hamyar use. The quote is 5 tokens for 30 seat-days and one use.
+  Suppose the group has 10 seats and three remaining days. Adding two seats costs 6 tokens, and adding two days at 12 seats costs 24 tokens. The full 30-token subtotal is charged at 85% and rounds up to 26 tokens. One more Hamyar use brings the final price to 29 tokens.
 
   ```json
   {
@@ -106,10 +118,14 @@ docs {
     "data": {
       "quote_id": "1d5c317d-1963-45ff-847c-46d3c4aac922",
       "expires_at": "2026-11-28T10:05:00Z",
-      "price_tokens": 12,
-      "capacity_tenths_of_token": 70,
-      "storage_tokens": 5,
+      "price_tokens": 74,
+      "base_tokens": 10,
+      "capacity_tokens": 70,
+      "capacity_tenths_of_token": 700,
+      "storage_tokens": 25,
       "hamyar_tokens": 0,
+      "subtotal_tokens": 105,
+      "discount_tokens": 31,
       "resulting_plan": {
         "group_id": 17,
         "status": "ACTIVE",
@@ -118,7 +134,7 @@ docs {
         "settlement_deadline_at": null,
         "active_members": 3,
         "member_limit": 10,
-        "storage_limit_bytes": 1178599424,
+        "storage_limit_bytes": 629145600,
         "storage_used_bytes": 2097152,
         "settlement_receipt_limit_bytes": 0,
         "settlement_receipt_used_bytes": 0,
@@ -136,7 +152,11 @@ docs {
   | `quote_id` | `UUID` | Copy this value into `premiumQuoteId` for Purchase Group Premium. |
   | `expires_at` | `RFC 3339 timestamp` | Time after which the quote can no longer be purchased. |
   | `price_tokens` | `integer` | Final whole-token charge if the purchase succeeds. |
-  | `capacity_tenths_of_token` | `integer` | Seat-days used to calculate the capacity charge. For example, 70 is seven tokens, and 71 rounds up to eight. |
+  | `base_tokens` | `integer` | 10 on the first purchase of a premium period. Zero for top-ups during an active period. |
+  | `capacity_tokens` | `integer` | Seat-days before discount, in whole tokens. |
+  | `capacity_tenths_of_token` | `integer` | The same raw capacity charge in tenths of a token. |
+  | `subtotal_tokens` | `integer` | Raw total including any paid Hamyar uses. |
+  | `discount_tokens` | `integer` | Whole tokens saved after rounding the final charge. |
   | `storage_tokens` | `integer` | Charge for added storage, in tokens. |
   | `hamyar_tokens` | `integer` | Charge for paid Hamyar uses, in tokens. The initial four uses are already included in the upgrade. |
   | `resulting_plan` | `object` | Projected plan and usage at the time of the quote. |
@@ -165,7 +185,7 @@ docs {
 
   | HTTP | code | error | When it happens |
   | --- | --- | --- | --- |
-  | 400 | `BAD_REQUEST` | `bad request payload or parameters` | Malformed JSON, a wrong field type or a quantity outside the allowed input range. |
+  | 400 | `BAD_REQUEST` | `bad request payload or parameters` | Malformed JSON or a wrong JSON field type. |
   | 400 | `GROUP_INVALID_ID` | `groupID must be a positive integer` |  |
   | 400 | `PREMIUM_INVALID_SELECTION` | `select valid plan resources that cover the current members and storage` | The selection has no chargeable change, asks to reduce the premium seat limit, misses a first-upgrade requirement, exceeds a supported total, or does not cover current usage. |
   | 401 | `MISSING_TOKEN` | `authorization token is missing` | The Authorization header is missing or lacks a valid Bearer value. |
@@ -177,7 +197,7 @@ docs {
   | 403 | `GROUP_OWNER_REQUIRED` | `only the group owner can perform this action` | The caller is not the current owner. A site admin also needs ownership. |
   | 404 | `USER_NOT_FOUND` | `user not found` | The caller's account is missing or soft-deleted. |
   | 404 | `GROUP_NOT_FOUND` | `group not found` | The addressed group is missing or soft-deleted. |
-  | 409 | `GROUP_INACTIVE` | `group is inactive and cannot accept new members` | The group is in settlement or closed, or the premium period has expired. |
+  | 409 | `GROUP_INACTIVE` | `group is inactive and cannot accept new members` | The group is in settlement or closed. |
   | 422 | `FINANCIAL_AMOUNT_OUT_OF_RANGE` | `financial balance exceeds the supported range` | Automatic closure triggered by this request could not calculate the final group balance within the supported integer range. |
   | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | A database, transaction or authentication dependency failed. |
 

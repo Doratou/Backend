@@ -32,7 +32,7 @@ docs {
   | Field | Values | Meaning |
   | --- | --- | --- |
   | `status` | `ACTIVE`, `SETTLING`, `CLOSED` | Group lifecycle state. `ACTIVE` allows plan changes. `SETTLING` is the payment window. `CLOSED` is archived and read-only. |
-  | `plan` | `FREE`, `PREMIUM` | Plan tier. A premium group keeps the `PREMIUM` tier during settlement and after closure. |
+  | `plan` | `FREE`, `PREMIUM` | Plan tier. The tier becomes `FREE` at premium expiry. The group lifecycle status is independent. |
 
   ## Request
 
@@ -86,7 +86,32 @@ docs {
   }
   ```
 
-  ### Premium group in settlement
+  ### Active group after premium expiry
+
+  In this example the group keeps 500 MiB of purchased space and the 100 MiB base. The owner can purchase a new premium period.
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "group_id": 17,
+      "status": "ACTIVE",
+      "plan": "FREE",
+      "premium_until": null,
+      "settlement_deadline_at": null,
+      "active_members": 3,
+      "member_limit": 100,
+      "storage_limit_bytes": 629145600,
+      "storage_used_bytes": 2097152,
+      "settlement_receipt_limit_bytes": 0,
+      "settlement_receipt_used_bytes": 0,
+      "hamyar_uses_remaining": 0,
+      "can_manage": true
+    }
+  }
+  ```
+
+  ### Premium group manually moved to settlement
 
   ```json
   {
@@ -96,10 +121,10 @@ docs {
       "status": "SETTLING",
       "plan": "PREMIUM",
       "premium_until": "2026-12-05T10:02:00Z",
-      "settlement_deadline_at": "2026-12-12T10:02:00Z",
+      "settlement_deadline_at": "2026-12-10T10:02:00Z",
       "active_members": 3,
       "member_limit": 10,
-      "storage_limit_bytes": 1178599424,
+      "storage_limit_bytes": 629145600,
       "storage_used_bytes": 2097152,
       "settlement_receipt_limit_bytes": 31457280,
       "settlement_receipt_used_bytes": 524288,
@@ -131,7 +156,9 @@ docs {
 
   Regular storage and settlement receipt storage are separate pools. At the start of settlement, the receipt pool gets 10 MiB per active member. The free plan's receipt pool is capped at 100 MiB. Each expense or payment receipt has a 5 MiB file limit. Upload reservations can temporarily reduce available space before those files appear in the reported usage.
 
-  A premium group's active period ends at `premium_until` unless its owner starts settlement or archives it earlier. The payment window lasts up to seven days. A group with zero net balances and no pending settlements closes immediately on entry or as soon as the last payment action clears these conditions. Use `status` to detect early closure even when `settlement_deadline_at` is still in the future.
+  At `premium_until`, the tier becomes `FREE` and an active group stays active. Its purchased storage and files remain available. The premium seat limit and Hamyar quota expire. The frontend can use `plan` to control ad visibility.
+
+  If the owner starts settlement, the payment window lasts up to seven days. A group with zero net balances and no pending settlements closes immediately on entry or as soon as the last payment action clears these conditions. Use `status` to detect early closure even when `settlement_deadline_at` is still in the future.
 
   ## Errors
 

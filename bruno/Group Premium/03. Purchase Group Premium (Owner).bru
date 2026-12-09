@@ -35,7 +35,7 @@ docs {
 
   Applies a quote to the addressed group and spends the quoted tokens from the owner's wallet. The wallet debit, `SPEND` transaction, and group update are saved together.
 
-  The first purchase starts the premium period and grants four Hamyar uses. An extension adds days to the purchased expiry. An active premium group can also buy seats, storage or more Hamyar uses.
+  The first purchase of a premium period grants four Hamyar uses. An extension adds days to the purchased expiry. An active premium group can also buy seats, storage or more Hamyar uses. Purchases appear in the owner's wallet history. The purchase does not create a shared group expense.
 
   ## Enum values
 
@@ -104,7 +104,7 @@ docs {
         "settlement_deadline_at": null,
         "active_members": 3,
         "member_limit": 10,
-        "storage_limit_bytes": 1178599424,
+        "storage_limit_bytes": 629145600,
         "storage_used_bytes": 2097152,
         "settlement_receipt_limit_bytes": 0,
         "settlement_receipt_used_bytes": 0,
@@ -116,9 +116,9 @@ docs {
         "type": "SPEND",
         "status": "SUCCEEDED",
         "description": "Premium plan for group 17",
-        "token_amount": 12,
-        "token_delta": -12,
-        "balance_after": 88,
+        "token_amount": 74,
+        "token_delta": -74,
+        "balance_after": 26,
         "currency": "TOMAN",
         "amount_toman": null,
         "base_unit_price_toman": null,
@@ -173,7 +173,7 @@ docs {
   | `currency` | `string` | TOMAN, the wallet's monetary unit. |
   | `amount_toman` | `integer \| null` | Null for a token spend. |
   | `base_unit_price_toman` | `integer \| null` | Null for a token spend. |
-  | `discount_percent` | `integer` | Zero for a premium purchase. |
+  | `discount_percent` | `integer` | This wallet field is zero for a premium purchase. For the pricing discount use `discount_tokens` from the quote. |
   | `package_id` | `string \| null` | Null for a token spend. |
   | `tracking_code` | `string \| null` | Null for a token spend. |
   | `payment_mode` | `string \| null` | Null for a token spend. |
@@ -197,8 +197,8 @@ docs {
   | 404 | `USER_NOT_FOUND` | `user not found` | The caller's account is missing or soft-deleted. |
   | 404 | `GROUP_NOT_FOUND` | `group not found` | The addressed group is missing or soft-deleted. |
   | 404 | `PREMIUM_QUOTE_NOT_FOUND` | `premium quote not found` | The quote does not exist for this group and owner. |
-  | 409 | `GROUP_INACTIVE` | `group is inactive and cannot accept new members` | The group is in settlement or closed, or the premium period has expired. |
-  | 409 | `PREMIUM_QUOTE_STALE` | `request a new quote for the current group plan` | The quote expired, the plan revision changed, or current usage no longer fits the quoted limits. Request and confirm a new quote. |
+  | 409 | `GROUP_INACTIVE` | `group is inactive and cannot accept new members` | The group is in settlement or closed. |
+  | 409 | `PREMIUM_QUOTE_STALE` | `request a new quote for the current group plan` | The quote expired, the plan or pricing revision changed, or current usage no longer fits the quoted limits. Request and confirm a new quote. |
   | 409 | `WALLET_INSUFFICIENT_BALANCE` | `your wallet does not have enough tokens` | The owner's available balance is below the quoted cost. |
   | 409 | `WALLET_IDEMPOTENCY_CONFLICT` | `this idempotency key was already used for a different purchase` | The key already belongs to a different premium purchase, or the quote was purchased with a different key. |
   | 422 | `FINANCIAL_AMOUNT_OUT_OF_RANGE` | `financial balance exceeds the supported range` | Automatic closure triggered by this request could not calculate the final group balance within the supported integer range. |
