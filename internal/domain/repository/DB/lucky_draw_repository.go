@@ -16,5 +16,6 @@ type LuckyDrawRepository interface {
 	FindActiveMemberByUserID(ctx context.Context, groupID, userID int64) (*entity.GroupMember, error)
 	FindActiveCandidateUserIDs(ctx context.Context, groupID int64, userIDs []int64) ([]int64, error)
 	UpdateDraft(ctx context.Context, draw *entity.LuckyDraw) error
+	DeleteDraft(ctx context.Context, groupID, drawID int64) error
 	Complete(ctx context.Context, draw *entity.LuckyDraw) error
 }

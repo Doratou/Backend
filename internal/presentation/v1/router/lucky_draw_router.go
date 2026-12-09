@@ -18,6 +18,7 @@ func RegisterLuckyDrawRoutes(rg *gin.RouterGroup, drawHandler *handler.LuckyDraw
 		draws.GET("", drawHandler.List)
 		draws.GET("/:drawID", drawHandler.Get)
 		draws.PATCH("/:drawID", drawHandler.Update)
+		draws.DELETE("/:drawID", drawHandler.Delete)
 		draws.POST("/:drawID/run", drawHandler.Run)
 	}
 }
