@@ -87,9 +87,27 @@ func (r *groupPlanRepository) DueGroups(ctx context.Context, limit int) ([]int64
 	return ids, settlementPersistenceError(err)
 }
 
+func (r *groupPlanRepository) SettlingGroupsWithoutPending(ctx context.Context, afterID int64, limit int) ([]int64, error) {
+	var ids []int64
+	db := r.getDB(ctx)
+	pending := db.Model(&entity.Settlement{}).Select("1").
+		Where("group_id = groups.id AND status = ?", enum.SettlementStatusPending)
+	err := db.Model(&entity.Group{}).Where("id > ? AND status = ?", afterID, enum.GroupStatusSettling).
+		Where("NOT EXISTS (?)", pending).Order("id").Limit(limit).Pluck("id", &ids).Error
+	return ids, settlementPersistenceError(err)
+}
+
 func (r *groupPlanRepository) EnterSettlement(ctx context.Context, groupID int64, startedAt time.Time) error {
 	return settlementPersistenceError(r.getDB(ctx).Model(&entity.Group{}).Where("id = ?", groupID).
 		Updates(map[string]any{"status": enum.GroupStatusSettling, "archived_at": startedAt}).Error)
+}
+
+func (r *groupPlanRepository) HasPendingSettlements(ctx context.Context, groupID int64) (bool, error) {
+	var pending bool
+	query := r.getDB(ctx).Model(&entity.Settlement{}).Select("1").
+		Where("group_id = ? AND status = ?", groupID, enum.SettlementStatusPending)
+	err := r.getDB(ctx).Raw("SELECT EXISTS (?)", query).Scan(&pending).Error
+	return pending, settlementPersistenceError(err)
 }
 
 func (r *groupPlanRepository) CancelPendingSettlements(ctx context.Context, groupID int64, now time.Time) error {

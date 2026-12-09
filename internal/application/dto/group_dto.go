@@ -35,7 +35,8 @@ type ListUserGroupsFilter struct {
 }
 
 type ChangeGroupStatusRequest struct {
-	Status enum.GroupStatus `json:"status" binding:"required,oneof=ACTIVE SETTLING CLOSED"`
+	Status         enum.GroupStatus `json:"status" binding:"required,oneof=ACTIVE SETTLING CLOSED"`
+	ConfirmArchive bool             `json:"confirm_archive"`
 }
 
 type GroupResponse struct {
