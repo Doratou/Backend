@@ -22,7 +22,7 @@ docs {
 
   ## Try it manually
 
-  1. If the test database has no positive price, use an admin token with **Token Price / 01. Update Token Price**. Set `price_toman` to `5000` to match these examples.
+  1. The migration initializes an unset price at 1,000 toman. Use **List Wallet Offers** to read the current price before checkout.
   2. Log in as the user and fetch **01. List Wallet Offers**. Copy the selected package ID and total into **02. Purchase Tokens**, or replace the package ID with a custom quantity.
   3. Set a fresh `Idempotency-Key` for each new purchase. Send the same key to retry the same purchase. The response's `data.status` is `SUCCEEDED` or `FAILED`.
   4. Copy `data.id` into the path of **04. Get Wallet Transaction**. Fetch the wallet summary and transaction list to see the resulting totals and history.

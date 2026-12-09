@@ -29,7 +29,7 @@ docs {
 
   Package totals are calculated as `ceil(base price × token quantity × (100 − discount) / 100)`. The backend rounds up to a whole toman. Custom quantities use the base price with a 0% discount. Choosing a custom quantity equal to a package's quantity still uses the custom rate.
 
-  At a base price of 5,000 toman, the 50-token package costs 220,000 toman after its 12% discount. A custom purchase of 50 tokens costs 250,000 toman. Display `packages[].amount_toman` for a package and `token_price_toman × token_amount` for a custom quantity.
+  At the initial base price of 1,000 toman, the 50-token package costs 44,000 toman after its 12% discount. A custom purchase of 50 tokens costs 50,000 toman. Display `packages[].amount_toman` for a package and `token_price_toman × token_amount` for a custom quantity.
 
   ## Enum values
 
@@ -71,7 +71,7 @@ docs {
     "success": true,
     "data": {
       "currency": "TOMAN",
-      "token_price_toman": 5000,
+      "token_price_toman": 1000,
       "price_updated_at": "2026-11-27T08:00:00Z",
       "custom_min_tokens": 1,
       "custom_max_tokens": 1000,
@@ -79,28 +79,28 @@ docs {
         {
           "id": "TOKEN_10",
           "token_amount": 10,
-          "amount_toman": 50000,
+          "amount_toman": 10000,
           "discount_percent": 0,
           "is_popular": false
         },
         {
           "id": "TOKEN_25",
           "token_amount": 25,
-          "amount_toman": 115000,
+          "amount_toman": 23000,
           "discount_percent": 8,
           "is_popular": false
         },
         {
           "id": "TOKEN_50",
           "token_amount": 50,
-          "amount_toman": 220000,
+          "amount_toman": 44000,
           "discount_percent": 12,
           "is_popular": true
         },
         {
           "id": "TOKEN_100",
           "token_amount": 100,
-          "amount_toman": 400000,
+          "amount_toman": 80000,
           "discount_percent": 20,
           "is_popular": false
         }
