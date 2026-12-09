@@ -7,10 +7,11 @@ import (
 )
 
 type GroupPremiumQuoteRequest struct {
-	MemberLimit     *int64 `json:"member_limit" binding:"omitempty,gte=1,lte=2147483647"`
-	ExtraDays       int64  `json:"extra_days" binding:"gte=0,lte=36500"`
-	ExtraStorageGiB int64  `json:"extra_storage_gib" binding:"gte=0,lte=2147483647"`
-	ExtraHamyarUses int64  `json:"extra_hamyar_uses" binding:"gte=0,lte=2147483647"`
+	MemberLimit     *int64 `json:"member_limit"`
+	ExtraDays       int64  `json:"extra_days"`
+	ExtraStorageMiB int64  `json:"extra_storage_mib"`
+	ExtraStorageGiB int64  `json:"extra_storage_gib"`
+	ExtraHamyarUses int64  `json:"extra_hamyar_uses"`
 }
 
 type GroupPremiumPurchaseRequest struct {
@@ -37,9 +38,13 @@ type GroupPremiumQuoteResponse struct {
 	QuoteID               string            `json:"quote_id"`
 	ExpiresAt             time.Time         `json:"expires_at"`
 	PriceTokens           int64             `json:"price_tokens"`
+	BaseTokens            int64             `json:"base_tokens"`
+	CapacityTokens        int64             `json:"capacity_tokens"`
 	CapacityTenthsOfToken int64             `json:"capacity_tenths_of_token"`
 	StorageTokens         int64             `json:"storage_tokens"`
 	HamyarTokens          int64             `json:"hamyar_tokens"`
+	SubtotalTokens        int64             `json:"subtotal_tokens"`
+	DiscountTokens        int64             `json:"discount_tokens"`
 	ResultingPlan         GroupPlanResponse `json:"resulting_plan"`
 }
 

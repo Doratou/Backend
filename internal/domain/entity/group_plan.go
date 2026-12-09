@@ -12,6 +12,10 @@ const (
 	FreeGroupMemberLimit      = 100
 	GroupBaseStorageBytes     = 100 << 20
 	GroupStoragePurchaseBytes = 1 << 30
+	PremiumStorageStepMiB     = 100
+	PremiumStorageLimitGiB    = 5
+	PremiumMaxMembers         = 50
+	PremiumMaxDays            = 30
 	InitialHamyarUses         = 4
 )
 
@@ -20,6 +24,7 @@ type GroupPremiumQuote struct {
 	GroupID             int64
 	OwnerID             int64
 	PlanVersion         int64
+	PricingVersion      int64
 	ExpiresAt           time.Time
 	PriceTokens         int64
 	MemberLimit         int64
