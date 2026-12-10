@@ -31,7 +31,7 @@ docs {
 
   ## Description
 
-  Creates a quote for upgrading a free group or adding resources to an active premium group. A group whose premium expired can start a new premium period and retains its purchased storage. A quote records the price and previews the resulting plan. The owner spends tokens only by completing Purchase Group Premium. You can request a quote before funding the wallet.
+  Creates a quote for upgrading a free group or adding resources to an active premium group. A quote records the price and previews the resulting plan. The owner spends tokens only by completing Purchase Group Premium. You can request a quote before funding the wallet.
 
   The quote belongs to the current owner and group plan revision. It lasts up to five minutes. For an existing premium plan, the quote expires at the plan deadline if that deadline comes sooner.
 
@@ -197,7 +197,7 @@ The first purchase of a premium period includes a 10-token base. Each seat-day c
   | 403 | `GROUP_OWNER_REQUIRED` | `only the group owner can perform this action` | The caller is not the current owner. A site admin also needs ownership. |
   | 404 | `USER_NOT_FOUND` | `user not found` | The caller's account is missing or soft-deleted. |
   | 404 | `GROUP_NOT_FOUND` | `group not found` | The addressed group is missing or soft-deleted. |
-  | 409 | `GROUP_INACTIVE` | `group is inactive and cannot accept new members` | The group is in settlement or closed. |
+  | 409 | `GROUP_INACTIVE` | `group is inactive and cannot accept new members` | The group is in settlement or closed, or the premium active period has expired. |
   | 422 | `FINANCIAL_AMOUNT_OUT_OF_RANGE` | `financial balance exceeds the supported range` | Automatic closure triggered by this request could not calculate the final group balance within the supported integer range. |
   | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | A database, transaction or authentication dependency failed. |
 

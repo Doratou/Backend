@@ -386,7 +386,7 @@ func (s *expenseService) withGroupAccess(ctx context.Context, userID, groupID in
 		if !member.IsActive() {
 			return exception.ErrExpenseForbidden
 		}
-		if write && !group.IsActive() {
+		if write && !group.IsActiveAt(time.Now()) {
 			return exception.ErrExpenseGroupInactive
 		}
 		return fn(txCtx, group, member)

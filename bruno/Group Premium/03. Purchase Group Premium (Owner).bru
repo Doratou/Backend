@@ -197,7 +197,7 @@ docs {
   | 404 | `USER_NOT_FOUND` | `user not found` | The caller's account is missing or soft-deleted. |
   | 404 | `GROUP_NOT_FOUND` | `group not found` | The addressed group is missing or soft-deleted. |
   | 404 | `PREMIUM_QUOTE_NOT_FOUND` | `premium quote not found` | The quote does not exist for this group and owner. |
-  | 409 | `GROUP_INACTIVE` | `group is inactive and cannot accept new members` | The group is in settlement or closed. |
+  | 409 | `GROUP_INACTIVE` | `group is inactive and cannot accept new members` | The group is in settlement or closed, or the premium active period has expired. |
   | 409 | `PREMIUM_QUOTE_STALE` | `request a new quote for the current group plan` | The quote expired, the plan or pricing revision changed, or current usage no longer fits the quoted limits. Request and confirm a new quote. |
   | 409 | `WALLET_INSUFFICIENT_BALANCE` | `your wallet does not have enough tokens` | The owner's available balance is below the quoted cost. |
   | 409 | `WALLET_IDEMPOTENCY_CONFLICT` | `this idempotency key was already used for a different purchase` | The key already belongs to a different premium purchase, or the quote was purchased with a different key. |

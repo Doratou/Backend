@@ -990,8 +990,8 @@ func (s *attachmentService) validateGroupContext(ctx context.Context, userID int
 	if err != nil {
 		return err
 	}
-	if !group.IsActive() && !(attType == enum.AttachmentTypeSettlementReceipt &&
-		group.Status == enum.GroupStatusSettling && !settlementDeadlinePassed(group, time.Now())) {
+	if !group.IsActiveAt(time.Now()) && !(attType == enum.AttachmentTypeSettlementReceipt &&
+		group.Status == enum.GroupStatusSettling && !groupTransitionDue(group, time.Now())) {
 		return exception.ErrGroupInvalidStatus
 	}
 
@@ -1056,8 +1056,8 @@ func (s *attachmentService) validateDeletePermission(ctx context.Context, att *e
 		if group.Status == enum.GroupStatusClosed {
 			return exception.ErrGroupClosed
 		}
-		if !group.IsActive() && !(att.Type == enum.AttachmentTypeSettlementReceipt &&
-			group.Status == enum.GroupStatusSettling && !settlementDeadlinePassed(group, time.Now())) {
+		if !group.IsActiveAt(time.Now()) && !(att.Type == enum.AttachmentTypeSettlementReceipt &&
+			group.Status == enum.GroupStatusSettling && !groupTransitionDue(group, time.Now())) {
 			return exception.ErrGroupInactive
 		}
 	}

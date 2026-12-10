@@ -16,20 +16,15 @@ import (
 	"github.com/Doratou/Backend/internal/domain/finance"
 )
 
-func settlementDeadlinePassed(group *entity.Group, now time.Time) bool {
-	return group.Status == enum.GroupStatusSettling && group.SettlementDeadlineAt != nil && !group.SettlementDeadlineAt.After(now)
-}
-
-func (s *GroupPlanService) expirePremium(ctx context.Context, group *entity.Group, now time.Time) error {
-	if !group.PremiumExpiredAt(now) {
-		return nil
+func groupTransitionDue(group *entity.Group, now time.Time) bool {
+	switch group.Status {
+	case enum.GroupStatusActive:
+		return group.PremiumUntil != nil && !group.PremiumUntil.After(now)
+	case enum.GroupStatusSettling:
+		return group.SettlementDeadlineAt != nil && !group.SettlementDeadlineAt.After(now)
+	default:
+		return false
 	}
-	group.IsPremium = false
-	group.PremiumUntil = nil
-	group.PremiumMemberLimit = 0
-	group.HamyarUsesRemaining = 0
-	group.PlanVersion++
-	return s.repo.UpdatePremium(ctx, group)
 }
 
 func (s *GroupPlanService) Advance(ctx context.Context, groupID int64) error {
@@ -41,12 +36,8 @@ func (s *GroupPlanService) advance(ctx context.Context, groupID int64, includePr
 	if errors.Is(err, exception.ErrGroupNotFound) {
 		return nil
 	}
-	if err != nil {
+	if err != nil || !(groupTransitionDue(group, time.Now()) || includePreviouslyClosed && group.Status == enum.GroupStatusClosed) {
 		return err
-	}
-	now := time.Now()
-	if !(group.PremiumExpiredAt(now) || settlementDeadlinePassed(group, now) || includePreviouslyClosed && group.Status == enum.GroupStatusClosed) {
-		return nil
 	}
 	return s.trx.WithTransaction(ctx, func(tx context.Context) error {
 		group, err := s.repo.FindGroup(tx, groupID, true)
@@ -56,10 +47,6 @@ func (s *GroupPlanService) advance(ctx context.Context, groupID int64, includePr
 		if err != nil {
 			return err
 		}
-		now := time.Now().UTC()
-		if err := s.expirePremium(tx, group, now); err != nil {
-			return err
-		}
 		if includePreviouslyClosed && group.Status == enum.GroupStatusClosed {
 			snapshot, err := s.repo.FindSettlementSnapshot(tx, groupID)
 			if err != nil || snapshot != nil {
@@ -67,10 +54,20 @@ func (s *GroupPlanService) advance(ctx context.Context, groupID int64, includePr
 			}
 			return s.saveSettlementSnapshot(tx, groupID)
 		}
-		if settlementDeadlinePassed(group, now) {
-			return s.closeGroup(tx, groupID)
+		now := time.Now().UTC()
+		if !groupTransitionDue(group, now) {
+			return nil
 		}
-		return nil
+		if group.Status == enum.GroupStatusActive {
+			if err := s.repo.EnterSettlement(tx, groupID, *group.PremiumUntil); err != nil {
+				return err
+			}
+			group.Status = enum.GroupStatusSettling
+			if group.PremiumUntil.Add(groupSettlementDuration).After(now) {
+				return s.closeGroupIfSettled(tx, group)
+			}
+		}
+		return s.closeGroup(tx, groupID)
 	})
 }
 
@@ -82,9 +79,6 @@ func (s *GroupPlanService) changeStatus(ctx context.Context, userID, groupID int
 		}
 		if role != enum.UserRoleAdmin && group.CreatedByUserID != userID {
 			return exception.ErrGroupForbidden
-		}
-		if err := s.expirePremium(tx, group, time.Now()); err != nil {
-			return err
 		}
 		if group.Status != status {
 			if status == enum.GroupStatusClosed {
@@ -263,7 +257,7 @@ func (s *GroupPlanService) processReminders(ctx context.Context, notifications a
 }
 
 func reminderKey(group *entity.Group, now time.Time) string {
-	if settlementDeadlinePassed(group, now) {
+	if groupTransitionDue(group, now) {
 		return ""
 	}
 	if group.Status == enum.GroupStatusActive {

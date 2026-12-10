@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/Doratou/Backend/internal/application/adapter"
@@ -217,7 +218,7 @@ func (s *checklistService) withGroupAccess(ctx context.Context, userID, groupID 
 }
 
 func checklistGroupWritable(group *entity.Group) bool {
-	return group.IsActive()
+	return group.IsActiveAt(time.Now())
 }
 
 func (s *checklistService) withItemForUpdate(ctx context.Context, userID, groupID, itemID int64, fn func(context.Context, *entity.Group, *entity.GroupMember, *entity.ChecklistItem) error) error {

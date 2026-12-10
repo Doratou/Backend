@@ -250,7 +250,7 @@ func (s *groupService) Update(ctx context.Context, userID int64, role enum.UserR
 	if group.Status == enum.GroupStatusClosed {
 		return nil, exception.ErrGroupClosed
 	}
-	if !group.IsActive() {
+	if !group.IsActiveAt(time.Now()) {
 		return nil, exception.ErrGroupInactive
 	}
 	if req.Title != nil {
@@ -289,7 +289,7 @@ func (s *groupService) ChangeCover(ctx context.Context, userID int64, role enum.
 	if group.Status == enum.GroupStatusClosed {
 		return nil, exception.ErrGroupClosed
 	}
-	if !group.IsActive() {
+	if !group.IsActiveAt(time.Now()) {
 		return nil, exception.ErrGroupInactive
 	}
 	att, err := s.attachmentRepo.FindByID(ctx, coverAttachmentID)
@@ -507,7 +507,7 @@ func toGroupMemberResponses(members []entity.GroupMember, ownerID int64, avatarU
 func toGroupResponse(group *entity.Group, count int64) dto.GroupResponse {
 	return dto.GroupResponse{ID: group.ID, Title: group.Title, Description: group.Description,
 		CreatedByUserID: group.CreatedByUserID, CoverAttachmentID: group.CoverAttachmentID,
-		Status: string(group.Status), IsPremium: group.IsPremiumAt(time.Now()), ArchivedAt: group.ArchivedAt, ClosedAt: group.ClosedAt,
+		Status: string(group.Status), IsPremium: group.IsPremium, ArchivedAt: group.ArchivedAt, ClosedAt: group.ClosedAt,
 		CreatedAt: group.CreatedAt, UpdatedAt: group.UpdatedAt, MemberCount: count}
 }
 
