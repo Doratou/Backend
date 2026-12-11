@@ -33,6 +33,8 @@ docs {
 
   Creates a quote for upgrading a free group or adding resources to an active premium group. A quote records the price and previews the resulting plan. The owner spends tokens only by completing Purchase Group Premium. You can request a quote before funding the wallet.
 
+  If `missing_tokens` is greater than zero, show the required top-up and link to Wallet / Purchase Tokens. After a successful wallet purchase, request a fresh premium quote with the selected resources and show the updated price before checkout. A quote with insufficient wallet funds still returns `200 OK`, with `wallet_after_tokens: null`.
+
   The quote belongs to the current owner and group plan revision. A change to the base token rate requires a fresh quote. It lasts up to five minutes. For an existing premium plan, the quote expires at the plan deadline if that deadline comes sooner.
 
   ## Enum values

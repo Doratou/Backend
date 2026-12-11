@@ -59,20 +59,20 @@ docs {
 
   ## Response
 
-  ### `200 OK` after a successful purchase and profile completion
+  ### `200 OK` after a purchase, profile completion and premium spending
 
   ```json
   {
     "success": true,
     "data": {
-      "wallet": 53,
+      "wallet": 43,
       "currency": "TOMAN",
       "purchased_tokens": 50,
-      "spent_tokens": 0,
+      "spent_tokens": 10,
       "rewarded_tokens": 3,
-      "token_price_toman": 5000,
+      "token_price_toman": 1000,
       "price_updated_at": "2026-11-27T08:00:00Z",
-      "estimated_value_toman": 265000,
+      "estimated_value_toman": 43000,
       "profile_completion": {
         "steps": {
           "full_name": true,
