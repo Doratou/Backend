@@ -258,7 +258,7 @@ func main() {
 		cfg.Constant,
 	)
 
-	groupPlanService := service.NewGroupPlanService(groupPlanRepo, groupRepo, userRepo, walletRepo, financialReportRepo, dbTrxManager)
+	groupPlanService := service.NewGroupPlanService(groupPlanRepo, groupRepo, userRepo, walletRepo, tokenPriceRepo, expenseRepo, financialReportRepo, dbTrxManager)
 	attachmentService := service.NewAttachmentService(
 		attachmentRepo,
 		groupRepo,
@@ -292,7 +292,7 @@ func main() {
 	tripSuggestionService := service.NewTripSuggestionService(
 		llmClient, weatherService, tripSuggestionRepo, checklistRepo, aiModel, groupPlanService, dbTrxManager,
 	)
-	settlementService := service.NewSettlementService(settlementRepo, financialReportRepo, userRepo, dbTrxManager, attachmentService)
+	settlementService := service.NewSettlementService(settlementRepo, financialReportRepo, userRepo, dbTrxManager, attachmentService, groupPlanService)
 	expenseService := service.NewExpenseService(expenseRepo, userRepo, dbTrxManager, attachmentService)
 	readTrxManager := database.NewReadSnapshotTrxManager(postgresDB)
 	walletCfg := cfg.Environment.Wallet

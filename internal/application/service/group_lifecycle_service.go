@@ -62,18 +62,16 @@ func (s *GroupPlanService) advance(ctx context.Context, groupID int64, includePr
 			if err := s.repo.EnterSettlement(tx, groupID, *group.PremiumUntil); err != nil {
 				return err
 			}
+			group.Status = enum.GroupStatusSettling
 			if group.PremiumUntil.Add(groupSettlementDuration).After(now) {
-				return nil
+				return s.closeGroupIfSettled(tx, group)
 			}
-		}
-		if err := s.repo.CancelPendingSettlements(tx, groupID, now); err != nil {
-			return err
 		}
 		return s.closeGroup(tx, groupID)
 	})
 }
 
-func (s *GroupPlanService) ChangeStatus(ctx context.Context, userID, groupID int64, role enum.UserRole, status enum.GroupStatus) error {
+func (s *GroupPlanService) changeStatus(ctx context.Context, userID, groupID int64, role enum.UserRole, status enum.GroupStatus, closeIfSettled bool) error {
 	return s.trx.WithTransaction(ctx, func(tx context.Context) error {
 		group, err := s.repo.FindGroup(tx, groupID, true)
 		if err != nil {
@@ -82,17 +80,63 @@ func (s *GroupPlanService) ChangeStatus(ctx context.Context, userID, groupID int
 		if role != enum.UserRoleAdmin && group.CreatedByUserID != userID {
 			return exception.ErrGroupForbidden
 		}
-		if group.Status == status {
-			return nil
+		if group.Status != status {
+			if status == enum.GroupStatusClosed {
+				if group.Status == enum.GroupStatusActive {
+					if err := s.groups.SetStatus(tx, groupID, enum.GroupStatusSettling); err != nil {
+						return err
+					}
+				}
+				return s.closeGroup(tx, groupID)
+			}
+			if err := s.groups.SetStatus(tx, groupID, status); err != nil {
+				return err
+			}
+			group.Status = status
 		}
-		if status == enum.GroupStatusClosed {
-			return s.closeGroup(tx, groupID)
+		if closeIfSettled {
+			return s.closeGroupIfSettled(tx, group)
 		}
-		return s.groups.SetStatus(tx, groupID, status)
+		return nil
 	})
 }
 
+func (s *GroupPlanService) closeGroupIfSettled(ctx context.Context, group *entity.Group) error {
+	if group.Status != enum.GroupStatusSettling {
+		return nil
+	}
+	groupID := group.ID
+	pending, err := s.repo.HasPendingSettlements(ctx, groupID)
+	if err != nil || pending {
+		return err
+	}
+	ledger, err := loadFinancialLedger(ctx, s.balances, groupID)
+	if err != nil {
+		return err
+	}
+	positions, err := ledger.Positions()
+	if err != nil {
+		return financialCalculationError(err)
+	}
+	for _, position := range positions {
+		if position.NetToman != 0 {
+			return nil
+		}
+	}
+	if err := s.groups.SetStatus(ctx, groupID, enum.GroupStatusClosed); err != nil {
+		return err
+	}
+	if err := s.saveSettlementPositions(ctx, groupID, ledger, positions); err != nil {
+		return err
+	}
+	group.Status = enum.GroupStatusClosed
+	return nil
+}
+
 func (s *GroupPlanService) closeGroup(ctx context.Context, groupID int64) error {
+	if err := s.repo.CancelPendingSettlements(ctx, groupID, time.Now().UTC()); err != nil {
+		return err
+	}
 	if err := s.groups.SetStatus(ctx, groupID, enum.GroupStatusClosed); err != nil {
 		return err
 	}
@@ -108,6 +152,10 @@ func (s *GroupPlanService) saveSettlementSnapshot(ctx context.Context, groupID i
 	if err != nil {
 		return financialCalculationError(err)
 	}
+	return s.saveSettlementPositions(ctx, groupID, ledger, positions)
+}
+
+func (s *GroupPlanService) saveSettlementPositions(ctx context.Context, groupID int64, ledger *finance.Ledger, positions []finance.Position) error {
 	solverCtx, cancel := context.WithTimeout(ctx, settlementOptimizationTimeout)
 	defer cancel()
 	edges, optimal, err := finance.SettlementTransfers(solverCtx, positions)
@@ -125,6 +173,7 @@ func (s *GroupPlanService) RunLifecycle(ctx context.Context, notifications adapt
 	reminders := time.NewTicker(15 * time.Minute)
 	defer reminders.Stop()
 	s.processDueGroups(ctx)
+	s.processSettledGroups(ctx)
 	s.processReminders(ctx, notifications)
 	for {
 		select {
@@ -136,6 +185,7 @@ func (s *GroupPlanService) RunLifecycle(ctx context.Context, notifications adapt
 				log.Printf("clean up expired uploads: %v", err)
 			}
 		case <-reminders.C:
+			s.processSettledGroups(ctx)
 			s.processReminders(ctx, notifications)
 		}
 	}
@@ -153,6 +203,36 @@ func (s *GroupPlanService) processDueGroups(ctx context.Context) {
 		if err := s.advance(ctx, id, true); err != nil && ctx.Err() == nil {
 			log.Printf("advance lifecycle for group %d: %v", id, err)
 		}
+	}
+}
+
+func (s *GroupPlanService) processSettledGroups(ctx context.Context) {
+	var cursor int64
+	for ctx.Err() == nil {
+		ids, err := s.repo.SettlingGroupsWithoutPending(ctx, cursor, 100)
+		if err != nil {
+			log.Printf("list settling groups without pending payments: %v", err)
+			return
+		}
+		if len(ids) == 0 {
+			return
+		}
+		for _, id := range ids {
+			err := s.trx.WithTransaction(ctx, func(tx context.Context) error {
+				group, err := s.repo.FindGroup(tx, id, true)
+				if errors.Is(err, exception.ErrGroupNotFound) {
+					return nil
+				}
+				if err != nil {
+					return err
+				}
+				return s.closeGroupIfSettled(tx, group)
+			})
+			if err != nil && ctx.Err() == nil {
+				log.Printf("close settled group %d: %v", id, err)
+			}
+		}
+		cursor = ids[len(ids)-1]
 	}
 }
 

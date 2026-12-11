@@ -157,6 +157,18 @@ func (s *luckyDrawService) Update(ctx context.Context, userID, groupID, drawID i
 	return &response, nil
 }
 
+func (s *luckyDrawService) Delete(ctx context.Context, userID, groupID, drawID int64) error {
+	return s.withDrawAccess(ctx, userID, groupID, drawID, true, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember, draw *entity.LuckyDraw) error {
+		if draw.CreatedByMemberID != member.ID && group.CreatedByUserID != userID {
+			return exception.ErrLuckyDrawDeleteForbidden
+		}
+		if draw.Status != enum.LuckyDrawStatusDraft {
+			return exception.ErrLuckyDrawDeleteCompleted
+		}
+		return s.drawRepo.DeleteDraft(trxCtx, groupID, drawID)
+	})
+}
+
 func (s *luckyDrawService) Run(ctx context.Context, userID, groupID, drawID int64) (*dto.LuckyDrawResponse, error) {
 	var response dto.LuckyDrawResponse
 	err := s.withDrawAccess(ctx, userID, groupID, drawID, true, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember, draw *entity.LuckyDraw) error {

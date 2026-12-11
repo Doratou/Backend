@@ -129,7 +129,7 @@ type ExpenseParticipantListResponse struct {
 
 func ToExpenseResponse(expense *entity.Expense, group *entity.Group, member *entity.GroupMember) ExpenseResponse {
 	frozen := !group.IsActiveAt(time.Now())
-	editable := !frozen && (expense.CreatedByMemberID == member.ID || group.CreatedByUserID == member.UserID)
+	editable := !frozen && expense.ExpenseType != enum.ExpenseTypePremium && (expense.CreatedByMemberID == member.ID || group.CreatedByUserID == member.UserID)
 	response := ExpenseResponse{
 		ID: expense.ID, GroupID: expense.GroupID, CreatedByMemberID: expense.CreatedByMemberID,
 		PaidByMemberID: expense.CreatedByMemberID, Title: expense.Title, Description: expense.Description,

@@ -27,21 +27,80 @@ body:json {
 docs {
   # Change Group Status
 
-  PATCH /api/v1/groups/:groupID/status. Bearer authentication required; group owner or site ADMIN. Uses manual settlementGroupId and settlementGroupStatus environment keys.
+  - **Method** `PATCH`
+  - **Endpoint** `/api/v1/groups/:groupID/status`
+  - **Auth** Bearer access token for the group owner or a site admin
 
-  Body status is the uppercase case-sensitive enum ACTIVE, SETTLING, CLOSED. Forward transitions: ACTIVE -> SETTLING -> CLOSED. Sending the current state is harmless. Reopening and skipping SETTLING are forbidden. POST /groups/:groupID/archive is retained as an alias for moving to SETTLING.
+  ## Request
+
+  Set `settlementGroupId` and `settlementGroupStatus` in the Bruno environment.
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `groupID` | Positive integer | Yes | ID of the group to manage. |
+  | `status` | String | Yes | Uppercase `ACTIVE`, `SETTLING` or `CLOSED`. |
+
+  Send `ACTIVE` to an already active group to keep its current state. Status changes that would reopen a settling or closed group return `409 GROUP_STATUS_TRANSITION`.
+
+  **Start settlement**
+
+  ```json
+  {"status": "SETTLING"}
+  ```
+
+  **Archive now**
+
+  Show an irreversible-action warning before sending this request. Tell the owner that pending payments will be canceled, financial history will remain readable, and any remaining balance will be frozen.
+
+  ```json
+  {"status": "CLOSED"}
+  ```
+
+  ## Lifecycle
 
   | Group status | Expense, poll, and draw writes | Payment writes |
   | --- | --- | --- |
   | `ACTIVE` | Allowed | Allowed |
-  | `SETTLING` | Frozen | Allowed |
+  | `SETTLING` | Frozen | Allowed until deadline or archive |
   | `CLOSED` | Frozen | Frozen |
 
-  The owner can start settlement early. A premium group also enters `SETTLING` automatically at its expiry. The seven-day period allows payments and settlement receipts. Active members can read history in all three states. To close early, resolve all pending payments first. At the deadline, the server cancels any remaining payments and freezes the final settlement graph. Use **Group Premium / 01. Get Group Plan** for `premium_until` and `settlement_deadline_at`.
+  - Free and premium groups can be moved to `SETTLING` or directly to `CLOSED` by the owner at any time while active. A group already in `SETTLING` can also be archived manually.
+  - Premium expiry automatically starts settlement for an active group. The payment window lasts up to seven days from the start of settlement, or from the premium expiry time when it starts automatically.
+  - The group closes automatically on entry to settlement or after a payment action if all active members have zero net balances and no pending payments remain. The background lifecycle also checks existing settling groups and closes groups at their deadlines.
+  - At the deadline, pending payments become `CANCELED` and the final balance is saved. Manually archiving has the same effect on pending payments. Confirmed and rejected payment records remain in history.
+  - Repeating `CLOSED` on a closed group succeeds. Requesting `SETTLING` on a settling group checks for early closure again.
 
-  200 success envelope with the existing GroupResponse. status contains the new state. archived_at records transition to SETTLING, closed_at records transition to CLOSED (omitted before closure). No settlement is auto-confirmed. Closing a group with remaining net debts is permitted once no PENDING payment remains; this endpoint does not enforce zero debt.
+  ## Response
 
-  Example JSON body: {"status":"SETTLING"}
+  **`200 OK`** with the existing group response. Read `data.status` for the resulting state. A `SETTLING` request can return `CLOSED`. `archived_at` marks the start of settlement and `closed_at` marks final closure. For the payment window, use **Group Premium / 01. Get Group Plan** to read `settlement_deadline_at`.
 
-  Errors: 400 GROUP_INVALID_ID, 400 GROUP_INVALID_STATUS (status must be ACTIVE, SETTLING or CLOSED), 401 token errors, 403 GROUP_FORBIDDEN (not owner/admin), 404 GROUP_NOT_FOUND, 409 GROUP_STATUS_TRANSITION (forward transitions only), 409 GROUP_PENDING_SETTLEMENTS (resolve pending payments before closing the group), 500 INTERNAL_SERVER_ERROR. Standard error envelope is {"success":false,"code":"GROUP_PENDING_SETTLEMENTS","error":"resolve pending payments before closing the group"}.
+  ```json
+  {
+    "success": true,
+    "data": {
+      "id": 10,
+      "title": "Weekend trip",
+      "created_by_user_id": 7,
+      "status": "CLOSED",
+      "is_premium": false,
+      "member_count": 4,
+      "archived_at": "2026-11-20T14:00:00Z",
+      "closed_at": "2026-11-20T14:00:00Z",
+      "created_at": "2026-11-04T10:00:00Z",
+      "updated_at": "2026-11-20T14:00:00Z"
+    }
+  }
+  ```
+
+  ## Errors
+
+  | HTTP | Code | When it occurs |
+  | --- | --- | --- |
+  | 400 | `GROUP_INVALID_ID` | The group ID is invalid. |
+  | 400 | `GROUP_INVALID_STATUS` | The request body is invalid. |
+  | 401 | Token errors | The access token is missing, invalid or expired. |
+  | 403 | `GROUP_FORBIDDEN` | The caller is neither the group owner nor a site admin. |
+  | 404 | `GROUP_NOT_FOUND` | The group does not exist or was deleted. |
+  | 409 | `GROUP_STATUS_TRANSITION` | The requested transition would reopen a group. |
+  | 500 | `INTERNAL_SERVER_ERROR` | The lifecycle change failed. |
 }

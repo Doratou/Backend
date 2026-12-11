@@ -9,6 +9,7 @@ var (
 	ErrDomainLuckyDrawNotFound            = errors.New("lucky draw not found")
 	ErrDomainLuckyDrawForbidden           = errors.New("lucky draw access is forbidden")
 	ErrDomainLuckyDrawCreatorRequired     = errors.New("lucky draw creator permission is required")
+	ErrDomainLuckyDrawDeleteForbidden     = errors.New("lucky draw deletion is forbidden")
 	ErrDomainLuckyDrawCompleted           = errors.New("lucky draw has already been completed")
 	ErrDomainLuckyDrawGroupInactive       = errors.New("lucky draw changes are frozen while the group is inactive")
 	ErrDomainLuckyDrawInvalidCandidates   = errors.New("lucky draw candidates are invalid")
@@ -23,6 +24,8 @@ var (
 	ErrLuckyDrawNotFound            = &AppError{Code: "DRAW_NOT_FOUND", Message: "lucky draw not found", HTTPStatus: http.StatusNotFound, Err: ErrDomainLuckyDrawNotFound}
 	ErrLuckyDrawForbidden           = &AppError{Code: "DRAW_FORBIDDEN", Message: "only active group members can access this lucky draw", HTTPStatus: http.StatusForbidden, Err: ErrDomainLuckyDrawForbidden}
 	ErrLuckyDrawCreatorRequired     = &AppError{Code: "DRAW_CREATOR_REQUIRED", Message: "only the lucky draw creator can perform this action", HTTPStatus: http.StatusForbidden, Err: ErrDomainLuckyDrawCreatorRequired}
+	ErrLuckyDrawDeleteForbidden     = &AppError{Code: "DRAW_DELETE_FORBIDDEN", Message: "only the lucky draw creator or group owner can delete this draft", HTTPStatus: http.StatusForbidden, Err: ErrDomainLuckyDrawDeleteForbidden}
+	ErrLuckyDrawDeleteCompleted     = &AppError{Code: "DRAW_DELETE_COMPLETED", Message: "a completed lucky draw cannot be deleted", HTTPStatus: http.StatusConflict, Err: ErrDomainLuckyDrawCompleted}
 	ErrLuckyDrawCompleted           = &AppError{Code: "DRAW_COMPLETED", Message: "a completed lucky draw cannot be edited", HTTPStatus: http.StatusConflict, Err: ErrDomainLuckyDrawCompleted}
 	ErrLuckyDrawGroupInactive       = &AppError{Code: "DRAW_GROUP_INACTIVE", Message: "lucky draws cannot be changed while the group is inactive", HTTPStatus: http.StatusConflict, Err: ErrDomainLuckyDrawGroupInactive}
 	ErrLuckyDrawInvalidCandidates   = &AppError{Code: "DRAW_INVALID_CANDIDATES", Message: "provide 2 to 100 candidates of type TEXT with a non-empty string of at most 255 characters, or USER with a positive integer user ID", HTTPStatus: http.StatusBadRequest, Err: ErrDomainLuckyDrawInvalidCandidates}

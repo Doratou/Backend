@@ -25,9 +25,9 @@ docs {
 
   Any active group member may execute the shared DRAFT, even when they are not its creator. No body is required. The server securely selects exactly one winner and stores COMPLETED, the winner index and completed_at. The client animates this stored result; it must not pick a winner itself.
 
-  Every endpoint requires a valid Bearer access token, an ACTIVE account and ACTIVE membership in the specified group. All active members can see the shared draft/history and run the draw. Only the original creator can edit; a group owner or system admin has no editing override. The group must be ACTIVE for Create, Update and Run. Draws in `SETTLING` or `CLOSED` groups remain readable with `is_frozen=true`.
+  Every endpoint requires a valid Bearer access token, an ACTIVE account and ACTIVE membership in the specified group. All active members can see the shared draft/history and run the draw. Only the original creator can edit; a group owner or system admin has no editing override. The group must be ACTIVE for Create, Update, Run and Delete. Draws in `SETTLING` or `CLOSED` groups remain readable with `is_frozen=true`.
 
-  A group has at most one non-deleted DRAFT. Completing it makes room for a new draft. There are no delete, cancel, reset or new-winner rerun routes. Run retries return the original result and completed_at while the group is active. Update and Run lock the same row; concurrent Run calls cannot store different winners. Always animate using the final candidates and zero-based result.index returned by Run.
+  A group has at most one non-deleted DRAFT. Completing or deleting it makes room for a new draft. The creator or current group owner may delete a DRAFT. Completed draws remain in history. Run retries return the original result and completed_at while the group is active. Update, Run and Delete lock the same row; concurrent Run calls cannot store different winners. Always animate using the final candidates and zero-based result.index returned by Run.
 
   A repeated or simultaneous Run returns 200 with the same result and completed_at while the group is active. It does not return DRAW_COMPLETED. can_run becomes false after the first execution to disable a new spin in the UI; this does not prevent safe retries after a network timeout.
 

@@ -10,7 +10,9 @@ auth {
 docs {
   # Group Premium
   
-  Set `premiumGroupId` to the ID of an existing group and use **01. Get Group Plan** to see its plan and usage.
+  Set `premiumGroupId` to the ID of an existing group and use **01. Get Group Plan** to see its plan and usage. When premium expires, an active premium group moves to settlement. It is archived immediately if the active members have zero net balances and there are no pending settlements.
   
   To upgrade or extend the plan, sign in as the owner and send **02. Quote Group Premium**. Copy `data.quote_id` to `premiumQuoteId`, set a fresh `premiumPurchaseKey`, and send **03. Purchase Group Premium**. Keep the same quote ID and key when retrying the same purchase.
+
+  **04. List Group Premium Payments** shows the group's purchases, sharing status, and cumulative split preview. The current owner can use **05. Share Group Premium Payments** to include all priced purchases still waiting to be shared in Dang. Later purchases stay separate in this list while their amounts are added to the existing expense for the payer.
 }

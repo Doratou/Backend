@@ -255,6 +255,7 @@ docs {
   | 404 | `EXPENSE_NOT_FOUND` | `expense not found` | The expense is missing, soft-deleted or belongs to a different group. |
   | 404 | `EXPENSE_PARTICIPANT_NOT_FOUND` | `a selected participant does not belong to this group's current or former members` | A selected membership does not belong to this group. |
   | 404 | `ATTACHMENT_NOT_FOUND` | `attachment not found` | A supplied receipt is missing or soft-deleted. |
+  | 409 | `PREMIUM_EXPENSE_MANAGED` | `premium expenses are managed from group premium payments` | Use Group Premium to include new premium payments. The aggregate expense is updated through that flow. |
   | 409 | `EXPENSE_GROUP_INACTIVE` | `expenses cannot be changed while the group is inactive` | The group is SETTLING or CLOSED. Expense writes are frozen. |
   | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | Database, transaction or token verification dependency failed. |
   | 503 | `STORAGE_UNAVAILABLE` | `storage service is temporarily unavailable` | Required attachment URL signing failed. |

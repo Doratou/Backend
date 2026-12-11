@@ -29,6 +29,8 @@ docs {
 
   An active account and active membership with no departure timestamp are required. A site admin also needs active membership. Example IDs are illustrative. Use IDs from your own group. Payments can be changed in `ACTIVE` and `SETTLING`. A `CLOSED` group is read-only.
 
+  If this confirmation clears the last balance and no pending payments remain in a `SETTLING` group, the group closes in the same transaction. The response has `is_frozen: true`, and the frontend should refresh group status and financial reports.
+
   ## Enum values
 
   | Field | Values | Meaning |

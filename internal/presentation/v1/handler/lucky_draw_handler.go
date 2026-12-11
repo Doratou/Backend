@@ -86,6 +86,18 @@ func (h *LuckyDrawHandler) Update(c *gin.Context) {
 	success(c, http.StatusOK, res)
 }
 
+func (h *LuckyDrawHandler) Delete(c *gin.Context) {
+	userID, groupID, drawID, ok := h.getRequestIdentity(c)
+	if !ok {
+		return
+	}
+	if err := h.drawService.Delete(c.Request.Context(), userID, groupID, drawID); err != nil {
+		h.fail(c, err)
+		return
+	}
+	success(c, http.StatusOK, gin.H{"message": "lucky draw deleted successfully"})
+}
+
 func (h *LuckyDrawHandler) Run(c *gin.Context) {
 	userID, groupID, drawID, ok := h.getRequestIdentity(c)
 	if !ok {

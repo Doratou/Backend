@@ -169,6 +169,19 @@ func (r *luckyDrawRepository) Complete(ctx context.Context, draw *entity.LuckyDr
 	return nil
 }
 
+func (r *luckyDrawRepository) DeleteDraft(ctx context.Context, groupID, drawID int64) error {
+	result := r.getDB(ctx).
+		Where("id = ? AND group_id = ? AND status = ?", drawID, groupID, enum.LuckyDrawStatusDraft).
+		Delete(&entity.LuckyDraw{})
+	if result.Error != nil {
+		return luckyDrawPersistenceError(result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return exception.ErrLuckyDrawNotFound
+	}
+	return nil
+}
+
 func luckyDrawPersistenceError(err error) error {
 	if err == nil {
 		return nil

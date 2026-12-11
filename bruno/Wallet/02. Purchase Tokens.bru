@@ -21,7 +21,7 @@ auth:bearer {
 body:json {
   {
     "package_id": "TOKEN_50",
-    "expected_amount_toman": 220000
+    "expected_amount_toman": 44000
   }
 }
 
@@ -81,18 +81,18 @@ docs {
   ```json
   {
     "package_id": "TOKEN_50",
-    "expected_amount_toman": 220000
+    "expected_amount_toman": 44000
   }
   ```
 
   ### Example request for a custom quantity
 
-  At a base price of 5,000 toman this order totals 100,000 toman. Use a fresh key for this order.
+  At a base price of 1,000 toman this order totals 20,000 toman. Use a fresh key for this order.
 
   ```json
   {
     "token_amount": 20,
-    "expected_amount_toman": 100000
+    "expected_amount_toman": 20000
   }
   ```
 
@@ -118,8 +118,8 @@ docs {
       "token_delta": 50,
       "balance_after": 50,
       "currency": "TOMAN",
-      "amount_toman": 220000,
-      "base_unit_price_toman": 5000,
+      "amount_toman": 44000,
+      "base_unit_price_toman": 1000,
       "discount_percent": 12,
       "package_id": "TOKEN_50",
       "tracking_code": "DRT-20261127-000042",
@@ -143,8 +143,8 @@ docs {
       "token_delta": 0,
       "balance_after": 50,
       "currency": "TOMAN",
-      "amount_toman": 115000,
-      "base_unit_price_toman": 5000,
+      "amount_toman": 23000,
+      "base_unit_price_toman": 1000,
       "discount_percent": 8,
       "package_id": "TOKEN_25",
       "tracking_code": "DRT-20261127-000043",

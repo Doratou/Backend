@@ -1,0 +1,185 @@
+meta {
+  name: 04. List Group Premium Payments
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/api/v1/groups/{{premiumGroupId}}/premium/payments?page=1&limit=20
+  body: none
+  auth: bearer
+}
+
+params:query {
+  page: 1
+  limit: 20
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  # List Group Premium Payments
+
+  - **Method** `GET`
+  - **Endpoint** `/api/v1/groups/:groupID/premium/payments`
+  - **Auth** Bearer access token for an active group member
+
+  ## Description
+
+  Lists successful premium charges for this group, newest wallet transaction first. Initial activation and each purchase or extension have their own rows. Active group members can read the history during settlement or after archival. The history contains premium charges for this group and excludes wallet balances.
+
+  Use `summary.can_share` to show the owner's Add to Dang action. Use `summary.shareable_count` for the count on that button. `summary.expense_ids` links to **Expenses / Get Expense**, scoped to the same group.
+
+  ## Enum values
+
+  | Field | Value | Meaning |
+  | --- | --- | --- |
+  | `kind` | `ACTIVATION` | Initial purchase of the premium plan. |
+  | `kind` | `MEMBERS` | Added seats. |
+  | `kind` | `DURATION` | Extended the premium period. |
+  | `kind` | `STORAGE` | Added regular storage. |
+  | `kind` | `HAMYAR` | Added paid Hamyar requests. |
+  | `kind` | `MIXED` | Purchased multiple types of additional resources together. |
+  | `share_status` | `UNSHARED` | The purchase can be included in Dang by the owner. |
+  | `share_status` | `SHARED` | The purchase is included in the linked expense. |
+  | `share_status` | `PRICE_UNAVAILABLE` | A historical purchase has no recorded token rate. Its toman amount is unavailable and it cannot be included in Dang. |
+
+  ## Request
+
+  | Field | Location | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `Authorization` | Header | Yes | `Bearer <access_token>`. |
+  | `groupID` | Path | Yes | Positive signed 64-bit group ID. Set `premiumGroupId` in Bruno Local. |
+  | `page` | Query | No | Positive integer. Defaults to 1. |
+  | `limit` | Query | No | Integer from 1 to 100. Defaults to 20. |
+
+  There is no request body.
+
+  ```http
+  GET /api/v1/groups/17/premium/payments?page=1&limit=20
+  Authorization: Bearer <access_token>
+  ```
+
+  ## Response
+
+  **`200 OK`**. This example shows an activation already included in Dang and a later extension waiting to be included.
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "items": [
+        {
+          "id": 129,
+          "kind": "DURATION",
+          "payer_user_id": 130,
+          "payer_name": "Ali Rezaei",
+          "purchased_at": "2026-12-01T10:00:00Z",
+          "paid_tokens": 58,
+          "token_price_toman": 1200,
+          "amount_toman": 69600,
+          "added_members": 0,
+          "extra_days": 4,
+          "added_storage_bytes": 0,
+          "added_hamyar_uses": 0,
+          "share_status": "UNSHARED",
+          "expense_id": null
+        },
+        {
+          "id": 128,
+          "kind": "ACTIVATION",
+          "payer_user_id": 130,
+          "payer_name": "Ali Rezaei",
+          "purchased_at": "2026-11-28T10:02:00Z",
+          "paid_tokens": 130,
+          "token_price_toman": 1000,
+          "amount_toman": 130000,
+          "added_members": 10,
+          "extra_days": 7,
+          "added_storage_bytes": 524288000,
+          "added_hamyar_uses": 0,
+          "share_status": "SHARED",
+          "expense_id": 52
+        }
+      ],
+      "pagination": {
+        "page": 1,
+        "limit": 20,
+        "total": 2
+      },
+      "summary": {
+        "total_tokens": 188,
+        "unshared_tokens": 58,
+        "shareable_count": 1,
+        "unpriced_count": 0,
+        "total_priced_toman": 199600,
+        "unshared_priced_toman": 69600,
+        "expense_ids": [
+          52
+        ],
+        "can_share": true,
+        "share_preview": {
+          "member_count": 3,
+          "min_share_toman": 66533,
+          "max_share_toman": 66534
+        }
+      }
+    }
+  }
+  ```
+
+  ### Fields of each payment
+
+  | Field | Type | Meaning |
+  | --- | --- | --- |
+  | `id` | `integer` | ID of the underlying wallet transaction. Stable across changes in sharing status. |
+  | `kind` | `string` | Payment type from the enum table above. |
+  | `payer_user_id` | `integer` | User whose wallet funded the purchase. |
+  | `payer_name` | `string` | Current display name of the payer. |
+  | `purchased_at` | `RFC 3339 timestamp` | Time the wallet charge was recorded. |
+  | `paid_tokens` | `integer` | Number of tokens charged after any pricing discount. |
+  | `token_price_toman` | `integer \| null` | Base rate per token saved at this purchase. Null if unavailable. |
+  | `amount_toman` | `integer \| null` | `paid_tokens * token_price_toman`. Null if unavailable. |
+  | `added_members` | `integer` | New seat limit on activation, otherwise the number of seats added. |
+  | `extra_days` | `integer` | Days bought in this payment. |
+  | `added_storage_bytes` | `integer` | Bytes bought in this payment. |
+  | `added_hamyar_uses` | `integer` | Paid Hamyar requests bought in this payment. The four included on activation are shown in Get Group Plan. |
+  | `share_status` | `string` | Current Dang registration state from the enum table above. |
+  | `expense_id` | `integer \| null` | Linked premium expense in this group once shared. |
+
+  ### Summary and pagination
+
+  | Field | Type | Meaning |
+  | --- | --- | --- |
+  | `pagination.page`, `pagination.limit`, `pagination.total` | `integer` | Current page, requested size and total payment rows. An empty page returns `items: []`. |
+  | `summary.total_tokens` | `integer` | Tokens spent across every payment, including payments outside this page. |
+  | `summary.unshared_tokens` | `integer` | Tokens spent on payments not yet included in Dang, including historical payments with an unavailable price. |
+  | `summary.shareable_count` | `integer` | Number of priced payments waiting to be included. |
+  | `summary.unpriced_count` | `integer` | Number of historical payments missing their rate. |
+  | `summary.total_priced_toman` | `integer` | Cumulative toman amount of priced payments at their individual saved rates. |
+  | `summary.unshared_priced_toman` | `integer` | Toman amount still eligible for sharing. Subtract it from `total_priced_toman` for the amount already shared. |
+  | `summary.expense_ids` | `integer[]` | Current aggregate expense IDs. There is one per payer with shared purchases. |
+  | `summary.can_share` | `boolean` | True for the current owner of an active group with at least one priced payment waiting. |
+  | `summary.share_preview` | `object` | Preview of splitting the cumulative priced total using today's active members. It describes the next share, even if current membership differs from a previous share. |
+
+  `share_preview.member_count` counts active members, including the owner. `min_share_toman` and `max_share_toman` show the range of cumulative amounts per member after whole-toman rounding. For saved shares from the previous registration, open the linked expense.
+
+  ## Errors
+
+  | HTTP | code | error | When it happens |
+  | --- | --- | --- | --- |
+  | 400 | `GROUP_INVALID_ID` | `groupID must be a positive integer` | Group ID is missing or invalid. |
+  | 400 | `BAD_REQUEST` | `bad request payload or parameters` | Invalid pagination. |
+  | 401 | `MISSING_TOKEN` | `authorization token is missing` | Bearer access token was not sent. |
+  | 401 | `TOKEN_INVALID` | `authorization token is invalid` | The token cannot be used for access. |
+  | 401 | `TOKEN_EXPIRED` | `authorization token has expired` | The access token expired. |
+  | 401 | `TOKEN_REVOKED` | `authorization token has been revoked` | The access token was revoked. |
+  | 403 | `USER_INACTIVE` | `user account is deactivated` | The caller is inactive. |
+  | 403 | `GROUP_FORBIDDEN` | `you do not have permission to access this group` | The caller lacks an active membership. |
+  | 404 | `USER_NOT_FOUND` | `user not found` | The caller's account is missing or soft-deleted. |
+  | 404 | `GROUP_NOT_FOUND` | `group not found` | The group is missing or soft-deleted. |
+  | 422 | `FINANCIAL_AMOUNT_OUT_OF_RANGE` | `financial balance exceeds the supported range` | Payment totals or lifecycle balance calculations would overflow. |
+  | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | A database, transaction or authentication dependency failed. |
+}
