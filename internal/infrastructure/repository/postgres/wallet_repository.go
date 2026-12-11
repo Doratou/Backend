@@ -27,7 +27,7 @@ func (r *walletRepository) getDB(ctx context.Context) *gorm.DB {
 
 func (r *walletRepository) LockAccount(ctx context.Context, userID int64) (*entity.User, error) {
 	var account entity.User
-	err := r.getDB(ctx).Select("id", "status", "wallet").Clauses(clause.Locking{Strength: "UPDATE"}).First(&account, userID).Error
+	err := r.getDB(ctx).Select("id", "name", "status", "wallet").Clauses(clause.Locking{Strength: "UPDATE"}).First(&account, userID).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, exception.ErrUserNotFound
 	}
