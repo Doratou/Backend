@@ -13,9 +13,6 @@ const (
 	GroupBaseStorageBytes     = 100 << 20
 	GroupStoragePurchaseBytes = 1 << 30
 	PremiumStorageStepMiB     = 100
-	PremiumStorageLimitGiB    = 5
-	PremiumMaxMembers         = 50
-	PremiumMaxDays            = 30
 	InitialHamyarUses         = 4
 )
 
@@ -31,6 +28,10 @@ type GroupPremiumQuote struct {
 	ExtraDays           int64
 	AddedStorageBytes   int64
 	AddedHamyarUses     int64
+	IsInitial           bool
+	AddedMembers        int64
+	TokenPriceToman     *int64
+	SharedExpenseID     *int64
 	WalletTransactionID *int64
 	PurchaseResponse    json.RawMessage `gorm:"type:jsonb"`
 }

@@ -43,9 +43,16 @@ func (r *groupPlanRepository) Usage(ctx context.Context, groupID int64) (domainD
 	var usage domainDB.GroupPlanUsage
 	err := r.getDB(ctx).Raw(`
 		SELECT (SELECT count(*) FROM group_members WHERE group_id = @id AND status = 'ACTIVE' AND left_at IS NULL) AS active_members,
-		       coalesce(sum(file_size_bytes) FILTER (WHERE NOT settlement_storage), 0) AS storage_used_bytes,
-		       coalesce(sum(file_size_bytes) FILTER (WHERE settlement_storage), 0) AS settlement_receipt_used_bytes
-		FROM attachments WHERE group_id = @id AND deleted_at IS NULL
+		       files.*, payments.*
+		FROM (
+			SELECT coalesce(sum(file_size_bytes) FILTER (WHERE NOT settlement_storage), 0) AS storage_used_bytes,
+			       coalesce(sum(file_size_bytes) FILTER (WHERE settlement_storage), 0) AS settlement_receipt_used_bytes
+			FROM attachments WHERE group_id = @id AND deleted_at IS NULL
+		) files CROSS JOIN (
+			SELECT min(w.created_at) AS premium_started_at, coalesce(sum(q.added_hamyar_uses), 0)::bigint AS paid_hamyar_uses
+			FROM group_premium_quotes q JOIN wallet_transactions w ON w.id = q.wallet_transaction_id
+			WHERE q.group_id = @id
+		) payments
 	`, map[string]any{"id": groupID}).Scan(&usage).Error
 	return usage, settlementPersistenceError(err)
 }
@@ -75,6 +82,43 @@ func (r *groupPlanRepository) FindQuote(ctx context.Context, quoteID string, gro
 func (r *groupPlanRepository) CompleteQuote(ctx context.Context, quoteID string, transactionID int64, response json.RawMessage) error {
 	return settlementPersistenceError(r.getDB(ctx).Model(&entity.GroupPremiumQuote{}).Where("id = ?", quoteID).
 		Updates(map[string]any{"wallet_transaction_id": transactionID, "purchase_response": gorm.Expr("?::jsonb", string(response))}).Error)
+}
+
+func (r *groupPlanRepository) ListPremiumPayments(ctx context.Context, groupID int64, limit, offset int) ([]domainDB.GroupPremiumPayment, error) {
+	var payments []domainDB.GroupPremiumPayment
+	err := r.getDB(ctx).Table("group_premium_quotes q").
+		Select("q.*, w.created_at AS purchased_at, u.name AS payer_name").
+		Joins("JOIN wallet_transactions w ON w.id = q.wallet_transaction_id").
+		Joins("JOIN users u ON u.id = q.owner_id").
+		Where("q.group_id = ?", groupID).
+		Order("q.wallet_transaction_id DESC").Limit(limit).Offset(offset).Scan(&payments).Error
+	return payments, settlementPersistenceError(err)
+}
+
+func (r *groupPlanRepository) PremiumPaymentTotals(ctx context.Context, groupID int64) ([]domainDB.GroupPremiumPaymentTotals, error) {
+	var totals []domainDB.GroupPremiumPaymentTotals
+	err := r.getDB(ctx).Raw(`
+		SELECT q.owner_id AS payer_id, m.id AS payer_member_id, max(q.shared_expense_id) AS expense_id,
+		       count(*) AS payment_count, sum(q.price_tokens)::bigint AS total_tokens,
+		       coalesce(sum(q.price_tokens) FILTER (WHERE q.shared_expense_id IS NULL), 0)::bigint AS unshared_tokens,
+		       count(*) FILTER (WHERE q.shared_expense_id IS NULL AND q.token_price_toman IS NOT NULL) AS unshared_count,
+		       count(*) FILTER (WHERE q.token_price_toman IS NULL) AS unpriced_count,
+		       coalesce(sum(q.price_tokens::numeric * q.token_price_toman), 0)::bigint AS total_amount_toman,
+		       coalesce(sum(q.price_tokens::numeric * q.token_price_toman)
+		         FILTER (WHERE q.shared_expense_id IS NULL), 0)::bigint AS unshared_amount_toman
+		FROM group_premium_quotes q
+		JOIN group_members m ON m.group_id = q.group_id AND m.user_id = q.owner_id
+		WHERE q.group_id = ? AND q.wallet_transaction_id IS NOT NULL
+		GROUP BY q.owner_id, m.id ORDER BY m.id
+	`, groupID).Scan(&totals).Error
+	return totals, financialReportPersistenceError(err)
+}
+
+func (r *groupPlanRepository) LinkPremiumPayments(ctx context.Context, groupID, payerID, expenseID int64) error {
+	err := r.getDB(ctx).Model(&entity.GroupPremiumQuote{}).
+		Where("group_id = ? AND owner_id = ? AND wallet_transaction_id IS NOT NULL AND token_price_toman IS NOT NULL AND shared_expense_id IS NULL", groupID, payerID).
+		Update("shared_expense_id", expenseID).Error
+	return settlementPersistenceError(err)
 }
 
 func (r *groupPlanRepository) DueGroups(ctx context.Context, limit int) ([]int64, error) {

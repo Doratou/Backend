@@ -24,7 +24,7 @@ const (
 	initialPremiumTokens    = 10
 	premiumStorageTokens    = 5
 	premiumHamyarTokens     = 3
-	premiumPricingVersion   = 1
+	premiumPricingVersion   = 2
 	mebibyte                = 1 << 20
 )
 
@@ -33,12 +33,14 @@ type GroupPlanService struct {
 	groups   domainDB.GroupRepository
 	users    domainDB.UserRepository
 	wallet   domainDB.WalletRepository
+	prices   domainDB.TokenPriceRepository
+	expenses domainDB.ExpenseRepository
 	balances domainDB.FinancialReportRepository
 	trx      database.TrxManager
 }
 
-func NewGroupPlanService(repo domainDB.GroupPlanRepository, groups domainDB.GroupRepository, users domainDB.UserRepository, wallet domainDB.WalletRepository, balances domainDB.FinancialReportRepository, trx database.TrxManager) *GroupPlanService {
-	return &GroupPlanService{repo: repo, groups: groups, users: users, wallet: wallet, balances: balances, trx: trx}
+func NewGroupPlanService(repo domainDB.GroupPlanRepository, groups domainDB.GroupRepository, users domainDB.UserRepository, wallet domainDB.WalletRepository, prices domainDB.TokenPriceRepository, expenses domainDB.ExpenseRepository, balances domainDB.FinancialReportRepository, trx database.TrxManager) *GroupPlanService {
+	return &GroupPlanService{repo: repo, groups: groups, users: users, wallet: wallet, prices: prices, expenses: expenses, balances: balances, trx: trx}
 }
 
 func (s *GroupPlanService) authorizedGroup(ctx context.Context, userID, groupID int64, ownerOnly, lock bool) (*entity.Group, error) {
@@ -69,22 +71,36 @@ func (s *GroupPlanService) authorizedGroup(ctx context.Context, userID, groupID 
 func groupPlanResponse(group *entity.Group, usage domainDB.GroupPlanUsage, viewerID int64, now time.Time) dto.GroupPlanResponse {
 	plan := enum.GroupPlanFree
 	limit := int64(entity.FreeGroupMemberLimit)
+	var totalDays, remainingDays, totalHamyar int64
 	if group.IsPremium {
 		plan = enum.GroupPlanPremium
 		if group.PremiumMemberLimit > 0 {
 			limit = group.PremiumMemberLimit
 		}
+		if group.PremiumUntil != nil {
+			remainingDays = premiumDaysBetween(now, *group.PremiumUntil)
+			if usage.PremiumStartedAt != nil {
+				totalDays = premiumDaysBetween(*usage.PremiumStartedAt, *group.PremiumUntil)
+			}
+			totalHamyar = entity.InitialHamyarUses + usage.PaidHamyarUses
+		}
 	}
+	canManage := group.CreatedByUserID == viewerID && group.IsActiveAt(now)
 	return dto.GroupPlanResponse{
-		GroupID: group.ID, Status: group.Status, Plan: plan,
+		GroupID: group.ID, OwnerUserID: group.CreatedByUserID, Status: group.Status, Plan: plan,
 		PremiumUntil: group.PremiumUntil, SettlementDeadlineAt: group.SettlementDeadlineAt,
+		PremiumStartedAt: usage.PremiumStartedAt, PremiumTotalDays: totalDays, PremiumRemainingDays: remainingDays,
 		ActiveMembers: usage.ActiveMembers, MemberLimit: limit,
 		StorageLimitBytes:           entity.GroupBaseStorageBytes + group.PremiumStorageBytes,
+		StorageBaseBytes:            entity.GroupBaseStorageBytes,
+		StoragePurchasedBytes:       group.PremiumStorageBytes,
 		StorageUsedBytes:            usage.StorageUsedBytes,
 		SettlementReceiptLimitBytes: group.SettlementReceiptLimitBytes,
 		SettlementReceiptUsedBytes:  usage.SettlementReceiptUsedBytes,
 		HamyarUsesRemaining:         group.HamyarUsesRemaining,
-		CanManage:                   group.CreatedByUserID == viewerID && group.IsActiveAt(now),
+		HamyarUsesTotal:             totalHamyar,
+		CanUseHamyar:                canManage && group.PremiumUntil != nil && group.HamyarUsesRemaining > 0,
+		CanManage:                   canManage,
 	}
 }
 
@@ -127,6 +143,18 @@ func (s *GroupPlanService) Quote(ctx context.Context, userID, groupID int64, req
 		quote.ID = uuid.NewString()
 		quote.GroupID, quote.OwnerID, quote.PlanVersion = groupID, userID, group.PlanVersion
 		quote.PricingVersion = premiumPricingVersion
+		rate, err := s.premiumTokenRate(tx)
+		if err != nil {
+			return err
+		}
+		if quote.PriceTokens > math.MaxInt64/rate {
+			return exception.ErrPremiumInvalidSelection
+		}
+		account, err := s.users.FindByID(tx, userID)
+		if err != nil {
+			return err
+		}
+		quote.TokenPriceToman = &rate
 		quote.ExpiresAt = now.Add(premiumQuoteTTL)
 		if group.PremiumUntil != nil && quote.ExpiresAt.After(*group.PremiumUntil) {
 			quote.ExpiresAt = *group.PremiumUntil
@@ -137,7 +165,15 @@ func (s *GroupPlanService) Quote(ctx context.Context, userID, groupID int64, req
 		projected := *group
 		applyPremiumQuote(&projected, quote, now)
 		price.QuoteID, price.ExpiresAt = quote.ID, quote.ExpiresAt
-		price.ResultingPlan = groupPlanResponse(&projected, usage, userID, now)
+		price.TokenPriceToman, price.AmountToman = rate, quote.PriceTokens*rate
+		price.WalletBalanceTokens = account.Wallet
+		if remaining := account.Wallet - price.PriceTokens; remaining >= 0 {
+			price.WalletAfterTokens = &remaining
+		} else {
+			price.MissingTokens = -remaining
+		}
+		price.SharePreview = premiumSharePreview(price.AmountToman, usage.ActiveMembers)
+		price.ResultingPlan = groupPlanResponse(&projected, premiumUsageAfterPurchase(usage, quote, now), userID, now)
 		response = price
 		return nil
 	})
@@ -147,10 +183,10 @@ func (s *GroupPlanService) Quote(ctx context.Context, userID, groupID int64, req
 func premiumPrice(group *entity.Group, usage domainDB.GroupPlanUsage, req dto.GroupPremiumQuoteRequest, now time.Time) (entity.GroupPremiumQuote, dto.GroupPremiumQuoteResponse, error) {
 	quote := entity.GroupPremiumQuote{}
 	price := dto.GroupPremiumQuoteResponse{}
-	if req.ExtraDays < 0 || req.ExtraDays > entity.PremiumMaxDays ||
-		req.ExtraStorageMiB < 0 || req.ExtraStorageMiB > entity.PremiumStorageLimitGiB*1024 || req.ExtraStorageMiB%entity.PremiumStorageStepMiB != 0 ||
-		req.ExtraStorageGiB < 0 || req.ExtraStorageGiB > entity.PremiumStorageLimitGiB || req.ExtraStorageGiB > 0 && req.ExtraStorageMiB > 0 ||
-		req.ExtraHamyarUses < 0 || req.ExtraHamyarUses > math.MaxInt32 {
+	if req.ExtraDays < 0 ||
+		req.ExtraStorageMiB < 0 || req.ExtraStorageMiB > math.MaxInt64/mebibyte || req.ExtraStorageMiB%entity.PremiumStorageStepMiB != 0 ||
+		req.ExtraStorageGiB < 0 || req.ExtraStorageGiB > math.MaxInt64/entity.GroupStoragePurchaseBytes ||
+		(req.ExtraStorageGiB > 0 && req.ExtraStorageMiB > 0) || req.ExtraHamyarUses < 0 {
 		return quote, price, exception.ErrPremiumInvalidSelection
 	}
 	initial := group.PremiumUntil == nil
@@ -158,46 +194,90 @@ func premiumPrice(group *entity.Group, usage domainDB.GroupPlanUsage, req dto.Gr
 	if req.MemberLimit != nil {
 		limit = *req.MemberLimit
 	}
-	if limit < max(usage.ActiveMembers, 1) || limit < group.PremiumMemberLimit || limit > entity.PremiumMaxMembers ||
+	if limit < max(usage.ActiveMembers, 1) || limit < group.PremiumMemberLimit ||
 		(initial && (req.ExtraDays == 0 || req.ExtraHamyarUses > 0)) {
 		return quote, price, exception.ErrPremiumInvalidSelection
 	}
 	quote.MemberLimit, quote.ExtraDays = limit, req.ExtraDays
+	quote.IsInitial, quote.AddedMembers = initial, limit-group.PremiumMemberLimit
 	storageMiB := req.ExtraStorageMiB + req.ExtraStorageGiB*1024
 	quote.AddedStorageBytes = storageMiB * mebibyte
 	quote.AddedHamyarUses = req.ExtraHamyarUses
-	const maxStorageBytes = entity.PremiumStorageLimitGiB * entity.GroupStoragePurchaseBytes
 	storageLimit := entity.GroupBaseStorageBytes + group.PremiumStorageBytes
-	if quote.AddedStorageBytes > 0 && quote.AddedStorageBytes > maxStorageBytes-storageLimit ||
+	if quote.AddedStorageBytes > math.MaxInt64-storageLimit ||
 		quote.AddedHamyarUses > math.MaxInt64-group.HamyarUsesRemaining ||
+		quote.AddedHamyarUses > math.MaxInt64-entity.InitialHamyarUses-usage.PaidHamyarUses ||
 		usage.StorageUsedBytes > storageLimit+quote.AddedStorageBytes {
 		return quote, price, exception.ErrPremiumInvalidSelection
 	}
 	var remainingDays int64
+	start := now
 	if initial {
 		price.BaseTokens = initialPremiumTokens
 	} else {
-		const dayMicroseconds = int64(24 * time.Hour / time.Microsecond)
-		remainingMicroseconds := max(group.PremiumUntil.UnixMicro()-now.UnixMicro(), 1)
-		remainingDays = (remainingMicroseconds + dayMicroseconds - 1) / dayMicroseconds
+		start = *group.PremiumUntil
+		remainingDays = premiumDaysBetween(now, start)
 	}
-	if req.ExtraDays > 0 && remainingDays+req.ExtraDays > entity.PremiumMaxDays {
+	lastDay := time.Date(9999, time.December, 31, 23, 59, 59, 999999000, time.UTC)
+	if req.ExtraDays > (lastDay.Unix()-start.Unix())/86400 {
 		return quote, price, exception.ErrPremiumInvalidSelection
 	}
-	extraSeats := limit - group.PremiumMemberLimit
-	price.CapacityTokens = limit*req.ExtraDays + extraSeats*remainingDays
+	capacity, err := addPremiumAmounts(limit, req.ExtraDays, quote.AddedMembers, remainingDays)
+	if err != nil || capacity > math.MaxInt64/10 {
+		return quote, price, exception.ErrPremiumInvalidSelection
+	}
+	price.CapacityTokens = capacity
 	price.CapacityTenthsOfToken = price.CapacityTokens * 10
 	price.StorageTokens = premiumStorageTokens * ((storageMiB + entity.PremiumStorageStepMiB - 1) / entity.PremiumStorageStepMiB)
-	price.HamyarTokens = premiumHamyarTokens * req.ExtraHamyarUses
 	discountable := price.BaseTokens + price.CapacityTokens + price.StorageTokens
+	if req.ExtraHamyarUses > (math.MaxInt64-discountable)/premiumHamyarTokens {
+		return quote, price, exception.ErrPremiumInvalidSelection
+	}
+	price.HamyarTokens = premiumHamyarTokens * req.ExtraHamyarUses
 	price.SubtotalTokens = discountable + price.HamyarTokens
-	price.PriceTokens = (discountable*premiumPricePercent(discountable)+99)/100 + price.HamyarTokens
+	percent := premiumPricePercent(discountable)
+	price.PriceTokens = discountable/100*percent + (discountable%100*percent+99)/100 + price.HamyarTokens
 	price.DiscountTokens = price.SubtotalTokens - price.PriceTokens
 	quote.PriceTokens = price.PriceTokens
 	if quote.PriceTokens <= 0 {
 		return quote, price, exception.ErrPremiumInvalidSelection
 	}
 	return quote, price, nil
+}
+
+func addPremiumAmounts(seats, days, addedSeats, remainingDays int64) (int64, error) {
+	if days > math.MaxInt64/seats {
+		return 0, exception.ErrPremiumInvalidSelection
+	}
+	total := seats * days
+	if remainingDays > 0 && addedSeats > (math.MaxInt64-total)/remainingDays {
+		return 0, exception.ErrPremiumInvalidSelection
+	}
+	return total + addedSeats*remainingDays, nil
+}
+
+func premiumDaysBetween(start, end time.Time) int64 {
+	const dayMicroseconds = int64(24 * time.Hour / time.Microsecond)
+	return (max(end.UnixMicro()-start.UnixMicro(), 0) + dayMicroseconds - 1) / dayMicroseconds
+}
+
+func premiumUsageAfterPurchase(usage domainDB.GroupPlanUsage, quote entity.GroupPremiumQuote, now time.Time) domainDB.GroupPlanUsage {
+	if quote.IsInitial {
+		usage.PremiumStartedAt = &now
+	}
+	usage.PaidHamyarUses += quote.AddedHamyarUses
+	return usage
+}
+
+func (s *GroupPlanService) premiumTokenRate(ctx context.Context) (int64, error) {
+	price, err := s.prices.CurrentPrice(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if price.PriceToman <= 0 {
+		return 0, exception.ErrWalletPriceUnavailable
+	}
+	return price.PriceToman, nil
 }
 
 func premiumPricePercent(subtotal int64) int64 {
@@ -279,6 +359,13 @@ func (s *GroupPlanService) Purchase(ctx context.Context, userID, groupID int64, 
 		if account.Wallet < quote.PriceTokens {
 			return exception.ErrWalletInsufficientBalance
 		}
+		rate, err := s.premiumTokenRate(tx)
+		if err != nil {
+			return err
+		}
+		if quote.TokenPriceToman == nil || *quote.TokenPriceToman != rate {
+			return exception.ErrPremiumQuoteStale
+		}
 		applyPremiumQuote(group, *quote, now)
 		if err := s.repo.UpdatePremium(tx, group); err != nil {
 			return err
@@ -295,7 +382,12 @@ func (s *GroupPlanService) Purchase(ctx context.Context, userID, groupID int64, 
 		if err := s.wallet.CreateTransaction(tx, &transaction); err != nil {
 			return err
 		}
-		response = dto.GroupPremiumPurchaseResponse{Plan: groupPlanResponse(group, usage, userID, now), WalletTransaction: walletTransactionResponse(transaction)}
+		quote.WalletTransactionID = &transaction.ID
+		payment := toPremiumPayment(domainDB.GroupPremiumPayment{GroupPremiumQuote: *quote, PurchasedAt: now, PayerName: account.Name})
+		response = dto.GroupPremiumPurchaseResponse{
+			Plan:              groupPlanResponse(group, premiumUsageAfterPurchase(usage, *quote, now), userID, now),
+			WalletTransaction: walletTransactionResponse(transaction), Payment: &payment,
+		}
 		saved, err := json.Marshal(response)
 		if err != nil {
 			return exception.Wrap(exception.ErrInternal, err)

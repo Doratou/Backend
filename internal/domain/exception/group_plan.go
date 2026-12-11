@@ -11,4 +11,5 @@ var (
 	ErrPremiumQuoteStale           = &AppError{Code: "PREMIUM_QUOTE_STALE", Message: "request a new quote for the current group plan", HTTPStatus: http.StatusConflict}
 	ErrWalletInsufficientBalance   = &AppError{Code: "WALLET_INSUFFICIENT_BALANCE", Message: "your wallet does not have enough tokens", HTTPStatus: http.StatusConflict}
 	ErrGroupHamyarQuota            = &AppError{Code: "GROUP_HAMYAR_QUOTA", Message: "the group needs an active premium plan and another Hamyar use", HTTPStatus: http.StatusConflict}
+	ErrPremiumExpenseManaged       = &AppError{Code: "PREMIUM_EXPENSE_MANAGED", Message: "premium expenses are managed from group premium payments", HTTPStatus: http.StatusConflict}
 )

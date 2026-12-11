@@ -38,7 +38,11 @@ func (r *expenseRepository) CreateWithShares(ctx context.Context, expense *entit
 			return exception.ErrExpenseGroupInactive
 		}
 		var payer entity.GroupMember
-		if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Where("id = ? AND group_id = ? AND status = ? AND left_at IS NULL", expense.CreatedByMemberID, expense.GroupID, enum.GroupMemberStatusActive).First(&payer).Error; err != nil {
+		payerQuery := tx.Clauses(clause.Locking{Strength: "SHARE"}).Where("id = ? AND group_id = ?", expense.CreatedByMemberID, expense.GroupID)
+		if expense.ExpenseType != enum.ExpenseTypePremium {
+			payerQuery = payerQuery.Where("status = ? AND left_at IS NULL", enum.GroupMemberStatusActive)
+		}
+		if err := payerQuery.First(&payer).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return exception.ErrExpenseForbidden
 			}

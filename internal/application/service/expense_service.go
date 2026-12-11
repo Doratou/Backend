@@ -402,6 +402,9 @@ func (s *expenseService) withExpenseAccess(ctx context.Context, userID, groupID,
 		if err != nil {
 			return err
 		}
+		if write && expense.ExpenseType == enum.ExpenseTypePremium {
+			return exception.ErrPremiumExpenseManaged
+		}
 		return fn(txCtx, group, member, expense)
 	})
 }

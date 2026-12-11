@@ -258,7 +258,7 @@ func main() {
 		cfg.Constant,
 	)
 
-	groupPlanService := service.NewGroupPlanService(groupPlanRepo, groupRepo, userRepo, walletRepo, financialReportRepo, dbTrxManager)
+	groupPlanService := service.NewGroupPlanService(groupPlanRepo, groupRepo, userRepo, walletRepo, tokenPriceRepo, expenseRepo, financialReportRepo, dbTrxManager)
 	attachmentService := service.NewAttachmentService(
 		attachmentRepo,
 		groupRepo,

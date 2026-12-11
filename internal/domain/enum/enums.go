@@ -44,6 +44,25 @@ const (
 	GroupPlanPremium GroupPlan = "PREMIUM"
 )
 
+type GroupPremiumPaymentKind string
+
+const (
+	GroupPremiumPaymentActivation GroupPremiumPaymentKind = "ACTIVATION"
+	GroupPremiumPaymentMembers    GroupPremiumPaymentKind = "MEMBERS"
+	GroupPremiumPaymentDuration   GroupPremiumPaymentKind = "DURATION"
+	GroupPremiumPaymentStorage    GroupPremiumPaymentKind = "STORAGE"
+	GroupPremiumPaymentHamyar     GroupPremiumPaymentKind = "HAMYAR"
+	GroupPremiumPaymentMixed      GroupPremiumPaymentKind = "MIXED"
+)
+
+type GroupPremiumShareStatus string
+
+const (
+	GroupPremiumShareUnshared GroupPremiumShareStatus = "UNSHARED"
+	GroupPremiumShareShared   GroupPremiumShareStatus = "SHARED"
+	GroupPremiumShareUnpriced GroupPremiumShareStatus = "PRICE_UNAVAILABLE"
+)
+
 const (
 	GroupStatusActive   GroupStatus = "ACTIVE"
 	GroupStatusSettling GroupStatus = "SETTLING"

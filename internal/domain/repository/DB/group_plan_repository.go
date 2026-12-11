@@ -13,6 +13,27 @@ type GroupPlanUsage struct {
 	ActiveMembers              int64
 	StorageUsedBytes           int64
 	SettlementReceiptUsedBytes int64
+	PremiumStartedAt           *time.Time
+	PaidHamyarUses             int64
+}
+
+type GroupPremiumPayment struct {
+	entity.GroupPremiumQuote
+	PurchasedAt time.Time
+	PayerName   string
+}
+
+type GroupPremiumPaymentTotals struct {
+	PayerID             int64
+	PayerMemberID       int64
+	ExpenseID           *int64
+	PaymentCount        int64
+	TotalTokens         int64
+	UnsharedTokens      int64
+	UnsharedCount       int64
+	UnpricedCount       int64
+	TotalAmountToman    int64
+	UnsharedAmountToman int64
 }
 
 type GroupUploadRepository interface {
@@ -30,6 +51,9 @@ type GroupPlanRepository interface {
 	CreateQuote(ctx context.Context, quote *entity.GroupPremiumQuote) error
 	FindQuote(ctx context.Context, quoteID string, groupID, ownerID int64) (*entity.GroupPremiumQuote, error)
 	CompleteQuote(ctx context.Context, quoteID string, transactionID int64, response json.RawMessage) error
+	ListPremiumPayments(ctx context.Context, groupID int64, limit, offset int) ([]GroupPremiumPayment, error)
+	PremiumPaymentTotals(ctx context.Context, groupID int64) ([]GroupPremiumPaymentTotals, error)
+	LinkPremiumPayments(ctx context.Context, groupID, payerID, expenseID int64) error
 	DueGroups(ctx context.Context, limit int) ([]int64, error)
 	SettlingGroupsWithoutPending(ctx context.Context, afterID int64, limit int) ([]int64, error)
 	EnterSettlement(ctx context.Context, groupID int64, startedAt time.Time) error

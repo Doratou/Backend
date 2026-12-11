@@ -27,6 +27,7 @@ func (h *GroupPlanHandler) AdvanceDueGroup(c *gin.Context) {
 }
 
 func groupPlanIdentity(c *gin.Context) (int64, int64, bool) {
+	c.Header("Cache-Control", "no-store")
 	groupID, err := parseIDParam(c, "groupID")
 	if err != nil || groupID <= 0 {
 		fail(c, exception.ErrGroupInvalidID)
@@ -91,4 +92,35 @@ func (h *GroupPlanHandler) Purchase(c *gin.Context) {
 		status = http.StatusCreated
 	}
 	success(c, status, res)
+}
+
+func (h *GroupPlanHandler) ListPremiumPayments(c *gin.Context) {
+	userID, groupID, ok := groupPlanIdentity(c)
+	if !ok {
+		return
+	}
+	page, limit, offset, err := parsePagination(c)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	res, err := h.plans.PremiumPayments(c.Request.Context(), userID, groupID, page, limit, offset)
+	if err != nil {
+		failLogged(c, err)
+		return
+	}
+	success(c, http.StatusOK, res)
+}
+
+func (h *GroupPlanHandler) SharePremiumPayments(c *gin.Context) {
+	userID, groupID, ok := groupPlanIdentity(c)
+	if !ok {
+		return
+	}
+	res, err := h.plans.SharePremiumPayments(c.Request.Context(), userID, groupID)
+	if err != nil {
+		failLogged(c, err)
+		return
+	}
+	success(c, http.StatusOK, res)
 }
