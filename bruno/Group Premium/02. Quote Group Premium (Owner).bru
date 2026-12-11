@@ -65,7 +65,7 @@ docs {
   | `extra_days` | `integer` | First purchase of a premium period | Number of days to add. The first purchase needs at least one day. Omit or send 0 to keep the current expiry. |
   | `extra_storage_mib` | `integer` | No | Additional capacity in increments of 100 MiB. Added space is on top of the free 100 MiB and any earlier purchases. Storage already purchased is retained at expiry. |
   | `extra_storage_gib` | `integer` | No | Legacy input for whole GiB. Send a positive value in only one storage field. Each started 100 MiB of a legacy GiB purchase is charged one storage block. |
-  | `extra_hamyar_uses` | `integer` | No | Additional nonnegative uses. 3 tokens per use. The first purchase of a premium period grants four uses automatically. Omit or send 0 on that purchase. |
+  | `extra_hamyar_uses` | `integer` | No | Additional nonnegative uses. 5 tokens per use. The first purchase of a premium period grants four uses automatically. Omit or send 0 on that purchase. |
 
   The plan has no fixed product cap on paid seats, days, or storage. Values must fit the supported integer and timestamp ranges.
 
@@ -81,24 +81,23 @@ docs {
 
   ### How the price is calculated
 
-The first purchase of a premium period includes a 10-token base. Each seat-day costs 1 token and each additional 100 MiB costs 5 tokens. For a premium top-up, new seats are billed for the days remaining at quote time. Added days are billed for the resulting total seats. A partial remaining day counts as one day.
+  The first purchase of a premium period includes a 10-token base. Each seat-day costs 2 tokens and each additional 100 MiB costs 7 tokens. For a premium top-up, new seats are billed for the days remaining at quote time. Added days are billed for the resulting total seats. A partial remaining day counts as one day.
 
-  Apply the bracket percentage to the full subtotal of the base, seat-days and storage for the current purchase. Round up once to a whole token. Add paid Hamyar uses at 3 tokens each. Each top-up starts with its own subtotal.
+  Let `x` be the subtotal for the base, seat-days and storage in this purchase. There is no discount at or below 30 tokens. For a subtotal between 30 and 120, the discount rate is `0.30 * (1 - exp(-(x - 30) / 20)) / (1 - exp(-90 / 20))`. The discount reaches 30% at 120 tokens and stays at 30% for higher subtotals. Apply it to the full subtotal and round the discounted price up to a whole token. Then add 5 tokens per paid Hamyar use. Each top-up starts with its own subtotal.
 
-  | Subtotal before Hamyar | Percentage charged |
+  | Subtotal before Hamyar | Final charge before Hamyar |
   | --- | --- |
-  | 0–19 | 100% |
-  | 20–29 | 90% |
-  | 30–39 | 85% |
-  | 40–49 | 80% |
-  | 50–59 | 75% |
-  | 60 or more | 70% |
+  | 30 tokens | 30 tokens |
+  | 60 tokens | 46 tokens |
+  | 80 tokens | 58 tokens |
+  | 120 tokens | 84 tokens |
+  | 185 tokens | 130 tokens |
 
-  The first example totals 105 tokens before discounts (10 base, 70 seat-days and 25 storage). At 70%, the owner pays 74 tokens. For 40 tokens before discounts, the owner pays 32 tokens.
+  The first upgrade example costs 185 tokens before discount (10 base, 140 for seats and days and 35 for storage). The owner pays 130 tokens after the discount and rounding.
 
   ### Example top-up
 
-  Suppose the group has 10 seats and three remaining days. Adding two seats costs 6 tokens, and adding two days at 12 seats costs 24 tokens. The full 30-token subtotal is charged at 85% and rounds up to 26 tokens. One more Hamyar use brings the final price to 29 tokens.
+  Suppose the group has 10 seats and three remaining days. Adding two seats costs 12 tokens, and adding two days at 12 seats costs 48 tokens. The full 60-token subtotal discounts to 46 tokens after rounding. One more Hamyar use brings the final price to 51 tokens.
 
   ```json
   {
@@ -120,23 +119,23 @@ The first purchase of a premium period includes a 10-token base. Each seat-day c
     "data": {
       "quote_id": "1d5c317d-1963-45ff-847c-46d3c4aac922",
       "expires_at": "2026-11-28T10:05:00Z",
-      "price_tokens": 74,
+      "price_tokens": 130,
       "base_tokens": 10,
-      "capacity_tokens": 70,
-      "capacity_tenths_of_token": 700,
-      "storage_tokens": 25,
+      "capacity_tokens": 140,
+      "capacity_tenths_of_token": 1400,
+      "storage_tokens": 35,
       "hamyar_tokens": 0,
-      "subtotal_tokens": 105,
-      "discount_tokens": 31,
+      "subtotal_tokens": 185,
+      "discount_tokens": 55,
       "token_price_toman": 1000,
-      "amount_toman": 74000,
-      "wallet_balance_tokens": 100,
-      "wallet_after_tokens": 26,
+      "amount_toman": 130000,
+      "wallet_balance_tokens": 200,
+      "wallet_after_tokens": 70,
       "missing_tokens": 0,
       "share_preview": {
         "member_count": 3,
-        "min_share_toman": 24666,
-        "max_share_toman": 24667
+        "min_share_toman": 43333,
+        "max_share_toman": 43334
       },
       "resulting_plan": {
         "group_id": 17,
@@ -173,7 +172,7 @@ The first purchase of a premium period includes a 10-token base. Each seat-day c
   | `expires_at` | `RFC 3339 timestamp` | Time after which the quote can no longer be purchased. |
   | `price_tokens` | `integer` | Final whole-token charge if the purchase succeeds. |
   | `base_tokens` | `integer` | 10 on the first purchase of a premium period. Zero for top-ups during an active period. |
-  | `capacity_tokens` | `integer` | Seat-days before discount, in whole tokens. |
+  | `capacity_tokens` | `integer` | Seat-day charge before discount at 2 tokens per seat-day. |
   | `capacity_tenths_of_token` | `integer` | The same raw capacity charge in tenths of a token. |
   | `subtotal_tokens` | `integer` | Raw total including any paid Hamyar uses. |
   | `discount_tokens` | `integer` | Whole tokens saved after rounding the final charge. |

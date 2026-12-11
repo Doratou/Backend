@@ -22,9 +22,10 @@ const (
 	premiumQuoteTTL         = 5 * time.Minute
 	groupSettlementDuration = 7 * 24 * time.Hour
 	initialPremiumTokens    = 10
-	premiumStorageTokens    = 5
-	premiumHamyarTokens     = 3
-	premiumPricingVersion   = 2
+	premiumSeatDayTokens    = 2
+	premiumStorageTokens    = 7
+	premiumHamyarTokens     = 5
+	premiumPricingVersion   = 3
 	mebibyte                = 1 << 20
 )
 
@@ -222,11 +223,11 @@ func premiumPrice(group *entity.Group, usage domainDB.GroupPlanUsage, req dto.Gr
 	if req.ExtraDays > (lastDay.Unix()-start.Unix())/86400 {
 		return quote, price, exception.ErrPremiumInvalidSelection
 	}
-	capacity, err := addPremiumAmounts(limit, req.ExtraDays, quote.AddedMembers, remainingDays)
-	if err != nil || capacity > math.MaxInt64/10 {
+	seatDays, err := premiumSeatDays(limit, req.ExtraDays, quote.AddedMembers, remainingDays)
+	if err != nil || seatDays > math.MaxInt64/(10*premiumSeatDayTokens) {
 		return quote, price, exception.ErrPremiumInvalidSelection
 	}
-	price.CapacityTokens = capacity
+	price.CapacityTokens = seatDays * premiumSeatDayTokens
 	price.CapacityTenthsOfToken = price.CapacityTokens * 10
 	price.StorageTokens = premiumStorageTokens * ((storageMiB + entity.PremiumStorageStepMiB - 1) / entity.PremiumStorageStepMiB)
 	discountable := price.BaseTokens + price.CapacityTokens + price.StorageTokens
@@ -235,9 +236,8 @@ func premiumPrice(group *entity.Group, usage domainDB.GroupPlanUsage, req dto.Gr
 	}
 	price.HamyarTokens = premiumHamyarTokens * req.ExtraHamyarUses
 	price.SubtotalTokens = discountable + price.HamyarTokens
-	percent := premiumPricePercent(discountable)
-	price.PriceTokens = discountable/100*percent + (discountable%100*percent+99)/100 + price.HamyarTokens
-	price.DiscountTokens = price.SubtotalTokens - price.PriceTokens
+	price.DiscountTokens = premiumDiscountTokens(discountable)
+	price.PriceTokens = price.SubtotalTokens - price.DiscountTokens
 	quote.PriceTokens = price.PriceTokens
 	if quote.PriceTokens <= 0 {
 		return quote, price, exception.ErrPremiumInvalidSelection
@@ -245,7 +245,7 @@ func premiumPrice(group *entity.Group, usage domainDB.GroupPlanUsage, req dto.Gr
 	return quote, price, nil
 }
 
-func addPremiumAmounts(seats, days, addedSeats, remainingDays int64) (int64, error) {
+func premiumSeatDays(seats, days, addedSeats, remainingDays int64) (int64, error) {
 	if days > math.MaxInt64/seats {
 		return 0, exception.ErrPremiumInvalidSelection
 	}
@@ -280,11 +280,23 @@ func (s *GroupPlanService) premiumTokenRate(ctx context.Context) (int64, error) 
 	return price.PriceToman, nil
 }
 
-func premiumPricePercent(subtotal int64) int64 {
-	if subtotal < 20 {
-		return 100
+func premiumDiscountTokens(subtotal int64) int64 {
+	const (
+		discountStart     = 30
+		fullDiscountAt    = 120
+		discountScale     = 20.0
+		maxDiscountTenths = 3
+	)
+	if subtotal <= discountStart {
+		return 0
 	}
-	return max(90-5*((subtotal-20)/10), 70)
+	if subtotal >= fullDiscountAt {
+		return subtotal/10*maxDiscountTenths + subtotal%10*maxDiscountTenths/10
+	}
+	progress := -math.Expm1(-float64(subtotal-discountStart) / discountScale)
+	fullProgress := -math.Expm1(-(fullDiscountAt - discountStart) / discountScale)
+	discount := float64(subtotal) * (maxDiscountTenths / 10.0) * (progress / fullProgress)
+	return int64(discount)
 }
 
 func applyPremiumQuote(group *entity.Group, quote entity.GroupPremiumQuote, now time.Time) {
