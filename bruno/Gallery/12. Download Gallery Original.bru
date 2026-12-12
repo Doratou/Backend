@@ -1,0 +1,43 @@
+meta {
+  name: 12. Download Gallery Original
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{baseUrl}}/api/v1/attachments/{{galleryAttachmentId}}/download
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  # Download Gallery Original
+
+  - **Method** GET
+  - **Endpoint** /api/v1/attachments/:id/download
+  - **Auth** Bearer access token
+
+  ## Request
+
+  Use galleryAttachmentId = original attachment_id from gallery media, not its gallery media ID. There is no request body or query parameter. Send Authorization: Bearer <access-token>.
+
+  ## Access and lifecycle
+
+  Active members can download published originals even in SETTLING/CLOSED. Former/nonmembers cannot. Unpublished originals remain uploader-only. Previously issued storage URLs may remain valid until expiry.
+
+  ## Response
+
+  200 OK with **binary original bytes**, not a JSON success envelope. Content-Type is the original MIME; Content-Disposition contains the download filename. Rotation is not baked into these bytes. For browser MP4 playback and seeking use media.access_url, an expiring storage URL.
+
+  ## Errors
+
+  Existing JSON error envelope {success:false,code,error}: 401 for missing/invalid/expired tokens; 403 GALLERY_FORBIDDEN/ATTACHMENT_FORBIDDEN for denied access; 404 ATTACHMENT_NOT_FOUND for a missing/deleted original; 503 STORAGE_UNAVAILABLE for storage failure. No gallery mutation happens.
+
+  ## Manual test
+
+  Download as another active member; bytes must match the original. Try a former/nonmember and a deleted original. Verify the same allowed download after group archival.
+}

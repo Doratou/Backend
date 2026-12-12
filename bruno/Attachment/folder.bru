@@ -6,3 +6,9 @@ meta {
 auth {
   mode: none
 }
+
+docs {
+  ## Group gallery rules
+
+  GALLERY_IMAGE uploads accept JPEG/PNG/WebP up to 10 MiB (10,485,760 bytes); GALLERY_VIDEO accepts MP4 up to 50 MiB (52,428,800 bytes). group_id and active membership are required. Gallery files are always private, even if is_public=true is requested. Unpublished uploads are uploader-only. Publish through Gallery / Add Gallery Media; only the album creator/current group owner can modify or delete published content. Use gallery deletion endpoints: direct attachment deletion of bound originals/previews/posters returns 409 GALLERY_USE_MEDIA_ENDPOINT. SETTLING/CLOSED galleries allow viewing/download only for current active members. Generated previews/posters also consume shared group storage; gallery deletion releases quota transactionally and retries physical file removal. See the Gallery folder for the full flow.
+}
