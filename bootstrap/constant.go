@@ -91,11 +91,11 @@ func NewConstant() *Constant {
 			DefaultEnabled: true,
 		},
 		Attachment: AttachmentConst{
-			MaxProfileImageSize: 5 * 1024 * 1024,   // 5 MB
-			MaxGroupCoverSize:   10 * 1024 * 1024,  // 10 MB
-			MaxGalleryImageSize: 20 * 1024 * 1024,  // 20 MB
-			MaxGalleryVideoSize: 100 * 1024 * 1024, // 100 MB
-			MaxReceiptSize:      5 * 1024 * 1024,   // 5 MB
+			MaxProfileImageSize: 5 * 1024 * 1024,  // 5 MB
+			MaxGroupCoverSize:   10 * 1024 * 1024, // 10 MB
+			MaxGalleryImageSize: 10 * 1024 * 1024, // 10 MiB
+			MaxGalleryVideoSize: 50 * 1024 * 1024, // 50 MiB
+			MaxReceiptSize:      5 * 1024 * 1024,  // 5 MB
 			DefaultPresignedTTL: 15 * time.Minute,
 		},
 		Friendship: FriendshipConst{
