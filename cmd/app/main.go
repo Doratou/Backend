@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/Doratou/Backend/internal/application/adapter"
 	"github.com/Doratou/Backend/internal/application/service"
 	"github.com/Doratou/Backend/internal/application/subscriber"
+	domain_broker "github.com/Doratou/Backend/internal/domain/broker"
 	"github.com/Doratou/Backend/internal/infrastructure/ai"
 	brokerInfra "github.com/Doratou/Backend/internal/infrastructure/broker/rabbitmq"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
@@ -136,7 +138,12 @@ func main() {
 		}
 		cancelSetup()
 	}
-	rmqPublisher := brokerInfra.NewPublisher(rmqConnMgr)
+	// An initial connection failure returns a nil manager. Do not construct a
+	// publisher that would panic when phone OTP tries to use it.
+	var rmqPublisher domain_broker.Publisher
+	if rmqConnMgr != nil {
+		rmqPublisher = brokerInfra.NewPublisher(rmqConnMgr)
+	}
 
 	// 4. Infrastructure Transaction Managers
 	dbTrxManager := database.NewTrxManager(postgresDB)
@@ -229,6 +236,7 @@ func main() {
 			Digits:               cfg.Environment.OTP.Digits,
 			EmailDeliveryEnabled: cfg.Environment.Email.DeliveryEnabled,
 			EmailDeliveryMode:    cfg.Environment.Email.DeliveryMode,
+			SMSConfigured:        strings.TrimSpace(cfg.Environment.SMS.FerzzAccessToken) != "",
 		},
 		cfg.Constant,
 	)

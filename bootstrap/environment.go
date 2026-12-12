@@ -19,6 +19,7 @@ type Environment struct {
 	Seed       SeedConfig    `mapstructure:",squash"`
 	Captcha    CaptchaConfig `mapstructure:",squash"`
 	Email      EmailConfig   `mapstructure:",squash"`
+	SMS        SMSConfig     `mapstructure:",squash"`
 	OAuth      OAuthConfig   `mapstructure:",squash"`
 
 	Invite       InvitationConfig   `mapstructure:",squash"`
@@ -185,6 +186,11 @@ type EmailConfig struct {
 	FontBaseURL             string `mapstructure:"EMAIL_FONT_BASE_URL"`
 }
 
+type SMSConfig struct {
+	FerzzAccessToken string        `mapstructure:"FERZZ_ACCESS_TOKEN" json:"-"`
+	RequestTimeout   time.Duration `mapstructure:"FERZZ_REQUEST_TIMEOUT"`
+}
+
 type CaptchaConfig struct {
 	Enabled bool          `mapstructure:"CAPTCHA_ENABLED"`
 	TTL     time.Duration `mapstructure:"CAPTCHA_TTL"`
@@ -296,6 +302,7 @@ func NewEnvironment() (*Environment, error) {
 	v.SetDefault("WALLET_MOCK_SUCCESS_PERCENT", 75)
 	v.SetDefault("AI_PROVIDER", "avalai")
 	v.SetDefault("AI_REQUEST_TIMEOUT", 4*time.Minute)
+	v.SetDefault("FERZZ_REQUEST_TIMEOUT", 10*time.Second)
 	v.SetDefault("TOKENROUTER_BASE_URL", "https://api.tokenrouter.com/v1")
 	v.SetDefault("TOKENROUTER_MODEL", "deepseek/deepseek-v4.1-flash-1017-free")
 	v.SetDefault("TELEGRAM_QUEUE_TTL", 24*time.Hour)
@@ -329,6 +336,9 @@ func NewEnvironment() (*Environment, error) {
 	}
 	if mode := strings.ToLower(strings.TrimSpace(environment.EventBus.Mode)); mode != "" && mode != "sync" && mode != "async" {
 		return nil, fmt.Errorf("EVENT_BUS_MODE must be sync or async")
+	}
+	if environment.SMS.RequestTimeout <= 0 {
+		return nil, fmt.Errorf("FERZZ_REQUEST_TIMEOUT must be positive")
 	}
 
 	return &environment, nil

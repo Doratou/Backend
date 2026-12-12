@@ -32,6 +32,8 @@ docs {
 
   Validates the OTP code received by the user. The backend automatically determines the channel from the identifier. Upon success, marks the identifier as verified in Redis for a 15-minute registration/login/reset window.
 
+  For SMS OTP, use the same phone identifier supplied to Send OTP (Phone); the executable example below still defaults to email. Phone numbers are normalized only when delivered to Ferzz, so do not switch between `09...` and `+989...` during one send/verify/register/login flow. Verification is performed by Doratou against Redis, not by calling Ferzz. A resend replaces the previous code and successful verification consumes it.
+
   ## Request
 
   | Field | Type | Required | Description |
