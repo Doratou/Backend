@@ -24,6 +24,7 @@ type Dependencies struct {
 	GroupPlanHandler       *handler.GroupPlanHandler
 	PollHandler            *handler.PollHandler
 	ChecklistHandler       *handler.ChecklistHandler
+	GalleryHandler         *handler.GalleryHandler
 	ExpenseHandler         *handler.ExpenseHandler
 	SettlementHandler      *handler.SettlementHandler
 	FinancialReportHandler *handler.FinancialReportHandler
@@ -111,6 +112,9 @@ func New(deps Dependencies) *gin.Engine {
 	}
 	if deps.ChecklistHandler != nil {
 		RegisterChecklistRoutes(v1, deps.ChecklistHandler, authMiddleware)
+	}
+	if deps.GalleryHandler != nil {
+		RegisterGalleryRoutes(v1, deps.GalleryHandler, authMiddleware)
 	}
 
 	if deps.SettlementHandler != nil {
