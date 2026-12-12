@@ -109,6 +109,13 @@ const settlementReceiptVisibility = `EXISTS (SELECT 1 FROM users receipt_caller 
 		AND receipt_member.user_id=@receipt_viewer AND receipt_member.status='ACTIVE' AND receipt_member.left_at IS NULL
 		AND (receipt_payment.status IN ('SUCCESS','REJECT') OR receipt_payment.from_member_id=receipt_member.id OR receipt_payment.to_member_id=receipt_member.id)))`
 
+const galleryAttachmentVisibility = `EXISTS (SELECT 1 FROM users gallery_caller WHERE gallery_caller.id=@receipt_viewer AND gallery_caller.status='ACTIVE' AND gallery_caller.deleted_at IS NULL)
+ AND EXISTS (SELECT 1 FROM groups gallery_group JOIN group_members gallery_member ON gallery_member.group_id=gallery_group.id
+ WHERE gallery_group.id=attachments.group_id AND gallery_group.deleted_at IS NULL AND gallery_member.user_id=@receipt_viewer AND gallery_member.status='ACTIVE' AND gallery_member.left_at IS NULL)
+ AND ((attachments.uploaded_by_user_id=@receipt_viewer AND NOT EXISTS (SELECT 1 FROM gallery_media gm WHERE gm.attachment_id=attachments.id OR gm.preview_attachment_id=attachments.id))
+ OR EXISTS (SELECT 1 FROM gallery_media gm JOIN gallery_albums ga ON ga.id=gm.album_id AND ga.deleted_at IS NULL
+ WHERE (gm.attachment_id=attachments.id OR gm.preview_attachment_id=attachments.id) AND gm.deleted_at IS NULL AND ga.group_id=attachments.group_id))`
+
 func (r *attachmentRepository) FindAccessibleByIDs(ctx context.Context, userID int64, ids []int64) ([]*entity.Attachment, error) {
 	attachments := make([]*entity.Attachment, 0)
 	if len(ids) == 0 {
@@ -116,7 +123,8 @@ func (r *attachmentRepository) FindAccessibleByIDs(ctx context.Context, userID i
 	}
 	err := r.getDB(ctx).Where("attachments.id IN ?", ids).Where(`((attachments.type = 'EXPENSE_RECEIPT' AND (`+expenseReceiptVisibility+`))
 		OR (attachments.type = 'SETTLEMENT_RECEIPT' AND (`+settlementReceiptVisibility+`))
-		OR (attachments.type NOT IN ('EXPENSE_RECEIPT','SETTLEMENT_RECEIPT') AND (attachments.is_public = TRUE OR attachments.uploaded_by_user_id = @receipt_viewer
+		OR (attachments.type IN ('GALLERY_IMAGE','GALLERY_VIDEO') AND (`+galleryAttachmentVisibility+`))
+		OR (attachments.type NOT IN ('EXPENSE_RECEIPT','SETTLEMENT_RECEIPT','GALLERY_IMAGE','GALLERY_VIDEO') AND (attachments.is_public = TRUE OR attachments.uploaded_by_user_id = @receipt_viewer
 		OR EXISTS (SELECT 1 FROM group_members access_member WHERE access_member.group_id = attachments.group_id AND access_member.user_id = @receipt_viewer AND access_member.status = 'ACTIVE' AND access_member.left_at IS NULL))))`, sql.Named("receipt_viewer", userID)).Find(&attachments).Error
 	if err != nil {
 		return nil, exception.Wrap(exception.ErrInternal, err)
@@ -229,9 +237,9 @@ func (r *attachmentRepository) FindByType(ctx context.Context, attachmentType en
 func (r *attachmentRepository) List(ctx context.Context, filter domain_repo.AttachmentFilter, pagination domain_repo.Pagination) ([]*entity.Attachment, int64, error) {
 	db := r.getDB(ctx).Model(&entity.Attachment{})
 	if filter.ReceiptViewerUserID == nil {
-		db = db.Where("attachments.type NOT IN ?", []enum.AttachmentType{enum.AttachmentTypeExpenseReceipt, enum.AttachmentTypeSettlementReceipt})
+		db = db.Where("attachments.type NOT IN ?", []enum.AttachmentType{enum.AttachmentTypeExpenseReceipt, enum.AttachmentTypeSettlementReceipt, enum.AttachmentTypeGalleryImage, enum.AttachmentTypeGalleryVideo})
 	} else {
-		db = db.Where("(attachments.type NOT IN ('EXPENSE_RECEIPT','SETTLEMENT_RECEIPT') OR (attachments.type='EXPENSE_RECEIPT' AND ("+expenseReceiptVisibility+")) OR (attachments.type='SETTLEMENT_RECEIPT' AND ("+settlementReceiptVisibility+")))", sql.Named("receipt_viewer", *filter.ReceiptViewerUserID))
+		db = db.Where("(attachments.type NOT IN ('EXPENSE_RECEIPT','SETTLEMENT_RECEIPT','GALLERY_IMAGE','GALLERY_VIDEO') OR (attachments.type IN ('GALLERY_IMAGE','GALLERY_VIDEO') AND ("+galleryAttachmentVisibility+")) OR (attachments.type='EXPENSE_RECEIPT' AND ("+expenseReceiptVisibility+")) OR (attachments.type='SETTLEMENT_RECEIPT' AND ("+settlementReceiptVisibility+")))", sql.Named("receipt_viewer", *filter.ReceiptViewerUserID))
 	}
 
 	if filter.PreloadRelations {
