@@ -56,7 +56,7 @@ func (r *financialReportRepository) ListMembers(ctx context.Context, groupID int
 }
 
 func preloadFinancialUser(db *gorm.DB) *gorm.DB {
-	return db.Unscoped().Select("id", "name", "avatar_attachment_id")
+	return db.Unscoped().Select("id", "name", "status", "avatar_attachment_id", "card_number", "card_visibility")
 }
 
 func (r *financialReportRepository) ListConfirmedSettlements(ctx context.Context, groupID int64) ([]domainDB.ConfirmedSettlementReportEdge, error) {
