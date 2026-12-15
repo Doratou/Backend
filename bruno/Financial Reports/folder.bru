@@ -31,7 +31,7 @@ docs {
   | `SETTLING` | Yes | Available under the settlement rules. |
   | `CLOSED` | Yes | Disabled. |
   
-  Amounts are integer toman. Use membership IDs for graph arrows and settlement recipients. An account's user ID is used for profile endpoints.
+  Amounts are integer toman. Use membership IDs for graph arrows and settlement recipients. An account's user ID is used for profile endpoints. Member profile objects may optionally include `card_number` (`omitempty`) when the user has configured one and `card_visibility` (`PRIVATE` for accepted friends, `PUBLIC` for everyone) allows the viewer to see it; this is a non-binding preferred transfer hint and never restricts or enforces how external settlements are paid.
   
   ## Expense shares and current settlement
   

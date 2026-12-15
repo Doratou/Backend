@@ -110,6 +110,7 @@ docs {
         "user_id": 132,
         "name": "Sara",
         "avatar_url": null,
+        "card_number": "6037997512345670",
         "is_former_member": false
       },
       "amount_toman": 200000,
@@ -184,6 +185,7 @@ docs {
   | `user_id` | `integer` | Global user ID. |
   | `name` | `string` | Display name, or an empty string when unavailable. |
   | `avatar_url` | `string \| null` | Signed avatar URL when available. |
+  | `card_number` | `string` | Optional (`omitempty`). 16-digit preferred bank card number when set and permitted by `card_visibility`. Strictly a convenience hint; not enforced on payment creation. |
   | `is_former_member` | `boolean` | True if this specific sender or recipient is no longer an active member of this group. |
 
   Copy `data.id` into `settlementId` for Get, Confirm, Reject or Delete.

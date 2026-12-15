@@ -89,7 +89,8 @@ docs {
             "id": 2,
             "name": "Default Admin",
             "avatar_attachment_id": 501,
-            "avatar_url": "https://storage.example.com/avatars/profile.png?signature=example"
+            "avatar_url": "https://storage.example.com/avatars/profile.png?signature=example",
+            "card_number": "6037997512345670"
           },
           "friends_since": "2026-10-29T10:05:00Z",
           "mutual_group_count": 3
@@ -111,7 +112,7 @@ docs {
   | Field | Meaning |
   | --- | --- |
   | `data.items[].friendship_id` | Relationship ID used by Remove Friend and List Mutual Groups. |
-  | `data.items[].user` | Public summary: id (other user ID), name, avatar_attachment_id (integer or null), avatar_url (string or null). |
+  | `data.items[].user` | Public summary: id (other user ID), name, avatar_attachment_id (integer or null), avatar_url (string or null), and optional `card_number` (`omitempty`, present for `PRIVATE` or `PUBLIC` card visibility; omitted for `FULL_PRIVATE` or unset). |
   | `data.items[].friends_since` | Acceptance timestamp (responded_at), or null on legacy data. |
   | `data.items[].mutual_group_count` | Number of non-deleted groups where both users have an active membership. Includes `ACTIVE`, `SETTLING`, and `CLOSED` groups. Returns 0 when they share none. |
   | `data.pagination` | page and limit describe this page; total counts all matching friendships. |
