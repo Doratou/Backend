@@ -52,7 +52,7 @@ docs {
   
   `POST /api/v1/groups/{groupID}/hamyar/trip-suggestions` — requires a Bearer access token and the requester must own the group. `groupID` is the positive integer ID of the group for which the checklist is being generated.
   
-  Generates a Persian packing and preparation checklist using destination details, dates, group size, trip preferences, companions, activities, optional notes, weather data when available, and the group's existing checklist (to avoid duplicate suggestions). Each suggested item is classified as `GROUP` or `PERSONAL` to match the group's checklist model. The result is saved as a trip suggestion in the group and returned to the caller. The request is sent to the configured AI chat-completions provider (`AI_PROVIDER`: `avalai` or `tokenrouter`).
+  Enqueues an asynchronous trip suggestion job to RabbitMQ (`q.hamyar.classic`) to generate a Persian packing and preparation checklist using destination details, dates, group size, trip preferences, companions, activities, optional notes, weather data when available, and the group's existing checklist (to avoid duplicate suggestions). Each suggested item is classified as `GROUP` or `PERSONAL` to match the group's checklist model. Only one `PENDING` or `PROCESSING` request is allowed per group at a time. When the worker finishes (`COMPLETED` or `FAILED`), the result is saved to the suggestion record and a `hamyar.trip_suggestion_ready` notification (both persistent in `notifications` and real-time via WebSocket) is dispatched to the requesting group owner.
   
   ## Request
   
@@ -86,34 +86,22 @@ docs {
   
   ## Successful response
   
-  **`200 OK`** — response fields:
+  **`202 Accepted`** — response uses the standard `{ "success": true, "data": ... }` envelope:
   
   | Field | Type | Description |
   | --- | --- | --- |
-  | `summary` | `string` | Short Persian summary of the suggestions. |
-  | `items` | `object[]` | Suggested items, with `name`, `type`, `priority`, and `reason`. |
-  | `items[].name` | `string` | Suggested item name. |
-  | `items[].type` | `string` | Checklist item scope: `GROUP` (shared/group item) or `PERSONAL` (per-member item). |
-  | `items[].priority` | `string` | One of `ضروری`, `پیشنهادی`, or `اختیاری`. |
-  | `items[].reason` | `string` | Reason for including the item. |
+  | `id` | `integer` | Newly created suggestion record ID. Poll `GET /api/v1/groups/{groupID}/hamyar/trip-suggestions/{id}` or listen for the `hamyar.trip_suggestion_ready` WebSocket event. |
+  | `status` | `string` | Initial job status (`PENDING`). |
+  | `created_at` | `string` | Creation timestamp in the server's serialized time format. |
   
   ```json
   {
-    "summary": "برای سفر طبیعت‌گردی رامسر این وسایل را آماده کنید.",
-    "items": [
-      {
-        "name": "کفش مناسب پیاده‌روی",
-        "type": "PERSONAL",
-        "priority": "ضروری",
-        "reason": "برای مسیرهای طبیعت‌گردی راحتی و ایمنی بیشتری فراهم می‌کند."
-      },
-      {
-        "name": "جعبه کمک‌های اولیه",
-        "type": "GROUP",
-        "priority": "ضروری",
-        "reason": "برای استفاده‌ی مشترک اعضای گروه در طول سفر لازم است."
-      }
-    ]
+    "success": true,
+    "data": {
+      "id": 48,
+      "status": "PENDING",
+      "created_at": "2026-12-07T13:15:00Z"
+    }
   }
   ```
   
@@ -123,9 +111,9 @@ docs {
   - `401` — access token is missing or invalid.
   - `403` — requester is not the owner of the specified group.
   - `404` — the specified group does not exist.
+  - `409` — either `GROUP_HAMYAR_QUOTA` (plan/quota unavailable) or a trip suggestion request is already `PENDING`/`PROCESSING` for this group.
   - `422` — `city_name` is empty, exceeds 60 characters, or contains disallowed characters; `notes` exceeds 250 characters; date format/order is invalid, a trip date is before today or more than 14 days ahead, or the trip is longer than 60 days. For a date outside the forecast window, the `error` field explains that `start_date` and `end_date` must be between today and the latest supported forecast date.
-  - `502` — AI provider is unavailable or returns an invalid/unsafe response (including malformed JSON, unknown fields, or blocked content such as URLs, HTML tags, or prompt leaks).
-  - `500` — unexpected server error.
+  - `500` — unexpected server error or failure to enqueue the job.
   
   Example `422` response when a requested date falls outside the forecast window (the displayed latest date is calculated at request time):
   
@@ -141,5 +129,5 @@ docs {
   - Both trip dates are validated before requesting weather or generating a checklist: they must be today or later, and neither may be more than 14 days after today. The latest accepted date is inclusive.
   - Up to 200 existing items from the group's checklist (`title` and `type`) are included in the AI prompt (`existing_checklist`), and any exact/normalized duplicates of existing checklist items or repeated items in the model output are filtered out before saving and returning the response.
   - Daily weather data is requested from Open-Meteo for the trip dates and added to the AI prompt when available. If weather data is missing or incomplete, the model is instructed not to guess weather conditions.
-  - Prompt-injection & output safety rules (`prompt_version: v3`): user inputs, existing checklist items, and weather data are serialized as a pure JSON payload separate from system instructions; model responses are strictly decoded (`DisallowUnknownFields`), normalized (`type` defaults to `GROUP` if unrecognized), capped in length (`summary` <= 400 chars, item `name` <= 80 chars, item `reason` <= 200 chars, max 25 items), and rejected (`502`) if they contain URLs, HTML/script tags, or system-prompt leaks.
+  - Prompt-injection & output safety rules (`prompt_version: v3`): user inputs, existing checklist items, and weather data are serialized as a pure JSON payload separate from system instructions; model responses are strictly decoded (`DisallowUnknownFields`), normalized (`type` defaults to `GROUP` if unrecognized), capped in length (`summary` <= 400 chars, item `name` <= 80 chars, item `reason` <= 200 chars, max 25 items), and mark the job `FAILED` if they contain URLs, HTML/script tags, or system-prompt leaks.
 }

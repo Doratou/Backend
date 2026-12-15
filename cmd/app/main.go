@@ -289,9 +289,6 @@ func main() {
 	if err != nil {
 		log.Fatalf("initialize AI client: %v", err)
 	}
-	tripSuggestionService := service.NewTripSuggestionService(
-		llmClient, weatherService, tripSuggestionRepo, checklistRepo, aiModel, groupPlanService, dbTrxManager,
-	)
 	settlementService := service.NewSettlementService(settlementRepo, financialReportRepo, userRepo, dbTrxManager, attachmentService, groupPlanService)
 	expenseService := service.NewExpenseService(expenseRepo, userRepo, dbTrxManager, attachmentService)
 	readTrxManager := database.NewReadSnapshotTrxManager(postgresDB)
@@ -350,6 +347,10 @@ func main() {
 			StandardTTL: cfg.Environment.Notification.StandardTTL,
 			NormalTTL:   cfg.Environment.Notification.NormalTTL,
 		},
+	)
+
+	tripSuggestionService := service.NewTripSuggestionService(
+		llmClient, weatherService, tripSuggestionRepo, checklistRepo, aiModel, groupPlanService, dbTrxManager, rmqPublisher, notificationService,
 	)
 
 	// Decorate domain services with real-time & persistent event notification dispatching.

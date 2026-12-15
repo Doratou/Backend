@@ -46,6 +46,13 @@ func (t *Topology) SetupDoratouTopology(ctx context.Context, emailTTL, smsTTL, d
 			routingKey: domain_broker.SMSRoutingKey,
 			ttl:        smsTTL,
 		},
+		{
+			mainQueue:  domain_broker.HamyarQueue,
+			retryQueue: domain_broker.HamyarRetryQueue,
+			dlqQueue:   domain_broker.HamyarDLQ,
+			routingKey: domain_broker.HamyarRoutingKey,
+			ttl:        0,
+		},
 	}
 
 	for _, ch := range channels {
