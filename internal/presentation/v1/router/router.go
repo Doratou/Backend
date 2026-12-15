@@ -80,6 +80,8 @@ func New(deps Dependencies) *gin.Engine {
 		plans.GET("/plan", deps.GroupPlanHandler.Get)
 		plans.POST("/premium/quote", deps.GroupPlanHandler.Quote)
 		plans.POST("/premium/purchases", deps.GroupPlanHandler.Purchase)
+		plans.GET("/premium/payments", deps.GroupPlanHandler.ListPremiumPayments)
+		plans.POST("/premium/payments/share", deps.GroupPlanHandler.SharePremiumPayments)
 	}
 	RegisterAuthRoutes(v1, deps.AuthHandler, authMiddleware, captchaMiddleware)
 	if deps.UserHandler != nil {

@@ -47,7 +47,7 @@ docs {
 
   List items and Get/Create/Update return the same expense structure. shares[].value is the configured input value for that method; share_amount_toman is its final computed amount. my_share_amount_toman is zero when excluded. can_edit/can_delete are false for another active member and for every member of a frozen group. Receipt IDs, metadata and ready-to-use access_url values are returned in attachment_ids/attachments. Participant responses also include avatar_url; unavailable or inaccessible avatars use null.
 
-  PUT is a full replacement of title, description, total_amount_toman, split_type and shares. Omitted/null description clears it; omitted/null occurred_at preserves it. Do not send a payer ID, creator ID, group ID or expense_type. New expenses use expense_type=NORMAL; NORMAL/PREMIUM is distinct from EQUAL/EXACT/PERCENTAGE/WEIGHTED.
+  PUT is a full replacement of title, description, total_amount_toman, split_type and shares. Omitted/null description clears it; omitted/null occurred_at preserves it. Do not send a payer ID, creator ID, group ID or expense_type. New expenses use expense_type=NORMAL. The Group Premium sharing action creates and updates PREMIUM expenses. Those expenses return can_edit=false and can_delete=false; NORMAL/PREMIUM is distinct from EQUAL/EXACT/PERCENTAGE/WEIGHTED.
 
   All expense and share writes are transactional. Invalid updates cannot partially change allocations. Concurrent PUTs produce one complete set, never a mix; the last applied update wins. This version has no optimistic version check or POST idempotency key. Prevent duplicate form submissions in the client. Deletion soft-deletes the expense, shares, and linked expense receipts together and releases the receipts' group storage quota.
 

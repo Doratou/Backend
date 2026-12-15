@@ -23,10 +23,11 @@ type settlementService struct {
 	users    domainDB.UserRepository
 	trx      database.TrxManager
 	urls     adapter.AttachmentURLResolver
+	plans    *GroupPlanService
 }
 
-func NewSettlementService(repo domainDB.SettlementRepository, balances domainDB.FinancialBalanceRepository, users domainDB.UserRepository, trx database.TrxManager, urls adapter.AttachmentURLResolver) adapter.SettlementService {
-	return &settlementService{repo: repo, balances: balances, users: users, trx: trx, urls: urls}
+func NewSettlementService(repo domainDB.SettlementRepository, balances domainDB.FinancialBalanceRepository, users domainDB.UserRepository, trx database.TrxManager, urls adapter.AttachmentURLResolver, plans *GroupPlanService) adapter.SettlementService {
+	return &settlementService{repo: repo, balances: balances, users: users, trx: trx, urls: urls, plans: plans}
 }
 
 func (s *settlementService) withGroup(ctx context.Context, userID, groupID int64, write bool, fn func(context.Context, *entity.Group, *entity.GroupMember) error) error {
@@ -295,6 +296,9 @@ func (s *settlementService) respond(ctx context.Context, userID, groupID, id int
 		if err := s.repo.Respond(tx, groupID, id, status, legs); err != nil {
 			return err
 		}
+		if err := s.plans.closeGroupIfSettled(tx, group); err != nil {
+			return err
+		}
 		stored, err := s.repo.FindByID(tx, groupID, id, false)
 		if err != nil {
 			return err
@@ -312,8 +316,11 @@ func (s *settlementService) respond(ctx context.Context, userID, groupID, id int
 }
 
 func (s *settlementService) Delete(ctx context.Context, userID, groupID, id int64) error {
-	return s.withPending(ctx, userID, groupID, id, false, func(tx context.Context, _ *entity.Group, _ *entity.GroupMember, _ *entity.Settlement) error {
-		return s.repo.DeletePending(tx, groupID, id)
+	return s.withPending(ctx, userID, groupID, id, false, func(tx context.Context, group *entity.Group, _ *entity.GroupMember, _ *entity.Settlement) error {
+		if err := s.repo.DeletePending(tx, groupID, id); err != nil {
+			return err
+		}
+		return s.plans.closeGroupIfSettled(tx, group)
 	})
 }
 

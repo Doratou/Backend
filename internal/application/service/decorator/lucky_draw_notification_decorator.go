@@ -130,3 +130,7 @@ func (d *luckyDrawNotificationDecorator) Get(ctx context.Context, userID, groupI
 func (d *luckyDrawNotificationDecorator) Update(ctx context.Context, userID, groupID, drawID int64, req dto.UpdateLuckyDrawRequest) (*dto.LuckyDrawResponse, error) {
 	return d.next.Update(ctx, userID, groupID, drawID, req)
 }
+
+func (d *luckyDrawNotificationDecorator) Delete(ctx context.Context, userID, groupID, drawID int64) error {
+	return d.next.Delete(ctx, userID, groupID, drawID)
+}

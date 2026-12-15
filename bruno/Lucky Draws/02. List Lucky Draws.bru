@@ -31,9 +31,9 @@ docs {
 
   Lists this group's non-deleted draws with pagination. For the current shared wheel use status=DRAFT with limit=1, then fetch its details to obtain candidates. For history use status=COMPLETED. The saved request has the status filter disabled, so it includes both states by default.
 
-  Every endpoint requires a valid Bearer access token, an ACTIVE account and ACTIVE membership in the specified group. All active members can see the shared draft/history and run the draw. Only the original creator can edit; a group owner or system admin has no editing override. The group must be ACTIVE for Create, Update and Run. Draws in `SETTLING` or `CLOSED` groups remain readable with `is_frozen=true`.
+  Every endpoint requires a valid Bearer access token, an ACTIVE account and ACTIVE membership in the specified group. All active members can see the shared draft/history and run the draw. Only the original creator can edit; a group owner or system admin has no editing override. The group must be ACTIVE for Create, Update, Run and Delete. Draws in `SETTLING` or `CLOSED` groups remain readable with `is_frozen=true`.
 
-  A group has at most one non-deleted DRAFT. Completing it makes room for a new draft. There are no delete, cancel, reset or new-winner rerun routes. Run retries return the original result and completed_at while the group is active. Update and Run lock the same row; concurrent Run calls cannot store different winners. Always animate using the final candidates and zero-based result.index returned by Run.
+  A group has at most one non-deleted DRAFT. Completing or deleting it makes room for a new draft. The creator or current group owner may delete a DRAFT. Completed draws remain in history. Run retries return the original result and completed_at while the group is active. Update, Run and Delete lock the same row; concurrent Run calls cannot store different winners. Always animate using the final candidates and zero-based result.index returned by Run.
 
   Rows are ordered by COALESCE(completed_at, created_at) descending, then ID descending. COMPLETED history is therefore ordered by actual execution time, not draft creation time. A DRAFT item has result=null and completed_at=null. No draft returns items=[] for status=DRAFT; no placeholder draw is created.
 
