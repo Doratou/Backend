@@ -42,6 +42,7 @@ type FriendshipUserResponse struct {
 	Name               string  `json:"name"`
 	AvatarAttachmentID *int64  `json:"avatar_attachment_id"`
 	AvatarURL          *string `json:"avatar_url"`
+	CardNumber         *string `json:"card_number,omitempty"`
 }
 
 type FriendRequestListItem struct {

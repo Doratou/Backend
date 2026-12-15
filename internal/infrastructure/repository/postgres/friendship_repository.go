@@ -110,6 +110,35 @@ func (r *friendshipRepository) FindFriends(ctx context.Context, userID int64, li
 	return r.findAll(db, limit, offset)
 }
 
+func (r *friendshipRepository) FindAcceptedFriendIDs(ctx context.Context, userID int64, targetUserIDs []int64) (map[int64]bool, error) {
+	result := make(map[int64]bool)
+	if userID <= 0 || len(targetUserIDs) == 0 {
+		return result, nil
+	}
+
+	var rows []struct {
+		RequesterUserID int64
+		ReceiverUserID  int64
+	}
+	err := r.getDB(ctx).Model(&entity.Friendship{}).
+		Select("requester_user_id, receiver_user_id").
+		Where("status = ?", enum.FriendshipStatusAccepted).
+		Where("(requester_user_id = ? AND receiver_user_id IN ?) OR (receiver_user_id = ? AND requester_user_id IN ?)",
+			userID, targetUserIDs, userID, targetUserIDs).
+		Scan(&rows).Error
+	if err != nil {
+		return nil, exception.Wrap(exception.ErrInternal, err)
+	}
+	for _, row := range rows {
+		if row.RequesterUserID == userID {
+			result[row.ReceiverUserID] = true
+		} else {
+			result[row.RequesterUserID] = true
+		}
+	}
+	return result, nil
+}
+
 func (r *friendshipRepository) CountMutualGroups(ctx context.Context, userID int64, friendIDs []int64) (map[int64]int64, error) {
 	if len(friendIDs) == 0 {
 		return nil, nil

@@ -25,10 +25,11 @@ type financialReportService struct {
 	readTrx database.TrxManager
 	urls    adapter.AttachmentURLResolver
 	plans   domainDB.GroupPlanRepository
+	friends domainDB.FriendshipRepository
 }
 
-func NewFinancialReportService(repo domainDB.FinancialReportRepository, users domainDB.UserRepository, readTrx database.TrxManager, urls adapter.AttachmentURLResolver, plans domainDB.GroupPlanRepository) adapter.FinancialReportService {
-	return &financialReportService{repo: repo, users: users, readTrx: readTrx, urls: urls, plans: plans}
+func NewFinancialReportService(repo domainDB.FinancialReportRepository, users domainDB.UserRepository, readTrx database.TrxManager, urls adapter.AttachmentURLResolver, plans domainDB.GroupPlanRepository, friends domainDB.FriendshipRepository) adapter.FinancialReportService {
+	return &financialReportService{repo: repo, users: users, readTrx: readTrx, urls: urls, plans: plans, friends: friends}
 }
 
 func (s *financialReportService) readGroup(ctx context.Context, userID, groupID int64, read func(context.Context, dto.FinancialReportContext, *entity.Group) error) error {
@@ -354,10 +355,18 @@ func (s *financialReportService) settlementPositions(ctx context.Context, groupI
 
 func (s *financialReportService) memberProfiles(ctx context.Context, userID int64, members []entity.GroupMember) (map[int64]dto.FinancialReportMember, error) {
 	ids := make([]int64, 0, len(members))
+	users := make([]*entity.User, 0, len(members))
 	for _, member := range members {
-		if member.User != nil && member.User.AvatarAttachmentID != nil {
-			ids = append(ids, *member.User.AvatarAttachmentID)
+		if member.User != nil {
+			users = append(users, member.User)
+			if member.User.AvatarAttachmentID != nil {
+				ids = append(ids, *member.User.AvatarAttachmentID)
+			}
 		}
+	}
+	cardNumbers, err := resolveVisibleCardNumbers(ctx, userID, users, s.friends)
+	if err != nil {
+		return nil, err
 	}
 	var urls map[int64]string
 	if len(ids) > 0 {
@@ -373,6 +382,7 @@ func (s *financialReportService) memberProfiles(ctx context.Context, userID int6
 		profile := dto.FinancialReportMember{MemberID: member.ID, UserID: member.UserID, IsFormerMember: !activeSettlementMember(&member)}
 		if member.User != nil {
 			profile.Name = member.User.Name
+			profile.CardNumber = cardNumbers[member.UserID]
 			if member.User.AvatarAttachmentID != nil {
 				if url := urls[*member.User.AvatarAttachmentID]; url != "" {
 					profile.AvatarURL = &url

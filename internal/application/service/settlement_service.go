@@ -26,12 +26,13 @@ type settlementService struct {
 	trx      database.TrxManager
 	urls     adapter.AttachmentURLResolver
 	plans    *GroupPlanService
+	friends  domainDB.FriendshipRepository
 	eventPub event.Publisher
 }
 
-func NewSettlementService(repo domainDB.SettlementRepository, balances domainDB.FinancialBalanceRepository, users domainDB.UserRepository, trx database.TrxManager, urls adapter.AttachmentURLResolver, plans *GroupPlanService, eventPub event.Publisher) adapter.SettlementService {
+func NewSettlementService(repo domainDB.SettlementRepository, balances domainDB.FinancialBalanceRepository, users domainDB.UserRepository, trx database.TrxManager, urls adapter.AttachmentURLResolver, plans *GroupPlanService, friends domainDB.FriendshipRepository, eventPub event.Publisher) adapter.SettlementService {
 	event.Register(eventPub, event.SettlementCreated{})
-	return &settlementService{repo: repo, balances: balances, users: users, trx: trx, urls: urls, plans: plans, eventPub: eventPub}
+	return &settlementService{repo: repo, balances: balances, users: users, trx: trx, urls: urls, plans: plans, friends: friends, eventPub: eventPub}
 }
 
 func (s *settlementService) withGroup(ctx context.Context, userID, groupID int64, write bool, fn func(context.Context, *entity.Group, *entity.GroupMember) error) error {
@@ -372,17 +373,25 @@ func addBalanceWarning(payment *entity.Settlement, revision string, response *dt
 
 func (s *settlementService) resolveURLs(ctx context.Context, userID int64, payments []*entity.Settlement, responses []*dto.SettlementResponse) error {
 	ids := make([]int64, 0)
+	users := make([]*entity.User, 0, len(payments)*2)
 	for _, p := range payments {
 		for _, att := range p.Attachments {
 			ids = append(ids, att.ID)
 		}
 		for _, m := range []*entity.GroupMember{p.FromMember, p.ToMember} {
-			if m != nil && m.User != nil && m.User.AvatarAttachmentID != nil {
-				ids = append(ids, *m.User.AvatarAttachmentID)
+			if m != nil && m.User != nil {
+				users = append(users, m.User)
+				if m.User.AvatarAttachmentID != nil {
+					ids = append(ids, *m.User.AvatarAttachmentID)
+				}
 			}
 		}
 	}
 	urls, err := s.urls.ResolveAccessURLs(ctx, userID, ids)
+	if err != nil {
+		return err
+	}
+	cardNumbers, err := resolveVisibleCardNumbers(ctx, userID, users, s.friends)
 	if err != nil {
 		return err
 	}
@@ -396,9 +405,12 @@ func (s *settlementService) resolveURLs(ctx context.Context, userID int64, payme
 			source *entity.GroupMember
 			target *dto.SettlementMemberResponse
 		}{{payments[i].FromMember, &res.FromMember}, {payments[i].ToMember, &res.ToMember}} {
-			if pair.source != nil && pair.source.User != nil && pair.source.User.AvatarAttachmentID != nil {
-				if url := urls[*pair.source.User.AvatarAttachmentID]; url != "" {
-					pair.target.AvatarURL = &url
+			if pair.source != nil && pair.source.User != nil {
+				pair.target.CardNumber = cardNumbers[pair.source.User.ID]
+				if pair.source.User.AvatarAttachmentID != nil {
+					if url := urls[*pair.source.User.AvatarAttachmentID]; url != "" {
+						pair.target.AvatarURL = &url
+					}
 				}
 			}
 		}

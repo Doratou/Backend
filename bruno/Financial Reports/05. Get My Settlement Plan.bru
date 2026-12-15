@@ -87,6 +87,7 @@ docs {
             "user_id": 132,
             "name": "Sara",
             "avatar_url": null,
+            "card_number": "6037997512345670",
             "is_former_member": false
           }
         }
@@ -167,6 +168,7 @@ docs {
   | `user_id` | Integer. Account ID for the user profile API. |
   | `name` | String. Current display name. |
   | `avatar_url` | Temporary URL or null. Missing or inaccessible avatars and storage signing failures produce null. Render a fallback for null and refetch if the URL expires. |
+  | `card_number` | Optional (`omitempty`). 16-digit preferred bank card number when set and permitted by `card_visibility` (`PRIVATE` for accepted friends, `PUBLIC` for everyone). Non-binding transfer hint only. |
   | `is_former_member` | Always false for current settlement participants. |
 
   ### Empty result

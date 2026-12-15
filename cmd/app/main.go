@@ -284,7 +284,7 @@ func main() {
 		cfg.Constant,
 		groupPlanRepo,
 	)
-	var groupService adapter.GroupService = service.NewGroupService(groupRepo, attachmentRepo, attachmentService, groupPlanService, eventBus)
+	var groupService adapter.GroupService = service.NewGroupService(groupRepo, attachmentRepo, attachmentService, groupPlanService, friendshipRepo, eventBus)
 	var inviteService adapter.InviteService = service.NewInviteService(groupRepo, inviteRepo, friendshipRepo, userRepo, passwordHasher, cfg.Environment.Invite.SecretKey, cfg.Environment.Invite.DirectInviteRejectCooldown, eventBus)
 	pollService := service.NewPollService(pollRepo, userRepo, dbTrxManager, eventBus)
 	luckyDrawService := service.NewLuckyDrawService(luckyDrawRepo, userRepo, dbTrxManager, randomInfra.NewCryptoGenerator(), eventBus)
@@ -300,14 +300,14 @@ func main() {
 	if err != nil {
 		log.Fatalf("initialize AI client: %v", err)
 	}
-	settlementService := service.NewSettlementService(settlementRepo, financialReportRepo, userRepo, dbTrxManager, attachmentService, groupPlanService, eventBus)
+	settlementService := service.NewSettlementService(settlementRepo, financialReportRepo, userRepo, dbTrxManager, attachmentService, groupPlanService, friendshipRepo, eventBus)
 	expenseService := service.NewExpenseService(expenseRepo, userRepo, dbTrxManager, attachmentService)
 	readTrxManager := database.NewReadSnapshotTrxManager(postgresDB)
 	walletCfg := cfg.Environment.Wallet
 	walletService := service.NewWalletService(walletRepo, userRepo, tokenPriceRepo, dbTrxManager, readTrxManager, randomInfra.NewCryptoGenerator(), service.WalletServiceConfig{
 		MockRandomEnabled: walletCfg.MockRandomEnabled, MockSuccessPercent: walletCfg.MockSuccessPercent,
 	})
-	financialReportService := service.NewFinancialReportService(financialReportRepo, userRepo, readTrxManager, attachmentService, groupPlanRepo)
+	financialReportService := service.NewFinancialReportService(financialReportRepo, userRepo, readTrxManager, attachmentService, groupPlanRepo, friendshipRepo)
 	checklistService := service.NewChecklistService(checklistRepo, dbTrxManager, readTrxManager, attachmentService, eventBus)
 	friendshipService := service.NewFriendshipService(
 		friendshipRepo,
@@ -324,6 +324,7 @@ func main() {
 
 	userService := service.NewUserService(
 		userRepo,
+		friendshipRepo,
 		attachmentService,
 		otpService,
 		tokenRepo,

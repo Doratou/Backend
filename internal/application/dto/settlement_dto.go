@@ -28,6 +28,7 @@ type SettlementMemberResponse struct {
 	UserID         int64   `json:"user_id"`
 	Name           string  `json:"name"`
 	AvatarURL      *string `json:"avatar_url"`
+	CardNumber     *string `json:"card_number,omitempty"`
 	IsFormerMember bool    `json:"is_former_member"`
 }
 

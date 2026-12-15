@@ -15,13 +15,19 @@ auth:bearer {
 }
 
 docs {
+  # Get My Profile
+
   **Method:** `GET`
   **Endpoint:** `/api/v1/users/me`
   **Auth:** Required
 
   ## Description
 
-  Retrieves the authenticated user's account details and friend code.
+  Retrieves the authenticated user's account details, friend code, and bank card settings (`card_visibility` and optional `card_number`). `card_number` is omitted when unset.
+
+  ## Request
+
+  Send no request body.
 
   ## Response
 
@@ -37,6 +43,8 @@ docs {
       "phone": "+989123456789",
       "is_email_verified": true,
       "is_phone_verified": false,
+      "card_number": "6037997512345670",
+      "card_visibility": "PRIVATE",
       "avatar_attachment_id": null,
       "system_role": "USER",
       "status": "ACTIVE",

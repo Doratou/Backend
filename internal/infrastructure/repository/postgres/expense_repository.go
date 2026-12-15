@@ -167,7 +167,7 @@ func (r *expenseRepository) FindParticipants(ctx context.Context, groupID int64,
 		return nil, 0, expensePersistenceError(err)
 	}
 	members := make([]*entity.GroupMember, 0)
-	err := query.Preload("User", func(db *gorm.DB) *gorm.DB { return db.Unscoped().Select("id", "name", "avatar_attachment_id") }).
+	err := query.Preload("User", preloadFinancialUser).
 		Order("id ASC").Limit(limit).Offset(offset).Find(&members).Error
 	if err != nil {
 		return nil, 0, expensePersistenceError(err)

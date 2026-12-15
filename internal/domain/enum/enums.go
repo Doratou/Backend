@@ -495,3 +495,21 @@ const (
 type WalletRewardCode string
 
 const WalletRewardProfileCompletion WalletRewardCode = "PROFILE_COMPLETION"
+
+// CardVisibility enum values: "FULL_PRIVATE", "PRIVATE", "PUBLIC".
+type CardVisibility string
+
+const (
+	CardVisibilityFullPrivate CardVisibility = "FULL_PRIVATE"
+	CardVisibilityPrivate     CardVisibility = "PRIVATE"
+	CardVisibilityPublic      CardVisibility = "PUBLIC"
+)
+
+func (v CardVisibility) IsValid() bool {
+	switch v {
+	case CardVisibilityFullPrivate, CardVisibilityPrivate, CardVisibilityPublic:
+		return true
+	default:
+		return false
+	}
+}

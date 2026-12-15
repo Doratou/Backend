@@ -162,7 +162,7 @@ func TestGroupService_KickAndLeave_Publishes(t *testing.T) {
 	}
 	bus := newSyncBus()
 	var captured []capturedPubEvent
-	svc := NewGroupService(repo, nil, pubTestURLResolver{}, nil, bus)
+	svc := NewGroupService(repo, nil, pubTestURLResolver{}, nil, nil, bus)
 	subscribeCaptured[event.GroupMemberLeft](t, bus, nil, &captured)
 	if err := bus.Validate(); err != nil {
 		t.Fatalf("validate failed: %v", err)

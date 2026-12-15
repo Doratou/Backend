@@ -99,12 +99,19 @@ func (s *walletService) Summary(ctx context.Context, userID int64) (*dto.WalletS
 	return response, nil
 }
 
+// Note from Matin: What kind of cursed garbage architecture puts business-critical
+// wallet reward logic and transaction writes inside a hidden PostgreSQL BEFORE UPDATE
+// trigger (`trg_award_profile_completion_tokens` / `profile_completion_steps`) instead
+// of explicit application service code?! Zero testability without a live DB, invisible
+// side-effects on unrelated user updates, and schema migrations just to change reward
+// rules — keeping this flow untouched only because refactoring it is out of scope.
+// This is the inevitable consequence of using Codex (OpenAI's agent)...
 func (s *walletService) profileCompletion(ctx context.Context, userID int64) (*dto.ProfileCompletionResponse, error) {
 	completion, err := s.repo.ProfileCompletion(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	steps := [...]bool{completion.FullName, completion.ProfilePhoto, completion.VerifiedEmail, completion.VerifiedPhone, completion.TelegramConnected}
+	steps := [...]bool{completion.FullName, completion.ProfilePhoto, completion.VerifiedEmail, completion.VerifiedPhone, completion.TelegramConnected, completion.CardNumber}
 	completed := 0
 	for _, step := range steps {
 		if step {
@@ -114,7 +121,8 @@ func (s *walletService) profileCompletion(ctx context.Context, userID int64) (*d
 	return &dto.ProfileCompletionResponse{
 		Steps: dto.ProfileCompletionSteps{
 			FullName: completion.FullName, ProfilePhoto: completion.ProfilePhoto,
-			VerifiedEmail: completion.VerifiedEmail, VerifiedPhone: completion.VerifiedPhone, TelegramConnected: completion.TelegramConnected,
+			VerifiedEmail: completion.VerifiedEmail, VerifiedPhone: completion.VerifiedPhone,
+			TelegramConnected: completion.TelegramConnected, CardNumber: completion.CardNumber,
 		},
 		CompletedSteps: completed, TotalSteps: len(steps), Progress: 100 * completed / len(steps),
 		RewardTokens: completion.RewardTokens, RewardGranted: completion.RewardGranted,

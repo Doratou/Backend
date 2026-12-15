@@ -22,12 +22,13 @@ type groupService struct {
 	attachmentRepo domainrepo.AttachmentRepository
 	attachmentURLs adapter.AttachmentURLResolver
 	plans          *GroupPlanService
+	friends        domainrepo.FriendshipRepository
 	eventPub       event.Publisher
 }
 
-func NewGroupService(groups domainrepo.GroupRepository, attachmentRepo domainrepo.AttachmentRepository, attachmentURLs adapter.AttachmentURLResolver, plans *GroupPlanService, eventPub event.Publisher) *groupService {
+func NewGroupService(groups domainrepo.GroupRepository, attachmentRepo domainrepo.AttachmentRepository, attachmentURLs adapter.AttachmentURLResolver, plans *GroupPlanService, friends domainrepo.FriendshipRepository, eventPub event.Publisher) *groupService {
 	event.Register(eventPub, event.GroupMemberLeft{})
-	return &groupService{groups: groups, attachmentRepo: attachmentRepo, attachmentURLs: attachmentURLs, plans: plans, eventPub: eventPub}
+	return &groupService{groups: groups, attachmentRepo: attachmentRepo, attachmentURLs: attachmentURLs, plans: plans, friends: friends, eventPub: eventPub}
 }
 
 func (s *groupService) Create(ctx context.Context, userID int64, req dto.CreateGroupRequest) (*dto.GroupResponse, error) {
@@ -371,7 +372,11 @@ func (s *groupService) ListMembers(ctx context.Context, userID int64, role enum.
 	if err != nil {
 		return nil, err
 	}
-	return toGroupMemberResponses(members, group.CreatedByUserID, avatarURLs), nil
+	cardNumbers, err := resolveMemberCardNumbers(ctx, userID, members, s.friends)
+	if err != nil {
+		return nil, err
+	}
+	return toGroupMemberResponses(members, group.CreatedByUserID, avatarURLs, cardNumbers), nil
 }
 
 func (s *groupService) RemoveMember(ctx context.Context, userID int64, role enum.UserRole, groupID, memberID int64) error {
@@ -471,7 +476,11 @@ func (s *groupService) buildGroupDetailResponse(ctx context.Context, viewerUserI
 	if err != nil {
 		return nil, err
 	}
-	result.Members = toGroupMemberResponses(members, group.CreatedByUserID, avatarURLs)
+	cardNumbers, err := resolveMemberCardNumbers(ctx, viewerUserID, members, s.friends)
+	if err != nil {
+		return nil, err
+	}
+	result.Members = toGroupMemberResponses(members, group.CreatedByUserID, avatarURLs, cardNumbers)
 	return &result, nil
 }
 
@@ -502,7 +511,7 @@ func (s *groupService) resolveAvatarURLs(ctx context.Context, viewerUserID int64
 	return urls, err
 }
 
-func toGroupMemberResponses(members []entity.GroupMember, ownerID int64, avatarURLs map[int64]string) []dto.GroupMemberResponse {
+func toGroupMemberResponses(members []entity.GroupMember, ownerID int64, avatarURLs map[int64]string, cardNumbers map[int64]*string) []dto.GroupMemberResponse {
 	responses := make([]dto.GroupMemberResponse, 0, len(members))
 	for _, member := range members {
 		name := ""
@@ -529,6 +538,7 @@ func toGroupMemberResponses(members []entity.GroupMember, ownerID int64, avatarU
 			JoinedAt:           member.JoinedAt,
 			AvatarAttachmentID: avatarAttachmentID,
 			AvatarURL:          avatarURL,
+			CardNumber:         cardNumbers[member.UserID],
 		})
 	}
 	return responses

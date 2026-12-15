@@ -24,6 +24,7 @@ type ProfileCompletionSteps struct {
 	VerifiedEmail     bool `json:"verified_email"`
 	VerifiedPhone     bool `json:"verified_phone"`
 	TelegramConnected bool `json:"telegram_connected"`
+	CardNumber        bool `json:"card_number"`
 }
 
 type ProfileCompletionResponse struct {
