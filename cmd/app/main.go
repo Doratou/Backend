@@ -15,11 +15,12 @@ import (
 	"github.com/Doratou/Backend/bootstrap"
 	"github.com/Doratou/Backend/internal/application/adapter"
 	"github.com/Doratou/Backend/internal/application/service"
-	"github.com/Doratou/Backend/internal/application/service/decorator"
+	"github.com/Doratou/Backend/internal/application/subscriber"
 	"github.com/Doratou/Backend/internal/infrastructure/ai"
 	brokerInfra "github.com/Doratou/Backend/internal/infrastructure/broker/rabbitmq"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
 	emailInfra "github.com/Doratou/Backend/internal/infrastructure/email"
+	inmemoryEventBus "github.com/Doratou/Backend/internal/infrastructure/eventbus/inmemory"
 	"github.com/Doratou/Backend/internal/infrastructure/jwt"
 	oauthInfra "github.com/Doratou/Backend/internal/infrastructure/oauth"
 	randomInfra "github.com/Doratou/Backend/internal/infrastructure/random"
@@ -258,7 +259,16 @@ func main() {
 		cfg.Constant,
 	)
 
-	groupPlanService := service.NewGroupPlanService(groupPlanRepo, groupRepo, userRepo, walletRepo, tokenPriceRepo, expenseRepo, financialReportRepo, dbTrxManager)
+	ebCfg := cfg.ResolveEventBus()
+	eventBus := inmemoryEventBus.NewInMemoryBus(inmemoryEventBus.Config{
+		Mode:            inmemoryEventBus.DispatchMode(ebCfg.Mode),
+		WorkerCount:     ebCfg.WorkerCount,
+		QueueSize:       ebCfg.QueueSize,
+		HandlerTimeout:  ebCfg.HandlerTimeout,
+		ShutdownTimeout: ebCfg.ShutdownTimeout,
+	})
+
+	groupPlanService := service.NewGroupPlanService(groupPlanRepo, groupRepo, userRepo, walletRepo, tokenPriceRepo, expenseRepo, financialReportRepo, dbTrxManager, eventBus)
 	attachmentService := service.NewAttachmentService(
 		attachmentRepo,
 		groupRepo,
@@ -274,22 +284,23 @@ func main() {
 		cfg.Constant,
 		groupPlanRepo,
 	)
-	var groupService adapter.GroupService = service.NewGroupService(groupRepo, attachmentRepo, attachmentService, groupPlanService)
-	var inviteService adapter.InviteService = service.NewInviteService(groupRepo, inviteRepo, friendshipRepo, userRepo, passwordHasher, cfg.Environment.Invite.SecretKey, cfg.Environment.Invite.DirectInviteRejectCooldown)
-	pollService := service.NewPollService(pollRepo, userRepo, dbTrxManager)
-	luckyDrawService := service.NewLuckyDrawService(luckyDrawRepo, userRepo, dbTrxManager, randomInfra.NewCryptoGenerator())
+	var groupService adapter.GroupService = service.NewGroupService(groupRepo, attachmentRepo, attachmentService, groupPlanService, eventBus)
+	var inviteService adapter.InviteService = service.NewInviteService(groupRepo, inviteRepo, friendshipRepo, userRepo, passwordHasher, cfg.Environment.Invite.SecretKey, cfg.Environment.Invite.DirectInviteRejectCooldown, eventBus)
+	pollService := service.NewPollService(pollRepo, userRepo, dbTrxManager, eventBus)
+	luckyDrawService := service.NewLuckyDrawService(luckyDrawRepo, userRepo, dbTrxManager, randomInfra.NewCryptoGenerator(), eventBus)
 
 	adminReportService := service.NewAdminReportService(
 		adminReportRepo,
 		userRepo,
+		eventBus,
 	)
-	tokenPriceService := service.NewTokenPriceService(tokenPriceRepo)
+	tokenPriceService := service.NewTokenPriceService(tokenPriceRepo, eventBus)
 	weatherService := service.NewWeatherService(weatherInfra.NewCachedWeatherProvider(weatherInfra.NewOpenMeteoClient(), redisCache))
 	llmClient, aiModel, err := ai.NewClientFromEnv(cfg.Environment.AI, cfg.Environment.AvalAI, cfg.Environment.TokenRouter)
 	if err != nil {
 		log.Fatalf("initialize AI client: %v", err)
 	}
-	settlementService := service.NewSettlementService(settlementRepo, financialReportRepo, userRepo, dbTrxManager, attachmentService, groupPlanService)
+	settlementService := service.NewSettlementService(settlementRepo, financialReportRepo, userRepo, dbTrxManager, attachmentService, groupPlanService, eventBus)
 	expenseService := service.NewExpenseService(expenseRepo, userRepo, dbTrxManager, attachmentService)
 	readTrxManager := database.NewReadSnapshotTrxManager(postgresDB)
 	walletCfg := cfg.Environment.Wallet
@@ -297,7 +308,7 @@ func main() {
 		MockRandomEnabled: walletCfg.MockRandomEnabled, MockSuccessPercent: walletCfg.MockSuccessPercent,
 	})
 	financialReportService := service.NewFinancialReportService(financialReportRepo, userRepo, readTrxManager, attachmentService, groupPlanRepo)
-	checklistService := service.NewChecklistService(checklistRepo, dbTrxManager, readTrxManager, attachmentService)
+	checklistService := service.NewChecklistService(checklistRepo, dbTrxManager, readTrxManager, attachmentService, eventBus)
 	friendshipService := service.NewFriendshipService(
 		friendshipRepo,
 		userRepo,
@@ -308,6 +319,7 @@ func main() {
 			RequestCooldown: cfg.Environment.Friendship.RequestCooldown,
 		},
 		cfg.Constant,
+		eventBus,
 	)
 
 	userService := service.NewUserService(
@@ -350,19 +362,20 @@ func main() {
 	)
 
 	tripSuggestionService := service.NewTripSuggestionService(
-		llmClient, weatherService, tripSuggestionRepo, checklistRepo, aiModel, groupPlanService, dbTrxManager, rmqPublisher, notificationService,
+		llmClient, weatherService, tripSuggestionRepo, checklistRepo, aiModel, groupPlanService, dbTrxManager, rmqPublisher, eventBus,
 	)
 
-	// Decorate domain services with real-time & persistent event notification dispatching.
-	friendshipService = decorator.NewFriendshipNotificationDecorator(friendshipService, notificationService, friendshipRepo, userRepo)
-	settlementService = decorator.NewSettlementNotificationDecorator(settlementService, notificationService, groupRepo)
-	pollService = decorator.NewPollNotificationDecorator(pollService, notificationService, groupRepo, userRepo)
-	luckyDrawService = decorator.NewLuckyDrawNotificationDecorator(luckyDrawService, notificationService, groupRepo, userRepo)
-	checklistService = decorator.NewChecklistNotificationDecorator(checklistService, notificationService, groupRepo, userRepo, checklistRepo)
-	adminReportService = decorator.NewAdminReportNotificationDecorator(adminReportService, notificationService, userRepo)
-	groupService = decorator.NewGroupNotificationDecorator(groupService, notificationService, groupRepo, userRepo)
-	inviteService = decorator.NewInviteNotificationDecorator(inviteService, notificationService, groupRepo, userRepo)
-	tokenPriceService = decorator.NewTokenPriceNotificationDecorator(tokenPriceService, notificationService)
+	if _, err := subscriber.RegisterNotificationSubscribers(eventBus, notificationService, groupRepo, userRepo); err != nil {
+		panic(err)
+	}
+	if err := eventBus.Validate(); err != nil {
+		panic(err)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	eventBus.Start(ctx)
 
 	// 7.1 Optional End-to-End Notification Demo Seeder (runs all 14 real event flows on startup)
 	if cfg.Environment.Notification.SeedDemoEvents {
@@ -441,11 +454,8 @@ func main() {
 	})
 
 	// 9. HTTP Server Lifecycle & Graceful Shutdown
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
 	wsRuntime.Start(ctx)
-	go groupPlanService.RunLifecycle(ctx, notificationService, attachmentService)
+	go groupPlanService.RunLifecycle(ctx, attachmentService)
 
 	server := &http.Server{
 		Addr:              net.JoinHostPort(cfg.Environment.HttpServer.Domain, cfg.Environment.HttpServer.Port),
@@ -462,11 +472,14 @@ func main() {
 
 	<-ctx.Done()
 	log.Print("Shutdown signal received, shutting down gracefully...")
-	wsRuntime.Shutdown()
 	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancelShutdown()
 	if err := server.Shutdown(shutdownCtx); err != nil {
 		log.Printf("error during HTTP server shutdown: %v", err)
 	}
+	if err := eventBus.Shutdown(shutdownCtx); err != nil {
+		log.Printf("error during EventBus shutdown: %v", err)
+	}
+	wsRuntime.Shutdown()
 	log.Print("Server stopped")
 }

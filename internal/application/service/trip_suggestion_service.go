@@ -19,6 +19,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/broker/payload"
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
+	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	domain_repo "github.com/Doratou/Backend/internal/domain/repository/DB"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
@@ -75,7 +76,7 @@ type tripSuggestionService struct {
 	plans      *GroupPlanService
 	trx        database.TrxManager
 	brokerPub  domain_broker.Publisher
-	notifier   adapter.NotificationService
+	eventPub   event.Publisher
 }
 
 func NewTripSuggestionService(
@@ -87,8 +88,9 @@ func NewTripSuggestionService(
 	plans *GroupPlanService,
 	trx database.TrxManager,
 	brokerPub domain_broker.Publisher,
-	notifier adapter.NotificationService,
+	eventPub event.Publisher,
 ) adapter.TripSuggestionService {
+	event.Register(eventPub, event.HamyarTripSuggestionReady{})
 	return &tripSuggestionService{
 		llm:        llm,
 		weather:    weather,
@@ -98,7 +100,7 @@ func NewTripSuggestionService(
 		plans:      plans,
 		trx:        trx,
 		brokerPub:  brokerPub,
-		notifier:   notifier,
+		eventPub:   eventPub,
 	}
 }
 
@@ -352,19 +354,16 @@ func (s *tripSuggestionService) notifyReady(
 	status enum.TripSuggestionStatus,
 	errMsg *string,
 ) {
-	if s.notifier == nil {
-		return
-	}
-	data := payload.HamyarTripSuggestionReadyData{
+	if err := event.Publish(ctx, s.eventPub, event.HamyarTripSuggestionReady{
+		BaseEvent:    event.BaseEvent{At: time.Now().UTC()},
 		SuggestionID: suggestionID,
 		GroupID:      groupID,
+		UserID:       userID,
 		CityName:     cityName,
-		Status:       string(status),
+		Status:       status,
 		ErrorMessage: errMsg,
-		CompletedAt:  time.Now().UTC(),
-	}
-	if err := s.notifier.DispatchToUser(ctx, userID, nil, &groupID, payload.WSEventHamyarTripSuggestionReady, data); err != nil {
-		log.Printf("[TRIP AI WORKER] failed to dispatch notification for suggestion %d: %v", suggestionID, err)
+	}); err != nil {
+		log.Printf("[TRIP AI WORKER] failed to publish ready event for suggestion %d: %v", suggestionID, err)
 	}
 }
 

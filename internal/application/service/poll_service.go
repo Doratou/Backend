@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"errors"
+	"log"
+	"math"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -11,6 +13,7 @@ import (
 	"github.com/Doratou/Backend/internal/application/dto"
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
+	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	domain_db "github.com/Doratou/Backend/internal/domain/repository/DB"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
@@ -20,10 +23,12 @@ type pollService struct {
 	pollRepo domain_db.PollRepository
 	userRepo domain_db.UserRepository
 	dbTrx    database.TrxManager
+	eventPub event.Publisher
 }
 
-func NewPollService(pollRepo domain_db.PollRepository, userRepo domain_db.UserRepository, dbTrx database.TrxManager) adapter.PollService {
-	return &pollService{pollRepo: pollRepo, userRepo: userRepo, dbTrx: dbTrx}
+func NewPollService(pollRepo domain_db.PollRepository, userRepo domain_db.UserRepository, dbTrx database.TrxManager, eventPub event.Publisher) adapter.PollService {
+	event.Register(eventPub, event.PollCreated{}, event.PollClosed{})
+	return &pollService{pollRepo: pollRepo, userRepo: userRepo, dbTrx: dbTrx, eventPub: eventPub}
 }
 
 func (s *pollService) Create(ctx context.Context, userID, groupID int64, req dto.CreatePollRequest) (*dto.PollResponse, error) {
@@ -32,6 +37,7 @@ func (s *pollService) Create(ctx context.Context, userID, groupID int64, req dto
 		return nil, err
 	}
 	var response dto.PollResponse
+	var createdEv event.PollCreated
 	err = s.withGroupAccess(ctx, userID, groupID, true, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember) error {
 		poll.GroupID = group.ID
 		poll.CreatedByMemberID = member.ID
@@ -39,10 +45,31 @@ func (s *pollService) Create(ctx context.Context, userID, groupID int64, req dto
 			return err
 		}
 		response = dto.ToPollResponse(poll, domain_db.PollVoteSummary{}, false)
+		var creatorName string
+		if member.User != nil {
+			creatorName = member.User.Name
+		}
+		options := make([]string, len(response.Options))
+		for i, opt := range response.Options {
+			options[i] = opt.Title
+		}
+		createdEv = event.PollCreated{
+			BaseEvent:     event.BaseEvent{At: poll.CreatedAt},
+			PollID:        response.ID,
+			GroupID:       groupID,
+			GroupTitle:    group.Title,
+			CreatorUserID: userID,
+			CreatorName:   creatorName,
+			Question:      response.Question,
+			Options:       options,
+		}
 		return nil
 	})
 	if err != nil {
 		return nil, err
+	}
+	if err := event.Publish(ctx, s.eventPub, createdEv); err != nil {
+		log.Printf("[EVENTBUS WARNING] failed to publish PollCreated for poll %d: %v", response.ID, err)
 	}
 	return &response, nil
 }
@@ -181,6 +208,7 @@ func (s *pollService) ListVoters(ctx context.Context, userID, groupID, pollID in
 
 func (s *pollService) Close(ctx context.Context, userID, groupID, pollID int64) (*dto.PollStatusResponse, error) {
 	var response dto.PollStatusResponse
+	var closedEv event.PollClosed
 	err := s.withPollAccess(ctx, userID, groupID, pollID, true, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember, poll *entity.Poll) error {
 		if poll.CreatedByMemberID != member.ID {
 			return exception.ErrPollCreatorRequired
@@ -191,11 +219,61 @@ func (s *pollService) Close(ctx context.Context, userID, groupID, pollID int64) 
 		if err := s.pollRepo.Close(trxCtx, poll, enum.PollStatusActive); err != nil {
 			return err
 		}
+		summaries, err := s.pollRepo.FindVoteSummaries(trxCtx, group.ID, member.ID, []int64{poll.ID})
+		if err != nil {
+			return err
+		}
+		detail := dto.ToPollResponse(poll, summaries[poll.ID], false)
 		response = dto.ToPollStatusResponse(poll)
+
+		totalVotes := int(detail.TotalVotes)
+		results := make([]event.PollOptionTally, 0, len(detail.Options))
+		var maxVotes int64
+		for _, opt := range detail.Options {
+			var pct float64
+			if detail.TotalVotes > 0 {
+				pct = math.Round(float64(opt.VoteCount)*10000/float64(detail.TotalVotes)) / 100
+			}
+			if opt.VoteCount > maxVotes {
+				maxVotes = opt.VoteCount
+			}
+			results = append(results, event.PollOptionTally{
+				OptionID:   opt.ID,
+				Text:       opt.Title,
+				VoteCount:  int(opt.VoteCount),
+				Percentage: pct,
+			})
+		}
+		winners := make([]event.PollOptionTally, 0)
+		if maxVotes > 0 {
+			for _, r := range results {
+				if int64(r.VoteCount) == maxVotes {
+					winners = append(winners, r)
+				}
+			}
+		}
+		closedAt := time.Now().UTC()
+		if response.ClosedAt != nil {
+			closedAt = *response.ClosedAt
+		}
+		closedEv = event.PollClosed{
+			BaseEvent:      event.BaseEvent{At: closedAt},
+			PollID:         poll.ID,
+			GroupID:        groupID,
+			GroupTitle:     group.Title,
+			ClosedByUserID: userID,
+			Question:       detail.Question,
+			TotalVotes:     totalVotes,
+			Results:        results,
+			WinningOptions: winners,
+		}
 		return nil
 	})
 	if err != nil {
 		return nil, err
+	}
+	if err := event.Publish(ctx, s.eventPub, closedEv); err != nil {
+		log.Printf("[EVENTBUS WARNING] failed to publish PollClosed for poll %d: %v", pollID, err)
 	}
 	return &response, nil
 }

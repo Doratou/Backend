@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"log"
 	"math"
 	"strings"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/Doratou/Backend/internal/application/dto"
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
+	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	domain_repo "github.com/Doratou/Backend/internal/domain/repository/DB"
 )
@@ -17,15 +19,19 @@ import (
 type adminReportService struct {
 	adminReportRepo domain_repo.AdminReportRepository
 	userRepo        domain_repo.UserRepository
+	eventPub        event.Publisher
 }
 
 func NewAdminReportService(
 	adminReportRepo domain_repo.AdminReportRepository,
 	userRepo domain_repo.UserRepository,
+	eventPub event.Publisher,
 ) adapter.AdminReportService {
+	event.Register(eventPub, event.AdminReportReviewed{})
 	return &adminReportService{
 		adminReportRepo: adminReportRepo,
 		userRepo:        userRepo,
+		eventPub:        eventPub,
 	}
 }
 
@@ -249,7 +255,36 @@ func (s *adminReportService) ReviewReport(ctx context.Context, id int64, reviewe
 	if err != nil {
 		return nil, err
 	}
-	return dto.ToReportResponse(updated), nil
+	res := dto.ToReportResponse(updated)
+
+	answer := response
+	if res.Response != nil && *res.Response != "" {
+		answer = *res.Response
+	}
+	var reviewerName string
+	if res.ReviewedByUser != nil {
+		reviewerName = res.ReviewedByUser.Name
+	}
+	answeredAt := time.Now().UTC()
+	if res.ResolvedAt != nil {
+		answeredAt = *res.ResolvedAt
+	} else if !res.UpdatedAt.IsZero() {
+		answeredAt = res.UpdatedAt
+	}
+	if err := event.Publish(ctx, s.eventPub, event.AdminReportReviewed{
+		BaseEvent:      event.BaseEvent{At: answeredAt},
+		ReportID:       res.ID,
+		ReporterUserID: res.ReporterUserID,
+		ReviewerUserID: reviewerUserID,
+		ReviewerName:   reviewerName,
+		Reason:         res.Reason,
+		Status:         res.Status,
+		Response:       answer,
+	}); err != nil {
+		log.Printf("[EVENTBUS WARNING] failed to publish AdminReportReviewed for report %d: %v", res.ID, err)
+	}
+
+	return res, nil
 }
 
 func (s *adminReportService) DeleteReport(ctx context.Context, id int64) error {

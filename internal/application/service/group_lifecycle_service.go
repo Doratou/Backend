@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/Doratou/Backend/internal/application/adapter"
-	"github.com/Doratou/Backend/internal/domain/broker/payload"
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
+	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	"github.com/Doratou/Backend/internal/domain/finance"
 )
@@ -167,14 +167,14 @@ func (s *GroupPlanService) saveSettlementPositions(ctx context.Context, groupID 
 	})
 }
 
-func (s *GroupPlanService) RunLifecycle(ctx context.Context, notifications adapter.NotificationService, uploads adapter.AttachmentService) {
+func (s *GroupPlanService) RunLifecycle(ctx context.Context, uploads adapter.AttachmentService) {
 	lifecycle := time.NewTicker(30 * time.Second)
 	defer lifecycle.Stop()
 	reminders := time.NewTicker(15 * time.Minute)
 	defer reminders.Stop()
 	s.processDueGroups(ctx)
 	s.processSettledGroups(ctx)
-	s.processReminders(ctx, notifications)
+	s.processReminders(ctx)
 	for {
 		select {
 		case <-ctx.Done():
@@ -186,7 +186,7 @@ func (s *GroupPlanService) RunLifecycle(ctx context.Context, notifications adapt
 			}
 		case <-reminders.C:
 			s.processSettledGroups(ctx)
-			s.processReminders(ctx, notifications)
+			s.processReminders(ctx)
 		}
 	}
 }
@@ -236,7 +236,7 @@ func (s *GroupPlanService) processSettledGroups(ctx context.Context) {
 	}
 }
 
-func (s *GroupPlanService) processReminders(ctx context.Context, notifications adapter.NotificationService) {
+func (s *GroupPlanService) processReminders(ctx context.Context) {
 	var cursor int64
 	for ctx.Err() == nil {
 		ids, err := s.repo.DebtReminderGroups(ctx, cursor, 100)
@@ -248,7 +248,7 @@ func (s *GroupPlanService) processReminders(ctx context.Context, notifications a
 			return
 		}
 		for _, id := range ids {
-			if err := s.sendGroupReminders(ctx, notifications, id); err != nil && ctx.Err() == nil {
+			if err := s.sendGroupReminders(ctx, id); err != nil && ctx.Err() == nil {
 				log.Printf("send debt reminders for group %d: %v", id, err)
 			}
 		}
@@ -272,13 +272,15 @@ func reminderKey(group *entity.Group, now time.Time) string {
 	return ""
 }
 
-func (s *GroupPlanService) sendGroupReminders(ctx context.Context, notifications adapter.NotificationService, groupID int64) error {
-	return s.trx.WithTransaction(ctx, func(tx context.Context) error {
+func (s *GroupPlanService) sendGroupReminders(ctx context.Context, groupID int64) error {
+	var dueReminders []event.Event
+	err := s.trx.WithTransaction(ctx, func(tx context.Context) error {
 		group, err := s.repo.FindGroup(tx, groupID, true)
 		if err != nil {
 			return err
 		}
-		key := reminderKey(group, time.Now())
+		now := time.Now().UTC()
+		key := reminderKey(group, now)
 		if key == "" {
 			return nil
 		}
@@ -318,26 +320,42 @@ func (s *GroupPlanService) sendGroupReminders(ctx context.Context, notifications
 				continue
 			}
 			if amount := outstanding[member.ID]; amount > 0 {
-				if err := s.sendReminder(tx, notifications, group, member.UserID, key, payload.WSEventSettlementDebtReminder, amount); err != nil {
+				claimed, err := s.repo.ClaimDebtReminder(tx, group.ID, member.UserID, key)
+				if err != nil {
 					return err
+				}
+				if claimed {
+					dueReminders = append(dueReminders, event.SettlementDebtReminderDue{
+						BaseEvent:    event.BaseEvent{At: now},
+						GroupID:      group.ID,
+						GroupTitle:   group.Title,
+						DebtorUserID: member.UserID,
+						AmountToman:  amount,
+						DeadlineAt:   group.SettlementDeadlineAt,
+					})
 				}
 			}
 			if amount := review[member.ID]; amount > 0 && group.Status == enum.GroupStatusSettling {
-				if err := s.sendReminder(tx, notifications, group, member.UserID, "review-"+key, payload.WSEventSettlementReviewReminder, amount); err != nil {
+				claimed, err := s.repo.ClaimDebtReminder(tx, group.ID, member.UserID, "review-"+key)
+				if err != nil {
 					return err
+				}
+				if claimed {
+					dueReminders = append(dueReminders, event.SettlementReviewReminderDue{
+						BaseEvent:          event.BaseEvent{At: now},
+						GroupID:            group.ID,
+						GroupTitle:         group.Title,
+						CreditorUserID:     member.UserID,
+						PendingAmountToman: amount,
+						DeadlineAt:         group.SettlementDeadlineAt,
+					})
 				}
 			}
 		}
 		return nil
 	})
-}
-
-func (s *GroupPlanService) sendReminder(ctx context.Context, notifications adapter.NotificationService, group *entity.Group, userID int64, key string, event payload.WSEvent, amount int64) error {
-	claimed, err := s.repo.ClaimDebtReminder(ctx, group.ID, userID, key)
-	if err != nil || !claimed {
+	if err != nil {
 		return err
 	}
-	return notifications.DispatchToUser(ctx, userID, nil, &group.ID, event, payload.SettlementReminderData{
-		GroupID: group.ID, GroupName: group.Title, AmountToman: amount, DeadlineAt: group.SettlementDeadlineAt,
-	})
+	return event.Publish(ctx, s.eventPub, dueReminders...)
 }

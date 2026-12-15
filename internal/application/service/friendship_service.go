@@ -11,6 +11,7 @@ import (
 	"github.com/Doratou/Backend/internal/application/dto"
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
+	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	domain_db "github.com/Doratou/Backend/internal/domain/repository/DB"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
@@ -27,6 +28,7 @@ type friendshipService struct {
 	readTrx        database.TrxManager
 	attachmentURLs adapter.AttachmentURLResolver
 	cfg            FriendshipServiceConfig
+	eventPub       event.Publisher
 }
 
 func NewFriendshipService(
@@ -36,12 +38,14 @@ func NewFriendshipService(
 	attachmentURLs adapter.AttachmentURLResolver,
 	cfg FriendshipServiceConfig,
 	consts *bootstrap.Constant,
+	eventPub event.Publisher,
 ) adapter.FriendshipService {
 	if cfg.RequestCooldown <= 0 {
 		defaultCooldown := consts.Friendship.DefaultRequestCooldown
 		log.Printf("[CONFIG NOTICE] Friendship RequestCooldown is not configured or non-positive (%v), applying default: %v", cfg.RequestCooldown, defaultCooldown)
 		cfg.RequestCooldown = defaultCooldown
 	}
+	event.Register(eventPub, event.FriendRequestSent{}, event.FriendRequestResponded{})
 	return &friendshipService{
 		friendshipRepo: friendshipRepo,
 		userRepo:       userRepo,
@@ -49,6 +53,7 @@ func NewFriendshipService(
 		readTrx:        readTrx,
 		attachmentURLs: attachmentURLs,
 		cfg:            cfg,
+		eventPub:       eventPub,
 	}
 }
 
@@ -103,6 +108,15 @@ func (s *friendshipService) SendRequest(ctx context.Context, userID int64, req d
 	})
 	if err != nil {
 		return nil, err
+	}
+
+	if err := event.Publish(ctx, s.eventPub, event.FriendRequestSent{
+		BaseEvent:       event.BaseEvent{At: friendship.CreatedAt},
+		RequestID:       friendship.ID,
+		RequesterUserID: userID,
+		ReceiverUserID:  req.ReceiverUserID,
+	}); err != nil {
+		log.Printf("[EVENTBUS WARNING] failed to publish FriendRequestSent for request %d: %v", friendship.ID, err)
 	}
 
 	response := dto.ToFriendRequestResponse(friendship)
@@ -336,6 +350,20 @@ func (s *friendshipService) respondToRequest(ctx context.Context, userID, reques
 	})
 	if err != nil {
 		return nil, err
+	}
+
+	respondedAt := time.Now().UTC()
+	if friendship.RespondedAt != nil {
+		respondedAt = *friendship.RespondedAt
+	}
+	if err := event.Publish(ctx, s.eventPub, event.FriendRequestResponded{
+		BaseEvent:       event.BaseEvent{At: respondedAt},
+		RequestID:       friendship.ID,
+		RequesterUserID: friendship.RequesterUserID,
+		ResponderUserID: userID,
+		Status:          status,
+	}); err != nil {
+		log.Printf("[EVENTBUS WARNING] failed to publish FriendRequestResponded for request %d: %v", friendship.ID, err)
 	}
 
 	response := dto.ToFriendRequestStatusResponse(friendship)
