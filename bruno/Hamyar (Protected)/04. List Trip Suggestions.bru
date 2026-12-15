@@ -52,6 +52,8 @@ docs {
   | `items[].trip_type` | `string` | Optional trip type from the original request (e.g. `forest_nature`, `mountain_hiking`, `beach`). Omitted if not provided. |
   | `items[].start_date`, `items[].end_date` | `string` | Trip dates in `YYYY-MM-DD` format. |
   | `items[].people_count` | `integer` | Number of travelers. |
+  | `items[].status` | `string` | Job status: `PENDING`, `PROCESSING`, `COMPLETED`, or `FAILED`. |
+  | `items[].error_message` | `string` | Failure reason if `status` is `FAILED`; omitted otherwise. |
   | `items[].created_at` | `string` | Creation timestamp in the server's serialized time format. |
   | `pagination.page` | `integer` | Current 1-based page number. |
   | `pagination.limit` | `integer` | Page size used for this response. |
@@ -69,6 +71,7 @@ docs {
           "start_date": "2026-12-12",
           "end_date": "2026-12-15",
           "people_count": 4,
+          "status": "COMPLETED",
           "created_at": "2026-12-02T10:30:00Z"
         }
       ],
