@@ -9,6 +9,7 @@ type ProfileCompletion struct {
 	VerifiedEmail     bool
 	VerifiedPhone     bool
 	TelegramConnected bool
+	CardNumber        bool
 	RewardTokens      int64
 	RewardGranted     bool
 }
