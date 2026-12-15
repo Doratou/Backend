@@ -199,7 +199,7 @@ func TestSettlementService_Create_PublishesPostCommitAndSkipsOnError(t *testing.
 	bus := newSyncBus()
 
 	var captured []capturedPubEvent
-	svc := NewSettlementService(repo, balances, users, trx, pubTestURLResolver{}, nil, bus)
+	svc := NewSettlementService(repo, balances, users, trx, pubTestURLResolver{}, nil, nil, bus)
 	subscribeCaptured[event.SettlementCreated](t, bus, trx, &captured)
 	if err := bus.Validate(); err != nil {
 		t.Fatalf("validate failed: %v", err)

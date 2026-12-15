@@ -150,9 +150,20 @@ func (s *friendshipService) ListRequests(ctx context.Context, userID int64, req 
 	if err != nil {
 		return nil, err
 	}
+	users := make([]*entity.User, 0, len(friendships)*2)
+	for _, friendship := range friendships {
+		users = append(users, friendship.RequesterUser, friendship.ReceiverUser)
+	}
+	cardNumbers, err := resolveVisibleCardNumbers(ctx, userID, users, s.friendshipRepo)
+	if err != nil {
+		return nil, err
+	}
 	items := make([]dto.FriendRequestListItem, 0, len(friendships))
 	for _, friendship := range friendships {
-		items = append(items, dto.ToFriendRequestListItem(friendship, avatarURLs))
+		item := dto.ToFriendRequestListItem(friendship, avatarURLs)
+		item.Requester.CardNumber = cardNumbers[item.Requester.ID]
+		item.Receiver.CardNumber = cardNumbers[item.Receiver.ID]
+		items = append(items, item)
 	}
 	return &dto.FriendRequestListResponse{
 		Items: items,
@@ -197,6 +208,11 @@ func (s *friendshipService) ListFriends(ctx context.Context, userID int64, req d
 	friendIDs := make([]int64, 0, len(friendships))
 	for _, friendship := range friendships {
 		item := dto.ToFriendResponse(friendship, userID, avatarURLs)
+		friend := friendship.RequesterUser
+		if friendship.RequesterUserID == userID {
+			friend = friendship.ReceiverUser
+		}
+		item.User.CardNumber = visibleCardForUser(userID, friend, true)
 		items = append(items, item)
 		friendIDs = append(friendIDs, item.User.ID)
 	}

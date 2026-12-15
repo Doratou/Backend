@@ -314,7 +314,7 @@ func (s *inviteService) JoinByLink(ctx context.Context, userID int64, token, pas
 	if err != nil {
 		return nil, err
 	}
-	res, err := buildInviteJoinGroupResponse(ctx, s.groups, group, count)
+	res, err := buildInviteJoinGroupResponse(ctx, userID, s.groups, s.friends, group, count)
 	if err != nil {
 		return nil, err
 	}
@@ -475,13 +475,17 @@ func directInviteUser(user *entity.User) *dto.DirectInviteUser {
 	return &dto.DirectInviteUser{ID: user.ID, Name: user.Name, AvatarAttachmentID: user.AvatarAttachmentID}
 }
 
-func buildInviteJoinGroupResponse(ctx context.Context, groups domainrepo.GroupRepository, group *entity.Group, count int64) (*dto.GroupResponse, error) {
+func buildInviteJoinGroupResponse(ctx context.Context, viewerUserID int64, groups domainrepo.GroupRepository, friends domainrepo.FriendshipRepository, group *entity.Group, count int64) (*dto.GroupResponse, error) {
 	result := toGroupResponse(group, count)
 	members, err := groups.ListActiveMembers(ctx, group.ID)
 	if err != nil {
 		return nil, err
 	}
-	result.Members = toGroupMemberResponses(members, group.CreatedByUserID, nil)
+	cardNumbers, err := resolveMemberCardNumbers(ctx, viewerUserID, members, friends)
+	if err != nil {
+		return nil, err
+	}
+	result.Members = toGroupMemberResponses(members, group.CreatedByUserID, nil, cardNumbers)
 	return &result, nil
 }
 
