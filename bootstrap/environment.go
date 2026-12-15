@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/spf13/viper"
@@ -32,6 +33,15 @@ type Environment struct {
 	Notification NotificationConfig `mapstructure:",squash"`
 	WS           WSConfig           `mapstructure:",squash"`
 	Wallet       WalletConfig       `mapstructure:",squash"`
+	EventBus     EventBusConfig     `mapstructure:",squash"`
+}
+
+type EventBusConfig struct {
+	Mode            string        `mapstructure:"EVENT_BUS_MODE"`
+	WorkerCount     int           `mapstructure:"EVENT_BUS_WORKER_COUNT"`
+	QueueSize       int           `mapstructure:"EVENT_BUS_QUEUE_SIZE"`
+	HandlerTimeout  time.Duration `mapstructure:"EVENT_BUS_HANDLER_TIMEOUT"`
+	ShutdownTimeout time.Duration `mapstructure:"EVENT_BUS_SHUTDOWN_TIMEOUT"`
 }
 
 type WalletConfig struct {
@@ -241,6 +251,9 @@ func NewEnvironment() (*Environment, error) {
 	}
 	if environment.Wallet.MockSuccessPercent < 0 || environment.Wallet.MockSuccessPercent > 100 {
 		return nil, fmt.Errorf("WALLET_MOCK_SUCCESS_PERCENT must be between 0 and 100")
+	}
+	if mode := strings.ToLower(strings.TrimSpace(environment.EventBus.Mode)); mode != "" && mode != "sync" && mode != "async" {
+		return nil, fmt.Errorf("EVENT_BUS_MODE must be sync or async")
 	}
 
 	return &environment, nil
