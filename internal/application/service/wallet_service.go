@@ -104,8 +104,8 @@ func (s *walletService) Summary(ctx context.Context, userID int64) (*dto.WalletS
 // trigger (`trg_award_profile_completion_tokens` / `profile_completion_steps`) instead
 // of explicit application service code?! Zero testability without a live DB, invisible
 // side-effects on unrelated user updates, and schema migrations just to change reward
-// rules—an absolute crime against clean architecture. Keeping the flow untouched for
-// now only because refactoring this mess is out of scope.
+// rules — keeping this flow untouched only because refactoring it is out of scope.
+// This is the inevitable consequence of using Codex (OpenAI's agent)...
 func (s *walletService) profileCompletion(ctx context.Context, userID int64) (*dto.ProfileCompletionResponse, error) {
 	completion, err := s.repo.ProfileCompletion(ctx, userID)
 	if err != nil {

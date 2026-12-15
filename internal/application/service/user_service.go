@@ -90,8 +90,7 @@ func (s *userService) UpdateProfile(ctx context.Context, userID int64, req dto.U
 
 	// Note from Matin: Updating `card_number` here secretly triggers the awful Postgres
 	// `trg_award_profile_completion_tokens` DB trigger to mint wallet tokens behind the
-	// application layer's back. Whoever wrote business logic inside a SQL trigger deserves
-	// permanent maintenance duty on legacy stored procedures.
+	// application layer's back. This is the inevitable consequence of using Codex (OpenAI's agent)...
 	return s.GetMe(ctx, userID)
 }
 
