@@ -15,6 +15,8 @@ import (
 
 	"github.com/Doratou/Backend/internal/application/adapter"
 	"github.com/Doratou/Backend/internal/application/dto"
+	domain_broker "github.com/Doratou/Backend/internal/domain/broker"
+	"github.com/Doratou/Backend/internal/domain/broker/payload"
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/exception"
@@ -51,11 +53,12 @@ const tripSystemPrompt = `تو دستیار برنامه‌ریزی سفر و ب
 - برای هر آیتم مشخص کن که نوع آن گروهی است یا شخصی (فیلد type):
   - "GROUP": وسایل مشترک یا گروهی که یک نفر یا کل گروه برای همه می‌آورند (مثل چادر، زیرانداز، کلمن، ظروف مشترک، جعبه کمک‌های اولیه، پاوربانک مشترک، کیسه زباله).
   - "PERSONAL": وسایل شخصی که هر نفر باید برای خودش بیاورد (مثل لباس گرم، کفش مناسب، مسواک، حوله، کرم ضدآفتاب، کارت شناسایی، داروهای شخصی).
-- برای هر آیتم یک دلیل کوتاه و مشخص بنویس.
+- برای هر آیتم یک دلیل کوتاه و یک‌جمله‌ای بنویس.
+- متن summary را کوتاه و حداکثر در ۱ تا ۲ جمله بنویس.
 - به فصل، تاریخ سفر و شرایط مقصد (ساحلی، کوهستانی، شهری و ...) دقت کن.
 - اطلاعات واقعی هواشناسی ارائه‌شده در فیلد weather را برای پیشنهاد لباس و تجهیزات در نظر بگیر. اگر weather برابر null یا ناقص است، درباره وضعیت هوا حدس نزن.
 - مقادیر دما بر اساس واحدی هستند که در اطلاعات هواشناسی مشخص شده است.
-- فقط آیتم‌های مرتبط پیشنهاد بده، از تکرار خودداری کن و حداکثر ۲۵ آیتم برگردان.
+- فقط آیتم‌های مرتبط پیشنهاد بده، از تکرار خودداری کن و حداکثر ۱۸ آیتم برگردان.
 - اولویت هر آیتم را فقط از مقادیر «ضروری»، «پیشنهادی» یا «اختیاری» انتخاب کن.
 - نوع هر آیتم (type) را فقط از مقادیر «GROUP» یا «PERSONAL» انتخاب کن.
 - تمام متن‌های خروجی (به‌جز مقدار ثابت type) فارسی باشند و از آوردن لینک (URL) یا تگ HTML خودداری کن.
@@ -71,6 +74,8 @@ type tripSuggestionService struct {
 	model      string
 	plans      *GroupPlanService
 	trx        database.TrxManager
+	brokerPub  domain_broker.Publisher
+	notifier   adapter.NotificationService
 }
 
 func NewTripSuggestionService(
@@ -81,6 +86,8 @@ func NewTripSuggestionService(
 	model string,
 	plans *GroupPlanService,
 	trx database.TrxManager,
+	brokerPub domain_broker.Publisher,
+	notifier adapter.NotificationService,
 ) adapter.TripSuggestionService {
 	return &tripSuggestionService{
 		llm:        llm,
@@ -90,6 +97,8 @@ func NewTripSuggestionService(
 		model:      model,
 		plans:      plans,
 		trx:        trx,
+		brokerPub:  brokerPub,
+		notifier:   notifier,
 	}
 }
 
@@ -97,7 +106,7 @@ func (s *tripSuggestionService) SuggestItems(
 	ctx context.Context,
 	groupID, userID int64,
 	req dto.TripSuggestionRequest,
-) (*dto.TripSuggestionResponse, error) {
+) (*dto.TripSuggestionAcceptedResponse, error) {
 	cityName, err := validateAndSanitizeCityName(req.CityName)
 	if err != nil {
 		return nil, err
@@ -152,19 +161,118 @@ func (s *tripSuggestionService) SuggestItems(
 		return nil, err
 	}
 
-	// Weather information
+	pending, err := s.repository.HasPendingByGroup(ctx, groupID)
+	if err != nil {
+		return nil, err
+	}
+	if pending {
+		return nil, exception.ErrTripSuggestionInProgress
+	}
+
+	input, err := jsonObject(req)
+	if err != nil {
+		return nil, fmt.Errorf("encode trip suggestion input: %w", err)
+	}
+
+	suggestion := &entity.TripSuggestion{
+		GroupID:         groupID,
+		CreatedByUserID: userID,
+		Latitude:        *req.Latitude,
+		Longitude:       *req.Longitude,
+		StartDate:       req.StartDate,
+		EndDate:         req.EndDate,
+		PeopleCount:     int16(req.PeopleCount),
+		Input:           input,
+		Summary:         "",
+		Status:          enum.TripSuggestionStatusPending,
+		Model:           s.model,
+		PromptVersion:   tripPromptVersion,
+	}
+
+	if err := s.repository.Create(ctx, suggestion); err != nil {
+		return nil, err
+	}
+
+	if s.brokerPub == nil {
+		errMsg := "message broker is not configured"
+		_ = s.repository.UpdateStatus(ctx, suggestion.ID, enum.TripSuggestionStatusFailed, &errMsg)
+		return nil, fmt.Errorf("publish hamyar job: %s", errMsg)
+	}
+
+	jobPayload := payload.HamyarTripSuggestionPayload{
+		SuggestionID: suggestion.ID,
+		GroupID:      groupID,
+		UserID:       userID,
+	}
+	if err := s.brokerPub.PublishJSON(
+		ctx,
+		domain_broker.NotificationExchange,
+		domain_broker.HamyarRoutingKey,
+		jobPayload,
+		domain_broker.WithUrgency(domain_broker.UrgencyNormal),
+	); err != nil {
+		errMsg := "failed to enqueue trip suggestion job"
+		_ = s.repository.UpdateStatus(ctx, suggestion.ID, enum.TripSuggestionStatusFailed, &errMsg)
+		return nil, fmt.Errorf("publish hamyar job: %w", err)
+	}
+
+	return &dto.TripSuggestionAcceptedResponse{
+		ID:        suggestion.ID,
+		Status:    suggestion.Status,
+		CreatedAt: suggestion.CreatedAt,
+	}, nil
+}
+
+func (s *tripSuggestionService) ProcessTripSuggestion(ctx context.Context, suggestionID, groupID, userID int64) error {
+	suggestion, err := s.repository.GetByID(ctx, groupID, suggestionID)
+	if err != nil {
+		return err
+	}
+
+	if suggestion.Status == enum.TripSuggestionStatusCompleted || suggestion.Status == enum.TripSuggestionStatusFailed {
+		return nil
+	}
+
+	if err := s.repository.UpdateStatus(ctx, suggestionID, enum.TripSuggestionStatusProcessing, nil); err != nil {
+		return err
+	}
+
+	cityName := inputStringField(suggestion.Input, "city_name")
+
+	rawInput, err := json.Marshal(suggestion.Input)
+	if err != nil {
+		s.failSuggestion(ctx, suggestionID, groupID, userID, cityName, "invalid stored trip input")
+		return nil
+	}
+	var req dto.TripSuggestionRequest
+	if err := json.Unmarshal(rawInput, &req); err != nil {
+		s.failSuggestion(ctx, suggestionID, groupID, userID, cityName, "invalid stored trip input")
+		return nil
+	}
+
+	start, startStr, err := parseStoredDate(suggestion.StartDate)
+	if err != nil {
+		s.failSuggestion(ctx, suggestionID, groupID, userID, cityName, "invalid stored start_date")
+		return nil
+	}
+	end, endStr, err := parseStoredDate(suggestion.EndDate)
+	if err != nil {
+		s.failSuggestion(ctx, suggestionID, groupID, userID, cityName, "invalid stored end_date")
+		return nil
+	}
+	days := int(end.Sub(start).Hours()/24) + 1
+
 	var weatherPayload *dto.WeatherForecastResponse
 	var weatherSnapshot map[string]interface{}
 
 	if s.weather != nil {
 		forecast, forecastErr := s.weather.ForecastForDates(
 			ctx,
-			*req.Latitude,
-			*req.Longitude,
-			req.StartDate,
-			req.EndDate,
+			suggestion.Latitude,
+			suggestion.Longitude,
+			startStr,
+			endStr,
 		)
-
 		if forecastErr != nil {
 			log.Printf("[TRIP WEATHER] forecast request failed: %v", forecastErr)
 		} else if forecast == nil {
@@ -172,49 +280,37 @@ func (s *tripSuggestionService) SuggestItems(
 		} else if !isValidForecastForTrip(forecast) {
 			log.Printf("[TRIP WEATHER] forecast response is incomplete or invalid")
 		} else {
-			weatherSnapshot, err = jsonObject(forecast)
-			if err != nil {
-				return nil, fmt.Errorf("encode weather snapshot: %w", err)
+			encoded, snapErr := jsonObject(forecast)
+			if snapErr != nil {
+				log.Printf("[TRIP WEATHER] encode weather snapshot failed: %v", snapErr)
+			} else {
+				weatherSnapshot = encoded
+				weatherPayload = forecast
 			}
-			weatherPayload = forecast
-
-			log.Printf(
-				"[TRIP WEATHER] forecast successfully added to prompt: %d days",
-				len(forecast.Daily.Time),
-			)
 		}
-	} else {
-		log.Printf("[TRIP WEATHER] weather service is not configured")
 	}
 
 	existingChecklist := s.loadExistingChecklist(ctx, groupID)
 
 	userPrompt, err := buildTripUserPrompt(req, days, weatherPayload, existingChecklist)
 	if err != nil {
-		return nil, fmt.Errorf("build trip user prompt: %w", err)
+		s.failSuggestion(ctx, suggestionID, groupID, userID, cityName, "failed to build AI prompt")
+		return nil
 	}
-
-	// Save prompt locally before sending it to the AI.
-	// if err := saveTripPrompt(tripSystemPrompt, userPrompt); err != nil {
-	// 	return nil, fmt.Errorf("save trip suggestion prompt: %w", err)
-	// }
-
-	// log.Printf("[TRIP PROMPT] prompt saved to notes/trip_suggestion_prompt.txt")
 
 	raw, err := s.llm.Complete(ctx, tripSystemPrompt, userPrompt)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", exception.ErrAIUnavailable, err)
+		log.Printf("[TRIP AI WORKER] llm complete error for suggestion %d: %v", suggestionID, err)
+		s.failSuggestion(ctx, suggestionID, groupID, userID, cityName, "ai service is currently unavailable")
+		return nil
 	}
 
 	out, err := parseAndValidateTripResponse(raw, existingChecklist)
+	// saveTripAIDebug(suggestionID, userPrompt, raw, err)
 	if err != nil {
-		log.Printf("[TRIP AI GUARDRAIL] rejected model output: %v", err)
-		return nil, err
-	}
-
-	input, err := jsonObject(req)
-	if err != nil {
-		return nil, fmt.Errorf("encode trip suggestion input: %w", err)
+		log.Printf("[TRIP AI GUARDRAIL] rejected model output for suggestion %d: %v", suggestionID, err)
+		s.failSuggestion(ctx, suggestionID, groupID, userID, cityName, "ai service returned an invalid response")
+		return nil
 	}
 
 	items := make([]entity.TripSuggestionItem, 0, len(out.Items))
@@ -227,32 +323,93 @@ func (s *tripSuggestionService) SuggestItems(
 		})
 	}
 
-	suggestion := &entity.TripSuggestion{
-		GroupID:         groupID,
-		CreatedByUserID: userID,
-		Latitude:        *req.Latitude,
-		Longitude:       *req.Longitude,
-		StartDate:       req.StartDate,
-		EndDate:         req.EndDate,
-		PeopleCount:     int16(req.PeopleCount),
-		Input:           input,
-		WeatherSnapshot: weatherSnapshot,
-		Summary:         out.Summary,
-		Model:           s.model,
-		PromptVersion:   tripPromptVersion,
-		Items:           items,
-	}
-
 	if err := s.trx.WithTransaction(ctx, func(tx context.Context) error {
 		if err := s.plans.ConsumeHamyar(tx, userID, groupID); err != nil {
 			return err
 		}
-		return s.repository.Create(tx, suggestion)
+		return s.repository.CompleteSuggestion(tx, suggestionID, weatherSnapshot, out.Summary, s.model, tripPromptVersion, items)
 	}); err != nil {
-		return nil, fmt.Errorf("save trip suggestion: %w", err)
+		log.Printf("[TRIP AI WORKER] failed to save completed suggestion %d: %v", suggestionID, err)
+		s.failSuggestion(ctx, suggestionID, groupID, userID, cityName, "failed to save trip suggestion")
+		return nil
 	}
 
-	return &out, nil
+	s.notifyReady(ctx, suggestionID, groupID, userID, cityName, enum.TripSuggestionStatusCompleted, nil)
+	return nil
+}
+
+func (s *tripSuggestionService) failSuggestion(ctx context.Context, suggestionID, groupID, userID int64, cityName, errMsg string) {
+	if err := s.repository.UpdateStatus(ctx, suggestionID, enum.TripSuggestionStatusFailed, &errMsg); err != nil {
+		log.Printf("[TRIP AI WORKER] failed to mark suggestion %d as FAILED: %v", suggestionID, err)
+	}
+	s.notifyReady(ctx, suggestionID, groupID, userID, cityName, enum.TripSuggestionStatusFailed, &errMsg)
+}
+
+func (s *tripSuggestionService) notifyReady(
+	ctx context.Context,
+	suggestionID, groupID, userID int64,
+	cityName string,
+	status enum.TripSuggestionStatus,
+	errMsg *string,
+) {
+	if s.notifier == nil {
+		return
+	}
+	data := payload.HamyarTripSuggestionReadyData{
+		SuggestionID: suggestionID,
+		GroupID:      groupID,
+		CityName:     cityName,
+		Status:       string(status),
+		ErrorMessage: errMsg,
+		CompletedAt:  time.Now().UTC(),
+	}
+	if err := s.notifier.DispatchToUser(ctx, userID, nil, &groupID, payload.WSEventHamyarTripSuggestionReady, data); err != nil {
+		log.Printf("[TRIP AI WORKER] failed to dispatch notification for suggestion %d: %v", suggestionID, err)
+	}
+}
+
+func parseStoredDate(raw string) (time.Time, string, error) {
+	raw = strings.TrimSpace(raw)
+	if t, err := time.Parse(dateLayout, raw); err == nil {
+		return t, raw, nil
+	}
+	if t, err := time.Parse(time.RFC3339, raw); err == nil {
+		return t, t.Format(dateLayout), nil
+	}
+	if len(raw) >= len(dateLayout) {
+		prefix := raw[:len(dateLayout)]
+		if t, err := time.Parse(dateLayout, prefix); err == nil {
+			return t, prefix, nil
+		}
+	}
+	return time.Time{}, "", fmt.Errorf("unsupported date format %q", raw)
+}
+
+func saveTripAIDebug(suggestionID int64, userPrompt, raw string, parseErr error) {
+	if err := os.MkdirAll("notes", 0o755); err != nil {
+		log.Printf("[TRIP AI DEBUG] mkdir notes failed: %v", err)
+		return
+	}
+	f, err := os.OpenFile(filepath.Join("notes", "trip_ai_debug.txt"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	if err != nil {
+		log.Printf("[TRIP AI DEBUG] open file failed: %v", err)
+		return
+	}
+	defer f.Close()
+
+	errText := "nil"
+	if parseErr != nil {
+		errText = parseErr.Error()
+	}
+	_, _ = fmt.Fprintf(
+		f,
+		"=== %s | suggestion_id=%d | parse_err=%s ===\n[USER_PROMPT]\n%s\n\n[RAW_AI_RESPONSE]\n%s\n\n",
+		time.Now().Format(time.RFC3339),
+		suggestionID,
+		errText,
+		userPrompt,
+		raw,
+	)
 }
 
 func (s *tripSuggestionService) ListByGroup(
@@ -268,13 +425,15 @@ func (s *tripSuggestionService) ListByGroup(
 	items := make([]dto.TripSuggestionListItem, 0, len(suggestions))
 	for _, suggestion := range suggestions {
 		items = append(items, dto.TripSuggestionListItem{
-			ID:          suggestion.ID,
-			CityName:    inputStringField(suggestion.Input, "city_name"),
-			TripType:    inputStringField(suggestion.Input, "trip_type"),
-			StartDate:   suggestion.StartDate,
-			EndDate:     suggestion.EndDate,
-			PeopleCount: suggestion.PeopleCount,
-			CreatedAt:   suggestion.CreatedAt,
+			ID:           suggestion.ID,
+			CityName:     inputStringField(suggestion.Input, "city_name"),
+			TripType:     inputStringField(suggestion.Input, "trip_type"),
+			StartDate:    suggestion.StartDate,
+			EndDate:      suggestion.EndDate,
+			PeopleCount:  suggestion.PeopleCount,
+			Status:       suggestion.Status,
+			ErrorMessage: suggestion.ErrorMessage,
+			CreatedAt:    suggestion.CreatedAt,
 		})
 	}
 
@@ -312,6 +471,8 @@ func (s *tripSuggestionService) GetByID(
 		Input:           suggestion.Input,
 		WeatherSnapshot: suggestion.WeatherSnapshot,
 		Summary:         suggestion.Summary,
+		Status:          suggestion.Status,
+		ErrorMessage:    suggestion.ErrorMessage,
 		Items:           suggestionItems,
 		Model:           suggestion.Model,
 		PromptVersion:   suggestion.PromptVersion,

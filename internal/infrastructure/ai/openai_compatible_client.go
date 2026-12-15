@@ -16,7 +16,7 @@ import (
 
 const (
 	defaultTemperature = 0.4
-	defaultMaxTokens   = 4096
+	defaultMaxTokens   = 8192
 	defaultTimeout     = 60 * time.Second
 )
 

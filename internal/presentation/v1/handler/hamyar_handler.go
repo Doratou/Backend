@@ -155,6 +155,8 @@ func (h *HamyarHandler) Suggest(c *gin.Context) {
 			failLogged(c, appErr)
 		case errors.Is(err, exception.ErrInvalidTripInput):
 			c.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})
+		case errors.Is(err, exception.ErrTripSuggestionInProgress):
+			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 		case errors.Is(err, exception.ErrAIUnavailable):
 			log.Printf("trip suggestion ai error: %v", err)
 			c.JSON(http.StatusBadGateway, gin.H{"error": "ai service is currently unavailable, please try again"})
@@ -167,7 +169,7 @@ func (h *HamyarHandler) Suggest(c *gin.Context) {
 		}
 		return
 	}
-	c.JSON(http.StatusOK, res)
+	success(c, http.StatusAccepted, res)
 }
 
 func parseWeatherForecastParams(c *gin.Context) (float64, float64, string, string, bool) {
