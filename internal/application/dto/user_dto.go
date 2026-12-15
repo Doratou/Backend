@@ -7,10 +7,13 @@ type UserPreviewResponse struct {
 	Name               string  `json:"name"`
 	AvatarAttachmentID *int64  `json:"avatar_attachment_id"`
 	AvatarURL          *string `json:"avatar_url"`
+	CardNumber         *string `json:"card_number,omitempty"`
 }
 
 type UpdateProfileRequest struct {
-	Name string `json:"name" binding:"required,min=2,max=100"`
+	Name           string              `json:"name" binding:"required,min=2,max=100"`
+	CardNumber     *string             `json:"card_number"`
+	CardVisibility enum.CardVisibility `json:"card_visibility" binding:"required,oneof=FULL_PRIVATE PRIVATE PUBLIC"`
 }
 
 type ChangeEmailRequest struct {
