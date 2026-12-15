@@ -62,6 +62,9 @@ const (
 
 	// 9. Manual / Custom Announcement Events (Owner to Group)
 	WSEventGroupAnnouncement WSEvent = "group.announcement"
+
+	// 10. Hamyar AI Events
+	WSEventHamyarTripSuggestionReady WSEvent = "hamyar.trip_suggestion_ready"
 )
 
 func (e WSEvent) IsValid() bool {
@@ -81,7 +84,8 @@ func (e WSEvent) IsValid() bool {
 		WSEventGroupMemberLeft,
 		WSEventGroupInviteReceived,
 		WSEventTokenPriceUpdated,
-		WSEventGroupAnnouncement:
+		WSEventGroupAnnouncement,
+		WSEventHamyarTripSuggestionReady:
 		return true
 	default:
 		return false
