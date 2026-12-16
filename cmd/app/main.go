@@ -285,16 +285,17 @@ func main() {
 		cfg.Constant,
 		groupPlanRepo,
 	)
-	var groupService adapter.GroupService = service.NewGroupService(groupRepo, attachmentRepo, attachmentService, groupPlanService)
-	var inviteService adapter.InviteService = service.NewInviteService(groupRepo, inviteRepo, friendshipRepo, userRepo, passwordHasher, cfg.Environment.Invite.SecretKey, cfg.Environment.Invite.DirectInviteRejectCooldown)
+	var groupService adapter.GroupService = service.NewGroupService(groupRepo, attachmentRepo, attachmentService, groupPlanService, eventBus)
+	var inviteService adapter.InviteService = service.NewInviteService(groupRepo, inviteRepo, friendshipRepo, userRepo, passwordHasher, cfg.Environment.Invite.SecretKey, cfg.Environment.Invite.DirectInviteRejectCooldown, eventBus)
 	pollService := service.NewPollService(pollRepo, userRepo, dbTrxManager)
 	luckyDrawService := service.NewLuckyDrawService(luckyDrawRepo, userRepo, dbTrxManager, randomInfra.NewCryptoGenerator())
 
 	adminReportService := service.NewAdminReportService(
 		adminReportRepo,
 		userRepo,
+		eventBus,
 	)
-	tokenPriceService := service.NewTokenPriceService(tokenPriceRepo)
+	tokenPriceService := service.NewTokenPriceService(tokenPriceRepo, eventBus)
 	weatherService := service.NewWeatherService(weatherInfra.NewCachedWeatherProvider(weatherInfra.NewOpenMeteoClient(), redisCache))
 	llmClient, aiModel, err := ai.NewClientFromEnv(cfg.Environment.AI, cfg.Environment.AvalAI, cfg.Environment.TokenRouter)
 	if err != nil {
@@ -370,10 +371,6 @@ func main() {
 	pollService = decorator.NewPollNotificationDecorator(pollService, notificationService, groupRepo, userRepo)
 	luckyDrawService = decorator.NewLuckyDrawNotificationDecorator(luckyDrawService, notificationService, groupRepo, userRepo)
 	checklistService = decorator.NewChecklistNotificationDecorator(checklistService, notificationService, groupRepo, userRepo, checklistRepo)
-	adminReportService = decorator.NewAdminReportNotificationDecorator(adminReportService, notificationService, userRepo)
-	groupService = decorator.NewGroupNotificationDecorator(groupService, notificationService, groupRepo, userRepo)
-	inviteService = decorator.NewInviteNotificationDecorator(inviteService, notificationService, groupRepo, userRepo)
-	tokenPriceService = decorator.NewTokenPriceNotificationDecorator(tokenPriceService, notificationService)
 
 	if _, err := subscriber.RegisterNotificationSubscribers(eventBus, notificationService, groupRepo, userRepo); err != nil {
 		panic(err)

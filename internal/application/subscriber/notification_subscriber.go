@@ -58,6 +58,21 @@ func RegisterNotificationSubscribers(
 	if err := add(event.Subscribe(sub, h.onHamyarTripSuggestionReady)); err != nil {
 		return nil, err
 	}
+	if err := add(event.Subscribe(sub, h.onAdminReportReviewed)); err != nil {
+		return nil, err
+	}
+	if err := add(event.Subscribe(sub, h.onTokenPriceUpdated)); err != nil {
+		return nil, err
+	}
+	if err := add(event.Subscribe(sub, h.onGroupMemberLeft)); err != nil {
+		return nil, err
+	}
+	if err := add(event.Subscribe(sub, h.onGroupInviteSent)); err != nil {
+		return nil, err
+	}
+	if err := add(event.Subscribe(sub, h.onGroupMemberJoined)); err != nil {
+		return nil, err
+	}
 
 	return subs, nil
 }
@@ -81,6 +96,32 @@ func RegisterHamyarNotificationSubscribers(
 		return nil, err
 	}
 	return []event.Subscription{s}, nil
+}
+
+func (h *notificationHandlers) resolveGroupTitle(ctx context.Context, groupID int64) string {
+	if h.groupRepo == nil || groupID <= 0 {
+		return ""
+	}
+	group, _, err := h.groupRepo.FindByID(ctx, groupID)
+	if err != nil || group == nil {
+		return ""
+	}
+	return group.Title
+}
+
+func (h *notificationHandlers) resolveUserProfile(ctx context.Context, userID int64) (string, int64) {
+	if h.userRepo == nil || userID <= 0 {
+		return "", 0
+	}
+	user, err := h.userRepo.FindByID(ctx, userID)
+	if err != nil || user == nil {
+		return "", 0
+	}
+	var avatarID int64
+	if user.AvatarAttachmentID != nil {
+		avatarID = *user.AvatarAttachmentID
+	}
+	return user.Name, avatarID
 }
 
 func (h *notificationHandlers) onSettlementDebtReminderDue(ctx context.Context, ev event.SettlementDebtReminderDue) error {

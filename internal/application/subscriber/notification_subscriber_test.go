@@ -2,14 +2,17 @@ package subscriber_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/Doratou/Backend/internal/application/adapter"
 	"github.com/Doratou/Backend/internal/application/subscriber"
 	"github.com/Doratou/Backend/internal/domain/broker/payload"
+	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/event"
+	domain_db "github.com/Doratou/Backend/internal/domain/repository/DB"
 	"github.com/Doratou/Backend/internal/infrastructure/eventbus/inmemory"
 )
 
@@ -63,17 +66,44 @@ func (m *mockNotifService) Broadcast(_ context.Context, actorID *int64, ev paylo
 	return nil
 }
 
-func TestNotificationSubscriber_LifecycleAndHamyar(t *testing.T) {
-	ctx := context.Background()
+type mockUserRepo struct {
+	domain_db.UserRepository
+	users map[int64]*entity.User
+}
+
+func (m *mockUserRepo) FindByID(_ context.Context, id int64) (*entity.User, error) {
+	if u, ok := m.users[id]; ok {
+		return u, nil
+	}
+	return nil, errors.New("user not found")
+}
+
+type mockGroupRepo struct {
+	domain_db.GroupRepository
+	groups map[int64]*entity.Group
+}
+
+func (m *mockGroupRepo) FindByID(_ context.Context, id int64) (*entity.Group, int64, error) {
+	if g, ok := m.groups[id]; ok {
+		return g, 3, nil
+	}
+	return nil, 0, errors.New("group not found")
+}
+
+func setupNotificationBus(t *testing.T, notif adapter.NotificationService, groups domain_db.GroupRepository, users domain_db.UserRepository) *inmemory.InMemoryBus {
+	t.Helper()
 	bus := inmemory.NewInMemoryBus(inmemory.Config{Mode: inmemory.ModeSync})
 	bus.Register(
 		event.SettlementDebtReminderDue{},
 		event.SettlementReviewReminderDue{},
 		event.HamyarTripSuggestionReady{},
+		event.AdminReportReviewed{},
+		event.TokenPriceUpdated{},
+		event.GroupMemberLeft{},
+		event.GroupInviteSent{},
+		event.GroupMemberJoined{},
 	)
-	notif := &mockNotifService{}
-
-	subs, err := subscriber.RegisterNotificationSubscribers(bus, notif, nil, nil)
+	subs, err := subscriber.RegisterNotificationSubscribers(bus, notif, groups, users)
 	if err != nil {
 		t.Fatalf("unexpected register error: %v", err)
 	}
@@ -83,6 +113,13 @@ func TestNotificationSubscriber_LifecycleAndHamyar(t *testing.T) {
 	if err := bus.Validate(); err != nil {
 		t.Fatalf("expected valid bus registrations, got %v", err)
 	}
+	return bus
+}
+
+func TestNotificationSubscriber_LifecycleAndHamyar(t *testing.T) {
+	ctx := context.Background()
+	notif := &mockNotifService{}
+	bus := setupNotificationBus(t, notif, nil, nil)
 
 	deadline := time.Now().UTC().Add(24 * time.Hour)
 	completedAt := time.Now().UTC()
@@ -136,6 +173,180 @@ func TestNotificationSubscriber_LifecycleAndHamyar(t *testing.T) {
 	d2 := c2.data.(payload.HamyarTripSuggestionReadyData)
 	if c2.recipientID != 23 || c2.event != payload.WSEventHamyarTripSuggestionReady || d2.CityName != "Ramsar" || d2.Status != "FAILED" || d2.ErrorMessage == nil || *d2.ErrorMessage != errMsg {
 		t.Errorf("unexpected hamyar dispatch: %+v data=%+v", c2, d2)
+	}
+}
+
+func TestNotificationSubscriber_AdminReportTerminalOnly(t *testing.T) {
+	ctx := context.Background()
+	notif := &mockNotifService{}
+	users := &mockUserRepo{users: map[int64]*entity.User{99: {Name: "Moderator"}}}
+	bus := setupNotificationBus(t, notif, nil, users)
+
+	reporterID := int64(42)
+	now := time.Now().UTC()
+
+	// Non-terminal status UNDER_REVIEW must NOT emit notification.
+	if err := bus.Publish(ctx, event.AdminReportReviewed{
+		BaseEvent:      event.BaseEvent{At: now},
+		ReportID:       10,
+		ReporterUserID: &reporterID,
+		ReviewerUserID: 99,
+		Reason:         enum.ReportReasonSpam,
+		Status:         enum.ReportStatusUnderReview,
+		Response:       "Looking into it",
+	}); err != nil {
+		t.Fatalf("unexpected publish error: %v", err)
+	}
+	if len(notif.calls) != 0 {
+		t.Fatalf("expected 0 dispatches for non-terminal status, got %d", len(notif.calls))
+	}
+
+	// Terminal status RESOLVED must emit admin_report.answered.
+	if err := bus.Publish(ctx, event.AdminReportReviewed{
+		BaseEvent:      event.BaseEvent{At: now},
+		ReportID:       10,
+		ReporterUserID: &reporterID,
+		ReviewerUserID: 99,
+		ReviewerName:   "Moderator",
+		Reason:         enum.ReportReasonSpam,
+		Status:         enum.ReportStatusResolved,
+		Response:       "Issue resolved",
+	}); err != nil {
+		t.Fatalf("unexpected publish error: %v", err)
+	}
+	if len(notif.calls) != 1 {
+		t.Fatalf("expected 1 dispatch for RESOLVED, got %d", len(notif.calls))
+	}
+	c := notif.calls[0]
+	d := c.data.(payload.AdminReportAnsweredData)
+	if c.recipientID != 42 || c.event != payload.WSEventAdminReportAnswered || d.Answer != "Issue resolved" || d.AdminName != "Moderator" {
+		t.Fatalf("unexpected admin report dispatch: %+v data=%+v", c, d)
+	}
+}
+
+func TestNotificationSubscriber_GroupInviteJoinAndLeave(t *testing.T) {
+	ctx := context.Background()
+	avID := int64(77)
+	users := &mockUserRepo{users: map[int64]*entity.User{
+		1:  {Name: "Omid", AvatarAttachmentID: &avID},
+		20: {Name: "Babak"},
+		30: {Name: "Ramin"},
+	}}
+	groups := &mockGroupRepo{groups: map[int64]*entity.Group{
+		3: {Title: "Shiraz Trip"},
+		8: {Title: "Mountain Club"},
+	}}
+	notif := &mockNotifService{}
+	bus := setupNotificationBus(t, notif, groups, users)
+	now := time.Now().UTC()
+
+	if err := bus.Publish(ctx,
+		event.GroupInviteSent{
+			BaseEvent:       event.BaseEvent{At: now},
+			InviteID:        501,
+			GroupID:         3,
+			GroupTitle:      "Shiraz Trip",
+			SenderUserID:    1,
+			RecipientUserID: 2,
+		},
+		event.GroupMemberJoined{
+			BaseEvent:  event.BaseEvent{At: now},
+			GroupID:    3,
+			GroupTitle: "Shiraz Trip",
+			UserID:     2,
+			UserName:   "Nazanin",
+			Source:     "direct_invite",
+		},
+		event.GroupMemberLeft{
+			BaseEvent:    event.BaseEvent{At: now},
+			GroupID:      8,
+			GroupTitle:   "Mountain Club",
+			ActorUserID:  20,
+			TargetUserID: 20,
+			Reason:       "left",
+		},
+		event.GroupMemberLeft{
+			BaseEvent:    event.BaseEvent{At: now},
+			GroupID:      8,
+			GroupTitle:   "Mountain Club",
+			ActorUserID:  1,
+			TargetUserID: 30,
+			Reason:       "kicked",
+		},
+	); err != nil {
+		t.Fatalf("unexpected publish error: %v", err)
+	}
+
+	// 1 invite + 1 join + 1 left + 2 kicked (group + target user) = 5 calls
+	if len(notif.calls) != 5 {
+		t.Fatalf("expected 5 dispatch calls, got %d", len(notif.calls))
+	}
+
+	inv := notif.calls[0]
+	invData := inv.data.(payload.GroupInviteReceivedData)
+	if inv.recipientID != 2 || inv.event != payload.WSEventGroupInviteReceived || invData.SenderName != "Omid" || invData.SenderAvatarID != 77 {
+		t.Errorf("unexpected invite dispatch: %+v data=%+v", inv, invData)
+	}
+
+	joined := notif.calls[1]
+	joinedData := joined.data.(payload.GroupMemberJoinedData)
+	if joined.kind != "group" || *joined.groupID != 3 || joined.event != payload.WSEventGroupMemberJoined || joinedData.UserName != "Nazanin" {
+		t.Errorf("unexpected join dispatch: %+v data=%+v", joined, joinedData)
+	}
+
+	left := notif.calls[2]
+	leftData := left.data.(payload.GroupMemberLeftData)
+	if left.kind != "group" || left.event != payload.WSEventGroupMemberLeft || leftData.Reason != "left" || leftData.UserName != "Babak" {
+		t.Errorf("unexpected left dispatch: %+v data=%+v", left, leftData)
+	}
+
+	kickGroup := notif.calls[3]
+	kickGroupData := kickGroup.data.(payload.GroupMemberLeftData)
+	if kickGroup.kind != "group" || *kickGroup.groupID != 8 || kickGroupData.Reason != "kicked" || kickGroupData.UserName != "Ramin" {
+		t.Errorf("unexpected kick group dispatch: %+v data=%+v", kickGroup, kickGroupData)
+	}
+
+	kickUser := notif.calls[4]
+	kickUserData := kickUser.data.(payload.GroupMemberLeftData)
+	if kickUser.kind != "user" || kickUser.recipientID != 30 || kickUser.event != payload.WSEventGroupMemberLeft || kickUserData.Reason != "kicked" {
+		t.Errorf("unexpected kick user dispatch: %+v data=%+v", kickUser, kickUserData)
+	}
+}
+
+func TestNotificationSubscriber_TokenPriceUpdated(t *testing.T) {
+	ctx := context.Background()
+	notif := &mockNotifService{}
+	bus := setupNotificationBus(t, notif, nil, nil)
+	now := time.Now().UTC()
+
+	// Unchanged price is ignored even if published directly.
+	if err := bus.Publish(ctx, event.TokenPriceUpdated{
+		BaseEvent:     event.BaseEvent{At: now},
+		AdminUserID:   1,
+		OldPriceToman: 10000,
+		NewPriceToman: 10000,
+	}); err != nil {
+		t.Fatalf("unexpected publish error: %v", err)
+	}
+	if len(notif.calls) != 0 {
+		t.Fatalf("expected 0 broadcasts when price unchanged, got %d", len(notif.calls))
+	}
+
+	if err := bus.Publish(ctx, event.TokenPriceUpdated{
+		BaseEvent:     event.BaseEvent{At: now},
+		AdminUserID:   1,
+		OldPriceToman: 10000,
+		NewPriceToman: 12500,
+	}); err != nil {
+		t.Fatalf("unexpected publish error: %v", err)
+	}
+	if len(notif.calls) != 1 {
+		t.Fatalf("expected 1 broadcast, got %d", len(notif.calls))
+	}
+	c := notif.calls[0]
+	d := c.data.(payload.TokenPriceUpdatedData)
+	if c.kind != "broadcast" || c.event != payload.WSEventTokenPriceUpdated || d.OldPriceToman != 10000 || d.NewPriceToman != 12500 {
+		t.Errorf("unexpected broadcast dispatch: %+v data=%+v", c, d)
 	}
 }
 

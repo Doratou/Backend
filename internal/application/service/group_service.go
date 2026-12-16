@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"log"
 	"strconv"
 	"strings"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/Doratou/Backend/internal/application/dto"
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
+	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	domainrepo "github.com/Doratou/Backend/internal/domain/repository/DB"
 )
@@ -20,10 +22,12 @@ type groupService struct {
 	attachmentRepo domainrepo.AttachmentRepository
 	attachmentURLs adapter.AttachmentURLResolver
 	plans          *GroupPlanService
+	eventPub       event.Publisher
 }
 
-func NewGroupService(groups domainrepo.GroupRepository, attachmentRepo domainrepo.AttachmentRepository, attachmentURLs adapter.AttachmentURLResolver, plans *GroupPlanService) *groupService {
-	return &groupService{groups: groups, attachmentRepo: attachmentRepo, attachmentURLs: attachmentURLs, plans: plans}
+func NewGroupService(groups domainrepo.GroupRepository, attachmentRepo domainrepo.AttachmentRepository, attachmentURLs adapter.AttachmentURLResolver, plans *GroupPlanService, eventPub event.Publisher) *groupService {
+	event.Register(eventPub, event.GroupMemberLeft{})
+	return &groupService{groups: groups, attachmentRepo: attachmentRepo, attachmentURLs: attachmentURLs, plans: plans, eventPub: eventPub}
 }
 
 func (s *groupService) Create(ctx context.Context, userID int64, req dto.CreateGroupRequest) (*dto.GroupResponse, error) {
@@ -385,7 +389,20 @@ func (s *groupService) RemoveMember(ctx context.Context, userID int64, role enum
 	if member.UserID == group.CreatedByUserID {
 		return exception.ErrGroupOwnerCannotBeRemoved
 	}
-	return s.groups.SetMemberInactiveByID(ctx, groupID, memberID)
+	if err := s.groups.SetMemberInactiveByID(ctx, groupID, memberID); err != nil {
+		return err
+	}
+	if err := event.Publish(ctx, s.eventPub, event.GroupMemberLeft{
+		BaseEvent:    event.BaseEvent{At: time.Now().UTC()},
+		GroupID:      groupID,
+		GroupTitle:   group.Title,
+		ActorUserID:  userID,
+		TargetUserID: member.UserID,
+		Reason:       "kicked",
+	}); err != nil {
+		log.Printf("[EVENTBUS WARNING] failed to publish GroupMemberLeft (kicked) for group %d: %v", groupID, err)
+	}
+	return nil
 }
 
 func (s *groupService) LeaveGroup(ctx context.Context, userID, groupID int64) error {
@@ -396,7 +413,20 @@ func (s *groupService) LeaveGroup(ctx context.Context, userID, groupID int64) er
 	if group.CreatedByUserID == userID {
 		return exception.ErrGroupOwnerCannotLeave
 	}
-	return s.groups.SetMemberInactive(ctx, groupID, userID)
+	if err := s.groups.SetMemberInactive(ctx, groupID, userID); err != nil {
+		return err
+	}
+	if err := event.Publish(ctx, s.eventPub, event.GroupMemberLeft{
+		BaseEvent:    event.BaseEvent{At: time.Now().UTC()},
+		GroupID:      groupID,
+		GroupTitle:   group.Title,
+		ActorUserID:  userID,
+		TargetUserID: userID,
+		Reason:       "left",
+	}); err != nil {
+		log.Printf("[EVENTBUS WARNING] failed to publish GroupMemberLeft (left) for group %d: %v", groupID, err)
+	}
+	return nil
 }
 
 func (s *groupService) IsActiveMember(ctx context.Context, groupID, userID int64) (bool, error) {
