@@ -73,9 +73,10 @@ type NotificationConfig struct {
 }
 
 type QueueTTLConfig struct {
-	EmailQueueTTL time.Duration `mapstructure:"EMAIL_QUEUE_TTL"`
-	SMSQueueTTL   time.Duration `mapstructure:"SMS_QUEUE_TTL"`
-	DLQMessageTTL time.Duration `mapstructure:"DLQ_MESSAGE_TTL"`
+	EmailQueueTTL    time.Duration `mapstructure:"EMAIL_QUEUE_TTL"`
+	SMSQueueTTL      time.Duration `mapstructure:"SMS_QUEUE_TTL"`
+	TelegramQueueTTL time.Duration `mapstructure:"TELEGRAM_QUEUE_TTL"`
+	DLQMessageTTL    time.Duration `mapstructure:"DLQ_MESSAGE_TTL"`
 }
 
 type WorkerConfig struct {
@@ -236,6 +237,7 @@ func NewEnvironment() (*Environment, error) {
 	v.SetDefault("AI_REQUEST_TIMEOUT", 4*time.Minute)
 	v.SetDefault("TOKENROUTER_BASE_URL", "https://api.tokenrouter.com/v1")
 	v.SetDefault("TOKENROUTER_MODEL", "deepseek/deepseek-v4.1-flash-1017-free")
+	v.SetDefault("TELEGRAM_QUEUE_TTL", 24*time.Hour)
 
 	for _, key := range EnvKeys {
 		if err := v.BindEnv(key); err != nil {

@@ -14,6 +14,13 @@ type UserFilter struct {
 	Search *string
 }
 
+// UserTelegramTarget holds only the minimal user identifiers needed for Telegram delivery.
+type UserTelegramTarget struct {
+	UserID         int64  `gorm:"column:id"`
+	TelegramUserID *int64 `gorm:"column:telegram_user_id"`
+	TelegramChatID *int64 `gorm:"column:telegram_chat_id"`
+}
+
 // UserRepository defines a fully-featured, comprehensive CRUD and query interface for User entities.
 type UserRepository interface {
 	// Create persists a new user entity in the database.
@@ -22,6 +29,7 @@ type UserRepository interface {
 	// FindByID retrieves a user by their primary key, including avatar relations.
 	FindByID(ctx context.Context, id int64) (*entity.User, error)
 	FindByIDUnscoped(ctx context.Context, id int64) (*entity.User, error)
+	FindByIDs(ctx context.Context, ids []int64) ([]*entity.User, error)
 	FindByFriendCode(ctx context.Context, friendCode string) (*entity.User, error)
 
 	// FindByEmail retrieves a user by their email address.
@@ -35,6 +43,15 @@ type UserRepository interface {
 
 	// FindByTelegramUserID retrieves a user by their Telegram user ID.
 	FindByTelegramUserID(ctx context.Context, telegramUserID int64) (*entity.User, error)
+
+	// FindTelegramTargetsByIDs retrieves minimal Telegram identifiers for active users matching ids.
+	FindTelegramTargetsByIDs(ctx context.Context, ids []int64) ([]UserTelegramTarget, error)
+
+	// FindTelegramTargetsByGroupIDs retrieves minimal Telegram identifiers for active members of the given groups.
+	FindTelegramTargetsByGroupIDs(ctx context.Context, groupIDs []int64) ([]UserTelegramTarget, error)
+
+	// FindAllTelegramTargets returns cursor-paginated Telegram targets for active linked users.
+	FindAllTelegramTargets(ctx context.Context, afterUserID int64, limit int) ([]UserTelegramTarget, error)
 
 	// FindAll returns a paginated slice of users and the total count.
 	FindAll(ctx context.Context, filter UserFilter, limit, offset int) ([]*entity.User, int64, error)

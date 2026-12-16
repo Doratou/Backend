@@ -144,6 +144,101 @@ func (r *userRepository) FindByTelegramUserID(ctx context.Context, telegramUserI
 	return &user, nil
 }
 
+func (r *userRepository) FindTelegramTargetsByIDs(ctx context.Context, ids []int64) ([]domain_repo.UserTelegramTarget, error) {
+	uniqueIDs := dedupePositiveIDs(ids)
+	if len(uniqueIDs) == 0 {
+		return []domain_repo.UserTelegramTarget{}, nil
+	}
+
+	var targets []domain_repo.UserTelegramTarget
+	err := r.getDB(ctx).Model(&entity.User{}).
+		Select("id, telegram_user_id, telegram_chat_id").
+		Where("id IN ? AND status = ?", uniqueIDs, enum.UserStatusActive).
+		Order("id ASC").
+		Scan(&targets).Error
+	if err != nil {
+		return nil, exception.Wrap(exception.ErrInternal, err)
+	}
+	return targets, nil
+}
+
+func (r *userRepository) FindTelegramTargetsByGroupIDs(ctx context.Context, groupIDs []int64) ([]domain_repo.UserTelegramTarget, error) {
+	uniqueGroupIDs := dedupePositiveIDs(groupIDs)
+	if len(uniqueGroupIDs) == 0 {
+		return []domain_repo.UserTelegramTarget{}, nil
+	}
+
+	var targets []domain_repo.UserTelegramTarget
+	err := r.getDB(ctx).Model(&entity.User{}).
+		Select("DISTINCT users.id, users.telegram_user_id, users.telegram_chat_id").
+		Joins("INNER JOIN group_members gm ON gm.user_id = users.id").
+		Joins("INNER JOIN groups g ON g.id = gm.group_id").
+		Where("gm.group_id IN ? AND gm.status = ? AND gm.left_at IS NULL AND g.deleted_at IS NULL AND users.status = ?",
+			uniqueGroupIDs, enum.GroupMemberStatusActive, enum.UserStatusActive).
+		Order("users.id ASC").
+		Scan(&targets).Error
+	if err != nil {
+		return nil, exception.Wrap(exception.ErrInternal, err)
+	}
+	return targets, nil
+}
+
+func (r *userRepository) FindAllTelegramTargets(ctx context.Context, afterUserID int64, limit int) ([]domain_repo.UserTelegramTarget, error) {
+	if limit <= 0 {
+		limit = 500
+	} else if limit > 1000 {
+		limit = 1000
+	}
+
+	var targets []domain_repo.UserTelegramTarget
+	err := r.getDB(ctx).Model(&entity.User{}).
+		Select("id, telegram_user_id, telegram_chat_id").
+		Where("id > ? AND status = ? AND telegram_chat_id IS NOT NULL", afterUserID, enum.UserStatusActive).
+		Order("id ASC").
+		Limit(limit).
+		Scan(&targets).Error
+	if err != nil {
+		return nil, exception.Wrap(exception.ErrInternal, err)
+	}
+	return targets, nil
+}
+
+func (r *userRepository) FindByIDs(ctx context.Context, ids []int64) ([]*entity.User, error) {
+	uniqueIDs := dedupePositiveIDs(ids)
+	if len(uniqueIDs) == 0 {
+		return []*entity.User{}, nil
+	}
+
+	var users []*entity.User
+	err := r.getDB(ctx).Preload("AvatarAttachment").
+		Where("id IN ?", uniqueIDs).
+		Order("id ASC").
+		Find(&users).Error
+	if err != nil {
+		return nil, exception.Wrap(exception.ErrInternal, err)
+	}
+	return users, nil
+}
+
+func dedupePositiveIDs(ids []int64) []int64 {
+	if len(ids) == 0 {
+		return nil
+	}
+	seen := make(map[int64]struct{}, len(ids))
+	out := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if id <= 0 {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+	}
+	return out
+}
+
 func (r *userRepository) FindAll(ctx context.Context, filter domain_repo.UserFilter, limit, offset int) ([]*entity.User, int64, error) {
 	var users []*entity.User
 	var total int64

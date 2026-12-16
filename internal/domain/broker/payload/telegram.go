@@ -1,0 +1,45 @@
+package payload
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+)
+
+// TelegramNotificationPayload represents the event-driven message contract published to q.telegram.classic.
+// It mirrors WSPayload so any notification event and its typed data contract can be dispatched
+// asynchronously to Telegram while keeping presentation formatting inside the Telegram Engine.
+type TelegramNotificationPayload struct {
+	Event      NotificationEvent `json:"event"`
+	TargetType TargetType        `json:"target_type"`
+	TargetIDs  []int64           `json:"target_ids,omitempty"`
+	Data       json.RawMessage   `json:"data,omitempty"`
+	SenderID   int64             `json:"sender_id,omitempty"`
+	Timestamp  time.Time         `json:"timestamp"`
+}
+
+// Validate ensures the envelope carries a supported notification event, valid target routing,
+// and well-formed JSON data when present.
+func (p TelegramNotificationPayload) Validate() error {
+	if !p.Event.IsValid() {
+		return fmt.Errorf("telegram payload: unsupported event %q", p.Event)
+	}
+	if !p.TargetType.IsValid() {
+		return fmt.Errorf("telegram payload: unsupported target_type %q", p.TargetType)
+	}
+	if p.TargetType == TargetUsers || p.TargetType == TargetGroups {
+		if len(p.TargetIDs) == 0 {
+			return fmt.Errorf("telegram payload: target_ids must not be empty for target_type %q", p.TargetType)
+		}
+		for _, id := range p.TargetIDs {
+			if id <= 0 {
+				return errors.New("telegram payload: target_ids must contain positive IDs")
+			}
+		}
+	}
+	if len(p.Data) > 0 && !json.Valid(p.Data) {
+		return errors.New("telegram payload: data must be valid JSON")
+	}
+	return nil
+}
