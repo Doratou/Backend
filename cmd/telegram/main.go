@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"sync"
 	"syscall"
 	"time"
 
@@ -27,7 +28,6 @@ import (
 	tgHandler "github.com/Doratou/Backend/internal/presentation/telegram/v1/handler"
 	tgRouter "github.com/Doratou/Backend/internal/presentation/telegram/v1/router"
 	"github.com/go-telegram/bot"
-	"golang.org/x/sync/errgroup"
 )
 
 func main() {
@@ -164,43 +164,69 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	g, gCtx := errgroup.WithContext(ctx)
-
-	g.Go(func() error {
-		if err := tgClient.RunUpdates(gCtx); err != nil && !errors.Is(err, context.Canceled) {
-			return fmt.Errorf("telegram update loop: %w", err)
-		}
-		return nil
-	})
-
-	g.Go(func() error {
-		err := rmqConsumer.Consume(
-			gCtx,
-			domain_broker.TelegramQueue,
-			makeQueueHandler(dispatchSvc),
-			domain_broker.WithConcurrency(tgCfg.WorkerConcurrency),
-			domain_broker.WithPrefetchCount(tgCfg.WorkerPrefetch),
-			domain_broker.WithRetryPolicy(domain_broker.RetryPolicy{
-				Enabled:            true,
-				MaxRetries:         tgCfg.WorkerMaxRetries,
-				InitialDelay:       tgCfg.WorkerRetryDelay,
-				RetryExchange:      domain_broker.NotificationRetryExchange,
-				DeadLetterExchange: domain_broker.NotificationDLX,
-			}),
-		)
-		if err != nil && !errors.Is(err, context.Canceled) {
-			return fmt.Errorf("telegram queue consumer: %w", err)
-		}
-		return nil
-	})
-
 	log.Print("[TELEGRAM ENGINE] Running (awaiting Telegram updates and RabbitMQ notifications)...")
-	if err := g.Wait(); err != nil {
+	if err := runLoops(
+		ctx,
+		tgClient.RunUpdates,
+		func(consumeCtx context.Context) error {
+			return rmqConsumer.Consume(
+				consumeCtx,
+				domain_broker.TelegramQueue,
+				makeQueueHandler(dispatchSvc),
+				domain_broker.WithConcurrency(tgCfg.WorkerConcurrency),
+				domain_broker.WithPrefetchCount(tgCfg.WorkerPrefetch),
+				domain_broker.WithRetryPolicy(domain_broker.RetryPolicy{
+					Enabled:            true,
+					MaxRetries:         tgCfg.WorkerMaxRetries,
+					InitialDelay:       tgCfg.WorkerRetryDelay,
+					RetryExchange:      domain_broker.NotificationRetryExchange,
+					DeadLetterExchange: domain_broker.NotificationDLX,
+				}),
+			)
+		},
+	); err != nil {
 		return err
 	}
 
 	log.Print("[TELEGRAM ENGINE] Clean shutdown completed.")
 	return nil
+}
+
+func runLoops(
+	ctx context.Context,
+	runUpdates func(context.Context) error,
+	runConsumer func(context.Context) error,
+) error {
+	loopCtx, cancelLoops := context.WithCancel(ctx)
+	defer cancelLoops()
+
+	var wg sync.WaitGroup
+	updatesErrCh := make(chan error, 1)
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		if err := runConsumer(loopCtx); err != nil && !errors.Is(err, context.Canceled) {
+			// Consumer failure must not bring down the Telegram poller/webhook loop.
+			log.Printf("[TELEGRAM ENGINE ERROR] telegram queue consumer stopped: %v", err)
+		}
+	}()
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		defer cancelLoops()
+
+		err := runUpdates(loopCtx)
+		if err != nil && !errors.Is(err, context.Canceled) {
+			updatesErrCh <- fmt.Errorf("telegram update loop: %w", err)
+			return
+		}
+		updatesErrCh <- nil
+	}()
+
+	wg.Wait()
+	return <-updatesErrCh
 }
 
 func buildTelegramClientConfig(tgCfg bootstrap.ResolvedTelegram) tgInfra.Config {

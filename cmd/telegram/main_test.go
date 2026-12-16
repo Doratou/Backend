@@ -80,3 +80,85 @@ func TestMakeQueueHandler(t *testing.T) {
 		t.Fatalf("unexpected dispatched call: msgID=%q payload=%+v", stubSvc.lastMsgID, stubSvc.last)
 	}
 }
+
+func TestRunLoopsConsumerErrorKeepsUpdateLoopAlive(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	consumerStopped := make(chan struct{})
+	updatesAlive := make(chan struct{})
+	done := make(chan error, 1)
+
+	go func() {
+		done <- runLoops(
+			ctx,
+			func(loopCtx context.Context) error {
+				for {
+					select {
+					case updatesAlive <- struct{}{}:
+					case <-loopCtx.Done():
+						return loopCtx.Err()
+					}
+				}
+			},
+			func(context.Context) error {
+				close(consumerStopped)
+				return errors.New("consumer stopped unexpectedly")
+			},
+		)
+	}()
+
+	<-consumerStopped
+
+	// Give the consumer goroutine a moment to return and verify runLoops did not exit or cancel updates.
+	select {
+	case err := <-done:
+		t.Fatalf("expected update loop to remain alive after consumer error, got early exit: %v", err)
+	case <-time.After(20 * time.Millisecond):
+	}
+
+	// Update loop must still respond after queue consumer exited with error.
+	select {
+	case <-updatesAlive:
+	case <-time.After(2 * time.Second):
+		t.Fatal("expected telegram update loop to keep running after consumer error")
+	}
+
+	cancel()
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("expected clean exit on context cancel, got %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for clean shutdown")
+	}
+}
+
+func TestRunLoopsUpdateErrorCancelsConsumer(t *testing.T) {
+	consumerCanceled := make(chan struct{})
+	wantErr := errors.New("webhook bind failed")
+
+	err := runLoops(
+		context.Background(),
+		func(context.Context) error {
+			return wantErr
+		},
+		func(loopCtx context.Context) error {
+			<-loopCtx.Done()
+			close(consumerCanceled)
+			return loopCtx.Err()
+		},
+	)
+
+	if !errors.Is(err, wantErr) {
+		t.Fatalf("expected wrapped update error %v, got %v", wantErr, err)
+	}
+
+	select {
+	case <-consumerCanceled:
+	default:
+		t.Fatal("expected consumer context to be canceled when update loop fails")
+	}
+}
