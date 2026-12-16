@@ -156,7 +156,7 @@ curl -i http://127.0.0.1:8080/health
 | پرداخت و گزارش مالی | ثبت و بررسی رسید پرداخت، سهم‌های خام با عنوان هزینه، گراف خام، گراف کمینهٔ تسویه و برنامهٔ پرداخت کاربر | [Settlements](bruno/Settlements)، [Financial Reports](bruno/Financial%20Reports) |
 | کیف پول | موجودی و نرخ توکن، بسته‌ها و خرید سفارشی، پرداخت آزمایشی، تاریخچه و جزئیات تراکنش، هدیهٔ تکمیل پروفایل | [Wallet](bruno/Wallet)، [Token Price](bruno/Token%20Price) |
 | فایل و رسانه | آپلود مستقیم یا با لینک امضاشده، تأیید آپلود، دریافت فایل و عملیات گروهی | [Attachment](bruno/Attachment) |
-| اعلان و ارتباط زنده | صندوق اعلان، شمارش خوانده‌نشده، همگام‌سازی، اعلان گروه و رویدادهای WebSocket | [Notifications](bruno/Notifications)، [WebSocket](bruno/WebSocket) |
+| اعلان و ارتباط زنده | صندوق اعلان، شمارش خوانده‌نشده، همگام‌سازی، اعلان گروه، رویدادهای WebSocket و موتور تلگرام | [Notifications](bruno/Notifications)، [WebSocket](bruno/WebSocket)، [Telegram](bruno/Telegram) |
 | همیار و مدیریت | پیشنهاد سفر و چک‌لیست، هواشناسی، شهرهای محبوب و رسیدگی مدیریتی به گزارش‌ها | [Hamyar](bruno/Hamyar%20%28Protected%29)، [AdminReport](bruno/AdminReport) |
 
 ## قراردادهای مهم برای فرانت‌اند
@@ -216,11 +216,12 @@ curl -i http://127.0.0.1:8080/health
 bootstrap/                 Environment, constants and WebSocket setup
 cmd/app/                   HTTP application entry point
 cmd/migrate/               Goose runner
+cmd/telegram/              Standalone Telegram Engine entrypoint
 cmd/worker/                Email and SMS workers
 internal/domain/           Entities, enums, exceptions and domain contracts
 internal/application/      DTOs, service interfaces and use cases
 internal/infrastructure/   PostgreSQL, Redis, RabbitMQ, RustFS and integrations
-internal/presentation/     Middleware, HTTP handlers and API v1 routes
+internal/presentation/     Middleware, HTTP API v1 and Telegram v1 handlers/routes
 migrations/                Versioned PostgreSQL migrations
 bruno/                     Executable API collection and documentation
 docker/                    Compose and images for app, migrations, docs and workers
@@ -293,6 +294,14 @@ go build ./cmd/...
 - عکس‌های JPEG، PNG و WebP تا ۱۰ میبی‌بایت و فیلم MP4 تا ۵۰ میبی‌بایت پذیرفته می‌شوند. فایل‌ها، پیش‌نمایش‌ها و پوستر فیلم از ظرفیت مشترک گروه مصرف می‌کنند.
 - در حالت تسویه یا آرشیو و پس از پایان زمان پرمیوم، گالری فقط خواندنی است. اعضای فعال همچنان می‌توانند فایل‌ها را ببینند و دانلود کنند؛ اعضای خارج‌شده دسترسی ندارند.
 - پیش از اجرای این نسخه، مایگریشن `20261219100100_create_group_gallery.sql` را با `go run ./cmd/migrate up` اجرا کنید. حذف فیزیکی فایل‌های حذف‌شده با صف پایدار دیتابیس و تلاش مجدد در فرایند API انجام می‌شود؛ سرویس یا کلید جدیدی نیاز نیست.
+
+## ربات تلگرام (Telegram Engine)
+
+سرویس تلگرام به صورت موتور مستقل در `cmd/telegram` (جدا از `cmd/app` و `cmd/worker`) پیاده‌سازی شده و از طریق صف `q.telegram.classic` روی RabbitMQ و دیتابیس/کش مشترک (`PostgreSQL` و `Redis`) با وب‌انجین در ارتباط است. نمای کلی معماری، نحوهٔ ارسال نوتیفیکیشن‌های رویدادمحور، تنظیمات `polling` / `webhook` و مسیرهای توسعهٔ آینده در کنار سایر مستندات Bruno در [bruno/Telegram](bruno/Telegram) مستند شده‌اند.
+
+- تمام ورکرهای صف تلگرام و حلقهٔ دریافت آپدیت‌ها از یک کلاینت مشترک `go-telegram/bot` استفاده می‌کنند.
+- رویدادهای اعلان (`NotificationEvent`) بدون متن آماده از سمت وب‌انجین منتشر می‌شوند و قالب‌بندی HTML و دکمه‌ها داخل موتور تلگرام انجام می‌شود.
+- دستورات اولیهٔ آزمایشی نسخهٔ اول شامل `/start`، `/help`، `/ping` و `/me` آماده هستند؛ جریان‌های اتصال حساب کاربری از سمت فرانت‌اند و وب‌انجین در شاخه‌های بعدی تکمیل و به [bruno/Telegram](bruno/Telegram) اضافه خواهند شد.
 
 ## مجوز
 

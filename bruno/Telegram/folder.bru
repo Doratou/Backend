@@ -1,0 +1,18 @@
+meta {
+  name: Telegram
+  seq: 26
+}
+
+auth {
+  mode: none
+}
+
+docs {
+  # Telegram Engine
+
+  High-level architectural documentation for Doratou's standalone **Telegram Engine** (`cmd/telegram`) and its asynchronous RabbitMQ notification pipeline from **Web Engine** (`cmd/app`).
+
+  > **Status:** Foundational backend infrastructure only. Frontend-facing Web Engine endpoints (such as account linking and notification preferences) will be added to this Bruno folder as upcoming features are implemented.
+
+  See **01. Architecture & Overview** inside this folder for the system diagram, shared bot client model, queue payload contract, `polling` / `webhook` configuration, and initial v1 test commands.
+}
