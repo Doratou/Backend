@@ -9,7 +9,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/event"
 )
 
-func (h *NotificationHandler) OnGroupInviteSent(ctx context.Context, ev event.GroupInviteSent) error {
+func (h *notificationHandler) OnGroupInviteSent(ctx context.Context, ev event.GroupInviteSent) error {
 	groupTitle := ev.GroupTitle
 	if groupTitle == "" {
 		groupTitle = h.resolver.resolveGroupTitle(ctx, ev.GroupID)
@@ -29,7 +29,7 @@ func (h *NotificationHandler) OnGroupInviteSent(ctx context.Context, ev event.Gr
 	})
 }
 
-func (h *NotificationHandler) OnGroupMemberJoined(ctx context.Context, ev event.GroupMemberJoined) error {
+func (h *notificationHandler) OnGroupMemberJoined(ctx context.Context, ev event.GroupMemberJoined) error {
 	groupTitle := ev.GroupTitle
 	if groupTitle == "" {
 		groupTitle = h.resolver.resolveGroupTitle(ctx, ev.GroupID)
@@ -49,7 +49,7 @@ func (h *NotificationHandler) OnGroupMemberJoined(ctx context.Context, ev event.
 	})
 }
 
-func (h *NotificationHandler) OnGroupMemberLeft(ctx context.Context, ev event.GroupMemberLeft) error {
+func (h *notificationHandler) OnGroupMemberLeft(ctx context.Context, ev event.GroupMemberLeft) error {
 	groupTitle := ev.GroupTitle
 	if groupTitle == "" {
 		groupTitle = h.resolver.resolveGroupTitle(ctx, ev.GroupID)

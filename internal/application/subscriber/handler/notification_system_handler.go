@@ -8,7 +8,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/event"
 )
 
-func (h *NotificationHandler) OnAdminReportReviewed(ctx context.Context, ev event.AdminReportReviewed) error {
+func (h *notificationHandler) OnAdminReportReviewed(ctx context.Context, ev event.AdminReportReviewed) error {
 	if !ev.Status.IsTerminal() || ev.ReporterUserID == nil || *ev.ReporterUserID <= 0 {
 		return nil
 	}
@@ -30,7 +30,7 @@ func (h *NotificationHandler) OnAdminReportReviewed(ctx context.Context, ev even
 	})
 }
 
-func (h *NotificationHandler) OnTokenPriceUpdated(ctx context.Context, ev event.TokenPriceUpdated) error {
+func (h *notificationHandler) OnTokenPriceUpdated(ctx context.Context, ev event.TokenPriceUpdated) error {
 	if ev.NewPriceToman == ev.OldPriceToman {
 		return nil
 	}
@@ -43,7 +43,7 @@ func (h *NotificationHandler) OnTokenPriceUpdated(ctx context.Context, ev event.
 	})
 }
 
-func (h *NotificationHandler) OnHamyarTripSuggestionReady(ctx context.Context, ev event.HamyarTripSuggestionReady) error {
+func (h *notificationHandler) OnHamyarTripSuggestionReady(ctx context.Context, ev event.HamyarTripSuggestionReady) error {
 	groupID := ev.GroupID
 	return h.notifSvc.DispatchToUser(ctx, ev.UserID, nil, &groupID, payload.NotificationEventHamyarTripSuggestionReady, payload.HamyarTripSuggestionReadyData{
 		SuggestionID: ev.SuggestionID,

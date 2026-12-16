@@ -8,7 +8,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/event"
 )
 
-func (h *NotificationHandler) OnSettlementCreated(ctx context.Context, ev event.SettlementCreated) error {
+func (h *notificationHandler) OnSettlementCreated(ctx context.Context, ev event.SettlementCreated) error {
 	groupName := ev.GroupTitle
 	if groupName == "" {
 		groupName = h.resolver.resolveGroupTitle(ctx, ev.GroupID)
@@ -38,7 +38,7 @@ func (h *NotificationHandler) OnSettlementCreated(ctx context.Context, ev event.
 	})
 }
 
-func (h *NotificationHandler) OnSettlementDebtReminderDue(ctx context.Context, ev event.SettlementDebtReminderDue) error {
+func (h *notificationHandler) OnSettlementDebtReminderDue(ctx context.Context, ev event.SettlementDebtReminderDue) error {
 	groupID := ev.GroupID
 	return h.notifSvc.DispatchToUser(ctx, ev.DebtorUserID, nil, &groupID, payload.NotificationEventSettlementDebtReminder, payload.SettlementReminderData{
 		GroupID:     ev.GroupID,
@@ -48,7 +48,7 @@ func (h *NotificationHandler) OnSettlementDebtReminderDue(ctx context.Context, e
 	})
 }
 
-func (h *NotificationHandler) OnSettlementReviewReminderDue(ctx context.Context, ev event.SettlementReviewReminderDue) error {
+func (h *notificationHandler) OnSettlementReviewReminderDue(ctx context.Context, ev event.SettlementReviewReminderDue) error {
 	groupID := ev.GroupID
 	return h.notifSvc.DispatchToUser(ctx, ev.CreditorUserID, nil, &groupID, payload.NotificationEventSettlementReviewReminder, payload.SettlementReminderData{
 		GroupID:     ev.GroupID,

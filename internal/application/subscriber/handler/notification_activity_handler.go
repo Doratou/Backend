@@ -8,7 +8,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/event"
 )
 
-func (h *NotificationHandler) OnPollCreated(ctx context.Context, ev event.PollCreated) error {
+func (h *notificationHandler) OnPollCreated(ctx context.Context, ev event.PollCreated) error {
 	groupTitle := ev.GroupTitle
 	if groupTitle == "" {
 		groupTitle = h.resolver.resolveGroupTitle(ctx, ev.GroupID)
@@ -31,7 +31,7 @@ func (h *NotificationHandler) OnPollCreated(ctx context.Context, ev event.PollCr
 	})
 }
 
-func (h *NotificationHandler) OnPollClosed(ctx context.Context, ev event.PollClosed) error {
+func (h *notificationHandler) OnPollClosed(ctx context.Context, ev event.PollClosed) error {
 	groupTitle := ev.GroupTitle
 	if groupTitle == "" {
 		groupTitle = h.resolver.resolveGroupTitle(ctx, ev.GroupID)
@@ -69,7 +69,7 @@ func (h *NotificationHandler) OnPollClosed(ctx context.Context, ev event.PollClo
 	})
 }
 
-func (h *NotificationHandler) OnLuckyDrawCreated(ctx context.Context, ev event.LuckyDrawCreated) error {
+func (h *notificationHandler) OnLuckyDrawCreated(ctx context.Context, ev event.LuckyDrawCreated) error {
 	groupTitle := ev.GroupTitle
 	if groupTitle == "" {
 		groupTitle = h.resolver.resolveGroupTitle(ctx, ev.GroupID)
@@ -98,7 +98,7 @@ func (h *NotificationHandler) OnLuckyDrawCreated(ctx context.Context, ev event.L
 	})
 }
 
-func (h *NotificationHandler) OnLuckyDrawCompleted(ctx context.Context, ev event.LuckyDrawCompleted) error {
+func (h *notificationHandler) OnLuckyDrawCompleted(ctx context.Context, ev event.LuckyDrawCompleted) error {
 	groupTitle := ev.GroupTitle
 	if groupTitle == "" {
 		groupTitle = h.resolver.resolveGroupTitle(ctx, ev.GroupID)
@@ -117,7 +117,7 @@ func (h *NotificationHandler) OnLuckyDrawCompleted(ctx context.Context, ev event
 	})
 }
 
-func (h *NotificationHandler) OnChecklistUpdated(ctx context.Context, ev event.ChecklistUpdated) error {
+func (h *notificationHandler) OnChecklistUpdated(ctx context.Context, ev event.ChecklistUpdated) error {
 	groupTitle := ev.GroupTitle
 	if groupTitle == "" {
 		groupTitle = h.resolver.resolveGroupTitle(ctx, ev.GroupID)

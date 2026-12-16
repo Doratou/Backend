@@ -9,7 +9,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/event"
 )
 
-func (h *NotificationHandler) OnFriendRequestSent(ctx context.Context, ev event.FriendRequestSent) error {
+func (h *notificationHandler) OnFriendRequestSent(ctx context.Context, ev event.FriendRequestSent) error {
 	senderName, senderAvatarID := h.resolver.resolveUserProfile(ctx, ev.RequesterUserID)
 	senderID := ev.RequesterUserID
 	return h.notifSvc.DispatchToUser(ctx, ev.ReceiverUserID, &senderID, nil, payload.NotificationEventFriendRequestReceived, payload.FriendRequestReceivedData{
@@ -21,7 +21,7 @@ func (h *NotificationHandler) OnFriendRequestSent(ctx context.Context, ev event.
 	})
 }
 
-func (h *NotificationHandler) OnFriendRequestResponded(ctx context.Context, ev event.FriendRequestResponded) error {
+func (h *notificationHandler) OnFriendRequestResponded(ctx context.Context, ev event.FriendRequestResponded) error {
 	var status string
 	switch ev.Status {
 	case enum.FriendshipStatusAccepted:

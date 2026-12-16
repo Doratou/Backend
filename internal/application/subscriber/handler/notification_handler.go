@@ -6,7 +6,7 @@ import (
 )
 
 // NotificationHandler processes domain events to persist in-app notifications and push WebSocket updates.
-type NotificationHandler struct {
+type notificationHandler struct {
 	notifSvc adapter.NotificationService
 	resolver targetResolver
 }
@@ -16,8 +16,8 @@ func NewNotificationHandler(
 	notifSvc adapter.NotificationService,
 	groupRepo domain_db.GroupRepository,
 	userRepo domain_db.UserRepository,
-) *NotificationHandler {
-	return &NotificationHandler{
+) *notificationHandler {
+	return &notificationHandler{
 		notifSvc: notifSvc,
 		resolver: targetResolver{
 			groupRepo: groupRepo,

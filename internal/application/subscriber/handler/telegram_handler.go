@@ -11,7 +11,7 @@ import (
 
 // TelegramHandler reacts to selected domain events and forwards notification payloads
 // onto the Telegram RabbitMQ queue non-fatally.
-type TelegramHandler struct {
+type telegramHandler struct {
 	tgSvc    adapter.TelegramNotificationService
 	resolver targetResolver
 }
@@ -21,8 +21,8 @@ func NewTelegramHandler(
 	tgSvc adapter.TelegramNotificationService,
 	groupRepo domain_db.GroupRepository,
 	userRepo domain_db.UserRepository,
-) *TelegramHandler {
-	return &TelegramHandler{
+) *telegramHandler {
+	return &telegramHandler{
 		tgSvc: tgSvc,
 		resolver: targetResolver{
 			groupRepo: groupRepo,
@@ -31,7 +31,7 @@ func NewTelegramHandler(
 	}
 }
 
-func (h *TelegramHandler) sendToUser(
+func (h *telegramHandler) sendToUser(
 	ctx context.Context,
 	recipientID int64,
 	actorID *int64,
@@ -43,7 +43,7 @@ func (h *TelegramHandler) sendToUser(
 	}
 }
 
-func (h *TelegramHandler) sendToGroup(
+func (h *telegramHandler) sendToGroup(
 	ctx context.Context,
 	groupID int64,
 	actorID *int64,
