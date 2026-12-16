@@ -39,11 +39,16 @@ db_container() {
   printf '%s' "$id"
 }
 
-# run_migrate <goose args...>
+# run_migrate [-allow-missing] <goose command> [args...]
 # Uses the locally installed Goose CLI. The database must be reachable at
 run_migrate() {
   command -v goose >/dev/null 2>&1 || die "goose is not installed or not in PATH."
   [ -d "$MIGRATIONS_DIR" ] || die "Migrations folder not found: $MIGRATIONS_DIR"
+  local -a flags=(-dir "$MIGRATIONS_DIR")
+  if [ "${1:-}" = "-allow-missing" ]; then
+    flags+=("$1")
+    shift
+  fi
   local user pass name host port ssl url
   user="$(env_get PDB_USER admin)"
   pass="$(env_get PDB_PASSWORD admin)"
@@ -52,7 +57,7 @@ run_migrate() {
   port="$(env_get PDB_PORT 5432)"
   ssl="$(env_get PDB_SSL_MODE disable)"
   url="postgres://${user}:${pass}@${host}:${port}/${name}?sslmode=${ssl}"
-  goose -dir "$MIGRATIONS_DIR" postgres "$url" "$@"
+  goose "${flags[@]}" postgres "$url" "$@"
 }
 
 # Per-checkout runtime dir (pid file + built binary), same idea as the old Makefile.
