@@ -19,6 +19,8 @@ import (
 const (
 	telegramBroadcastBatchSize     = 500
 	defaultTelegramIdempotencyTTL  = 24 * time.Hour
+	defaultTelegramClaimTTL        = 2 * time.Minute
+	defaultTelegramReleaseTimeout  = 3 * time.Second
 	defaultTelegramSendCallTimeout = 10 * time.Second
 )
 
@@ -144,13 +146,18 @@ func (s *telegramDispatchService) deliverTargets(
 			continue
 		}
 
-		if s.deliveryRepo != nil && messageID != "" {
-			delivered, err := s.deliveryRepo.IsDelivered(ctx, messageID, target.UserID)
+		useDedupe := s.deliveryRepo != nil && messageID != ""
+		claimed := false
+		if useDedupe {
+			acquired, err := s.deliveryRepo.TryAcquireDelivery(ctx, messageID, target.UserID, defaultTelegramClaimTTL)
 			if err != nil {
-				s.logger.Warnf("[TELEGRAM DISPATCH WARNING] failed to check delivery idempotency for msg=%s user=%d: %v",
+				// Fail-open on cache outage so temporary Redis glitches do not drop notifications.
+				s.logger.Warnf("[TELEGRAM DISPATCH WARNING] failed to claim delivery idempotency for msg=%s user=%d: %v",
 					messageID, target.UserID, err)
-			} else if delivered {
+			} else if !acquired {
 				continue
+			} else {
+				claimed = true
 			}
 		}
 
@@ -164,7 +171,7 @@ func (s *telegramDispatchService) deliverTargets(
 		cancelSend()
 
 		if err == nil {
-			if s.deliveryRepo != nil && messageID != "" {
+			if useDedupe {
 				if markErr := s.deliveryRepo.MarkDelivered(ctx, messageID, target.UserID, s.idempotencyTTL); markErr != nil {
 					s.logger.Warnf("[TELEGRAM DISPATCH WARNING] failed to record delivery idempotency for msg=%s user=%d: %v",
 						messageID, target.UserID, markErr)
@@ -178,10 +185,22 @@ func (s *telegramDispatchService) deliverTargets(
 		case tgInfra.ErrorKindPermanentRecipient:
 			s.logger.Infof("[TELEGRAM DISPATCH NOTICE] skipping user=%d chat=%d due to permanent Telegram error: %v",
 				target.UserID, *target.TelegramChatID, err)
+			if claimed {
+				if markErr := s.deliveryRepo.MarkDelivered(ctx, messageID, target.UserID, s.idempotencyTTL); markErr != nil {
+					s.logger.Warnf("[TELEGRAM DISPATCH WARNING] failed to mark permanent skip for msg=%s user=%d: %v",
+						messageID, target.UserID, markErr)
+				}
+			}
 		case tgInfra.ErrorKindRateLimit:
+			if claimed {
+				s.releaseClaim(ctx, messageID, target.UserID)
+			}
 			return fmt.Errorf("%w: telegram rate limit (retry_after=%v) for user=%d: %v",
 				domain_broker.ErrRetry, retryAfter, target.UserID, err)
 		default:
+			if claimed {
+				s.releaseClaim(ctx, messageID, target.UserID)
+			}
 			s.logger.Errorf("[TELEGRAM DISPATCH ERROR] transient send failure for user=%d chat=%d: %v",
 				target.UserID, *target.TelegramChatID, err)
 			if firstTransientErr == nil {
@@ -191,4 +210,13 @@ func (s *telegramDispatchService) deliverTargets(
 	}
 
 	return firstTransientErr
+}
+
+func (s *telegramDispatchService) releaseClaim(ctx context.Context, messageID string, userID int64) {
+	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), defaultTelegramReleaseTimeout)
+	defer cancel()
+	if err := s.deliveryRepo.ReleaseDelivery(releaseCtx, messageID, userID); err != nil {
+		s.logger.Warnf("[TELEGRAM DISPATCH WARNING] failed to release delivery claim for msg=%s user=%d: %v",
+			messageID, userID, err)
+	}
 }

@@ -250,3 +250,127 @@ func (c *countingFormatter) Format(event payload.NotificationEvent, data json.Ra
 	*c.count++
 	return c.inner.Format(event, data)
 }
+
+func TestTelegramDispatchService_ConcurrentDuplicatePrevented(t *testing.T) {
+	ctx := context.Background()
+	var mu sync.Mutex
+	var sentCount int
+
+	tgBot := newMockTelegramBot(t, func(chatID int64) (int, string) {
+		time.Sleep(15 * time.Millisecond)
+		mu.Lock()
+		sentCount++
+		mu.Unlock()
+		return http.StatusOK, `{"ok":true,"result":{"message_id":10}}`
+	})
+
+	userRepo := &stubTelegramUserRepo{
+		targets: []domainDB.UserTelegramTarget{
+			{UserID: 7, TelegramChatID: int64Ptr(700)},
+		},
+	}
+	deliveryRepo := newStubTelegramDeliveryRepo()
+	svc := NewTelegramDispatchService(
+		tgBot,
+		userRepo,
+		deliveryRepo,
+		formatter.NewNotificationFormatter(formatter.Options{}),
+		time.Hour,
+		nil,
+	)
+
+	msg := payload.TelegramNotificationPayload{
+		Event:      payload.NotificationEventGroupInviteReceived,
+		TargetType: payload.TargetUsers,
+		TargetIDs:  []int64{7},
+		Data:       json.RawMessage(`{"invite_id":1,"group_id":2,"group_name":"Shiraz","sender_name":"Ali"}`),
+	}
+
+	const workers = 10
+	startGate := make(chan struct{})
+	var wg sync.WaitGroup
+	errs := make(chan error, workers)
+
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-startGate
+			errs <- svc.DispatchNotification(ctx, "msg-race-1", msg)
+		}()
+	}
+	close(startGate)
+	wg.Wait()
+	close(errs)
+
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("unexpected concurrent dispatch error: %v", err)
+		}
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if sentCount != 1 {
+		t.Fatalf("expected atomic SetNX claim to allow exactly 1 send across %d concurrent workers, got %d", workers, sentCount)
+	}
+}
+
+func TestTelegramDispatchService_RateLimitReleasesClaimForRetryAndRedisFailOpen(t *testing.T) {
+	ctx := context.Background()
+	var attempts int
+	return429 := true
+
+	tgBot := newMockTelegramBot(t, func(chatID int64) (int, string) {
+		attempts++
+		if return429 {
+			return http.StatusTooManyRequests, `{"ok":false,"error_code":429,"description":"Too Many Requests","parameters":{"retry_after":5}}`
+		}
+		return http.StatusOK, `{"ok":true,"result":{"message_id":9}}`
+	})
+
+	userRepo := &stubTelegramUserRepo{
+		targets: []domainDB.UserTelegramTarget{
+			{UserID: 5, TelegramChatID: int64Ptr(500)},
+		},
+	}
+	deliveryRepo := newStubTelegramDeliveryRepo()
+	svc := NewTelegramDispatchService(
+		tgBot,
+		userRepo,
+		deliveryRepo,
+		formatter.NewNotificationFormatter(formatter.Options{}),
+		time.Hour,
+		nil,
+	)
+
+	msg := payload.TelegramNotificationPayload{
+		Event:      payload.NotificationEventGroupInviteReceived,
+		TargetType: payload.TargetUsers,
+		TargetIDs:  []int64{5},
+		Data:       json.RawMessage(`{"invite_id":1,"group_id":2,"group_name":"Shiraz","sender_name":"Ali"}`),
+	}
+
+	// First attempt hits 429 -> releases claim so retry can proceed.
+	err := svc.DispatchNotification(ctx, "msg-rl-retry", msg)
+	if !errors.Is(err, domain_broker.ErrRetry) {
+		t.Fatalf("expected ErrRetry on 429, got %v", err)
+	}
+
+	return429 = false
+	if err := svc.DispatchNotification(ctx, "msg-rl-retry", msg); err != nil {
+		t.Fatalf("expected retry after released claim to succeed, got %v", err)
+	}
+	if attempts != 2 {
+		t.Fatalf("expected 2 total send attempts (initial 429 + retry success), got %d", attempts)
+	}
+
+	// Redis error during TryAcquireDelivery must fail open and still attempt send.
+	deliveryRepo.checkErr = errors.New("redis connection refused")
+	if err := svc.DispatchNotification(ctx, "msg-redis-down", msg); err != nil {
+		t.Fatalf("expected fail-open dispatch on Redis outage, got %v", err)
+	}
+	if attempts != 3 {
+		t.Fatalf("expected send attempt on Redis outage, got %d", attempts)
+	}
+}

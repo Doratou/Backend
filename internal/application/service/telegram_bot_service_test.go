@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -81,10 +82,12 @@ func (r *stubTelegramUserRepo) Count(_ context.Context) (int64, error) {
 
 type stubTelegramDeliveryRepo struct {
 	domain_cache.TelegramDeliveryRepository
-	delivered map[string]bool
-	pingErr   error
-	checkErr  error
-	markErr   error
+	mu         sync.Mutex
+	delivered  map[string]bool
+	pingErr    error
+	checkErr   error
+	markErr    error
+	releaseErr error
 }
 
 func newStubTelegramDeliveryRepo() *stubTelegramDeliveryRepo {
@@ -97,18 +100,46 @@ func (r *stubTelegramDeliveryRepo) key(msgID string, userID int64) string {
 	return msgID + ":" + strconv.FormatInt(userID, 10)
 }
 
-func (r *stubTelegramDeliveryRepo) IsDelivered(_ context.Context, messageID string, userID int64) (bool, error) {
+func (r *stubTelegramDeliveryRepo) TryAcquireDelivery(_ context.Context, messageID string, userID int64, _ time.Duration) (bool, error) {
+	if messageID == "" || userID <= 0 {
+		return true, nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if r.checkErr != nil {
 		return false, r.checkErr
 	}
-	return r.delivered[r.key(messageID, userID)], nil
+	k := r.key(messageID, userID)
+	if r.delivered[k] {
+		return false, nil
+	}
+	r.delivered[k] = true
+	return true, nil
 }
 
 func (r *stubTelegramDeliveryRepo) MarkDelivered(_ context.Context, messageID string, userID int64, _ time.Duration) error {
+	if messageID == "" || userID <= 0 {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if r.markErr != nil {
 		return r.markErr
 	}
 	r.delivered[r.key(messageID, userID)] = true
+	return nil
+}
+
+func (r *stubTelegramDeliveryRepo) ReleaseDelivery(_ context.Context, messageID string, userID int64) error {
+	if messageID == "" || userID <= 0 {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.releaseErr != nil {
+		return r.releaseErr
+	}
+	delete(r.delivered, r.key(messageID, userID))
 	return nil
 }
 
