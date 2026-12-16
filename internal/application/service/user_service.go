@@ -18,12 +18,14 @@ import (
 	"github.com/Doratou/Backend/internal/domain/repository/cache"
 	"github.com/Doratou/Backend/internal/infrastructure/jwt"
 	redisInfra "github.com/Doratou/Backend/internal/infrastructure/redis"
+	"github.com/Doratou/Backend/pkg/card"
 )
 
 var friendCodePattern = regexp.MustCompile(`^DR-([23456789A-HJ-NP-Z]{5}|[23456789A-HJ-NP-Z]{12})$`)
 
 type userService struct {
 	userRepo          domain_db.UserRepository
+	friendshipRepo    domain_db.FriendshipRepository
 	attachmentService adapter.AttachmentService
 	otpService        adapter.OTPService
 	tokenRepo         cache.AuthnTokenRepository
@@ -33,6 +35,7 @@ type userService struct {
 
 func NewUserService(
 	userRepo domain_db.UserRepository,
+	friendshipRepo domain_db.FriendshipRepository,
 	attachmentService adapter.AttachmentService,
 	otpService adapter.OTPService,
 	tokenRepo cache.AuthnTokenRepository,
@@ -41,6 +44,7 @@ func NewUserService(
 ) adapter.UserService {
 	return &userService{
 		userRepo:          userRepo,
+		friendshipRepo:    friendshipRepo,
 		attachmentService: attachmentService,
 		otpService:        otpService,
 		tokenRepo:         tokenRepo,
@@ -67,11 +71,26 @@ func (s *userService) UpdateProfile(ctx context.Context, userID int64, req dto.U
 	if len(name) < 2 || len(name) > 100 {
 		return nil, exception.ErrBadRequest
 	}
+	if !req.CardVisibility.IsValid() {
+		return nil, exception.ErrBadRequest
+	}
 
-	if err := s.userRepo.UpdateName(ctx, userID, name); err != nil {
+	var cardNumber *string
+	if req.CardNumber != nil && *req.CardNumber != "" {
+		if err := card.ValidateNumber(*req.CardNumber); err != nil {
+			return nil, exception.ErrUserCardNumberInvalid
+		}
+		v := *req.CardNumber
+		cardNumber = &v
+	}
+
+	if err := s.userRepo.UpdateProfile(ctx, userID, name, cardNumber, req.CardVisibility); err != nil {
 		return nil, err
 	}
 
+	// Note from Matin: Updating `card_number` here secretly triggers the awful Postgres
+	// `trg_award_profile_completion_tokens` DB trigger to mint wallet tokens behind the
+	// application layer's back. This is the inevitable consequence of using Codex (OpenAI's agent)...
 	return s.GetMe(ctx, userID)
 }
 
@@ -227,26 +246,7 @@ func (s *userService) GetUserByID(ctx context.Context, currentUserID, targetUser
 		return nil, exception.ErrUserNotFound
 	}
 
-	response := &dto.UserPreviewResponse{
-		ID:                 targetUser.ID,
-		Name:               targetUser.Name,
-		AvatarAttachmentID: targetUser.AvatarAttachmentID,
-	}
-
-	if targetUser.AvatarAttachmentID != nil && targetUser.AvatarAttachment != nil && targetUser.AvatarAttachment.ObjectKey != nil {
-		avatar, err := s.attachmentService.GetByID(ctx, *targetUser.AvatarAttachmentID, &currentUserID)
-		if err != nil {
-			if errors.Is(err, exception.ErrDomainAttachmentNotFound) || errors.Is(err, exception.ErrDomainAttachmentForbidden) {
-				return response, nil
-			}
-			return nil, err
-		}
-		if avatar.AccessURL != "" {
-			response.AvatarURL = &avatar.AccessURL
-		}
-	}
-
-	return response, nil
+	return s.publicProfile(ctx, currentUserID, targetUser)
 }
 
 func (s *userService) FindByFriendCode(ctx context.Context, userID int64, friendCode string) (*dto.UserPreviewResponse, error) {
@@ -282,10 +282,16 @@ func (s *userService) GetProfile(ctx context.Context, callerUserID, targetUserID
 }
 
 func (s *userService) publicProfile(ctx context.Context, userID int64, user *entity.User) (*dto.UserPreviewResponse, error) {
+	cards, err := resolveVisibleCardNumbers(ctx, userID, []*entity.User{user}, s.friendshipRepo)
+	if err != nil {
+		return nil, err
+	}
+
 	response := &dto.UserPreviewResponse{
 		ID:                 user.ID,
 		Name:               user.Name,
 		AvatarAttachmentID: user.AvatarAttachmentID,
+		CardNumber:         cards[user.ID],
 	}
 	if user.AvatarAttachmentID != nil && user.AvatarAttachment != nil && user.AvatarAttachment.ObjectKey != nil {
 		avatar, err := s.attachmentService.GetByID(ctx, *user.AvatarAttachmentID, &userID)

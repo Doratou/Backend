@@ -19,7 +19,7 @@ auth:bearer {
 }
 
 vars:pre-request {
-  suggestionId: 1
+  suggestionId: 14
 }
 
 settings {
@@ -56,8 +56,10 @@ docs {
   | `people_count` | `integer` | Number of travelers. |
   | `input` | `object` | Original trip request fields, including city, preferences, activities, and notes. |
   | `weather_snapshot` | `object` | Weather data included in the generation prompt, when available; omitted when unavailable. |
-  | `summary` | `string` | Persian summary returned by the checklist generator. |
-  | `items` | `object[]` | Suggested preparation items, each with `name`, `type` (`GROUP` or `PERSONAL`), `priority`, and `reason`. |
+  | `summary` | `string` | Persian summary returned by the checklist generator (empty while `PENDING`/`PROCESSING`). |
+  | `status` | `string` | Job status: `PENDING`, `PROCESSING`, `COMPLETED`, or `FAILED`. |
+  | `error_message` | `string` | Failure reason if `status` is `FAILED`; omitted otherwise. |
+  | `items` | `object[]` | Suggested preparation items, each with `name`, `type` (`GROUP` or `PERSONAL`), `priority`, and `reason`. Empty array while `PENDING`/`PROCESSING`. |
   | `model` | `string` | AI model configured for the generation request. |
   | `prompt_version` | `string` | Prompt version used to generate the checklist. |
   | `created_at` | `string` | Creation timestamp in the server's serialized time format. |
@@ -80,6 +82,7 @@ docs {
         "people_count": 4
       },
       "summary": "وسایل پیشنهادی سفر رامسر آماده شده‌اند.",
+      "status": "COMPLETED",
       "items": [
         {
           "name": "کفش مناسب پیاده‌روی",

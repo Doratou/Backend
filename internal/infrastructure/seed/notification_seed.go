@@ -15,7 +15,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// NotificationSeedDeps bundles the live, decorated application services used to emit
+// NotificationSeedDeps bundles the live application services used to emit
 // genuine end-to-end notifications across every supported event category on startup.
 type NotificationSeedDeps struct {
 	DB                  database.Database
@@ -31,7 +31,7 @@ type NotificationSeedDeps struct {
 	NotificationService adapter.NotificationService
 }
 
-// SeedNotificationEvents runs real application service workflows (backed by Postgres and RabbitMQ)
+// SeedNotificationEvents runs real application service workflows (backed by Postgres, the EventBus, and RabbitMQ)
 // so that at least one notification is produced and persisted for every event category.
 // Activated only when NOTIFICATION_SEED_DEMO_EVENTS=true in .env.
 func SeedNotificationEvents(ctx context.Context, deps NotificationSeedDeps) error {

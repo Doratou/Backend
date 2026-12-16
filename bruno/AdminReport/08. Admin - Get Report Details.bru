@@ -10,10 +10,6 @@ get {
   auth: bearer
 }
 
-headers {
-  Content-Type: application/json
-}
-
 auth:bearer {
   token: {{token}}
 }
@@ -26,7 +22,7 @@ docs {
   **Auth:** Required (Admin Access Token)
   
   ## Description
-  Retrieves comprehensive report details by ID including populated reporter, reported user, and reviewing admin profile information.
+  Retrieves comprehensive report details by ID including populated reporter, reported user, reported group, and reviewing admin profile information when present.
   
   ## Request
   

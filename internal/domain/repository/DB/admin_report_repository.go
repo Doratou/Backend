@@ -49,8 +49,8 @@ type AdminReportRepository interface {
 	// Update updates all writable fields of an existing report.
 	Update(ctx context.Context, report *entity.AdminReport) error
 
-	// UpdateReview updates status, reviewer, response text, and resolved_at timestamp.
-	UpdateReview(ctx context.Context, id int64, status enum.ReportStatus, reviewerID int64, response string, resolvedAt time.Time) error
+	// UpdateReview updates status, reviewer, response text, and nullable resolved_at timestamp.
+	UpdateReview(ctx context.Context, id int64, status enum.ReportStatus, reviewerID int64, response string, resolvedAt *time.Time) error
 
 	// DeleteByID performs a soft delete on a report record.
 	DeleteByID(ctx context.Context, id int64) error

@@ -14,6 +14,7 @@ var (
 
 	ErrDomainFriendCodeInvalid      = errors.New("friend code is invalid")
 	ErrDomainAdminSelfRoleForbidden = errors.New("administrators cannot change their own role")
+	ErrDomainUserCardNumberInvalid  = errors.New("card number is invalid")
 )
 
 // User
@@ -23,6 +24,7 @@ var (
 	ErrUserEmailAlreadyExists = &AppError{Code: "USER_EMAIL_ALREADY_EXISTS", Message: "email is already registered", HTTPStatus: http.StatusConflict, Err: ErrDomainUserEmailAlreadyExists}
 	ErrUserPhoneAlreadyExists = &AppError{Code: "USER_PHONE_ALREADY_EXISTS", Message: "phone number is already registered", HTTPStatus: http.StatusConflict, Err: ErrDomainUserPhoneAlreadyExists}
 	ErrUserInactive           = &AppError{Code: "USER_INACTIVE", Message: "user account is deactivated", HTTPStatus: http.StatusForbidden, Err: ErrDomainUserInactive}
+	ErrUserCardNumberInvalid  = &AppError{Code: "USER_CARD_NUMBER_INVALID", Message: "card number must be a valid 16-digit bank card number", HTTPStatus: http.StatusBadRequest, Err: ErrDomainUserCardNumberInvalid}
 )
 
 var ErrFriendCodeInvalid = &AppError{

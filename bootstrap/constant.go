@@ -11,6 +11,7 @@ type Constant struct {
 	Friendship FriendshipConst
 	RabbitMQ   RabbitMQConst
 	WS         WSConst
+	EventBus   EventBusConst
 }
 
 type DBConst struct {
@@ -70,6 +71,14 @@ type WSConst struct {
 	DefaultPubSubChannel      string
 }
 
+type EventBusConst struct {
+	DefaultMode            string
+	DefaultWorkerCount     int
+	DefaultQueueSize       int
+	DefaultHandlerTimeout  time.Duration
+	DefaultShutdownTimeout time.Duration
+}
+
 func NewConstant() *Constant {
 	return &Constant{
 		Database: DBConst{
@@ -120,6 +129,13 @@ func NewConstant() *Constant {
 			DefaultMaxConnsPerUser:    0,
 			DefaultSlowConsumerPolicy: "disconnect",
 			DefaultPubSubChannel:      "doratou:ws:events",
+		},
+		EventBus: EventBusConst{
+			DefaultMode:            "sync",
+			DefaultWorkerCount:     4,
+			DefaultQueueSize:       256,
+			DefaultHandlerTimeout:  5 * time.Second,
+			DefaultShutdownTimeout: 5 * time.Second,
 		},
 	}
 }

@@ -11,18 +11,22 @@ const (
 	NotificationDLX = "ex.notifications.dlx"
 
 	// Main queue names for notification channels.
-	EmailQueue = "q.email.classic"
-	SMSQueue   = "q.sms.classic"
+	EmailQueue  = "q.email.classic"
+	SMSQueue    = "q.sms.classic"
+	HamyarQueue = "q.hamyar.classic"
 
 	// Retry queue names for notification channels (buffer with delay before returning to main queue).
-	EmailRetryQueue = "q.email.retry"
-	SMSRetryQueue   = "q.sms.retry"
+	EmailRetryQueue  = "q.email.retry"
+	SMSRetryQueue    = "q.sms.retry"
+	HamyarRetryQueue = "q.hamyar.retry"
 
 	// Dead letter queue (DLQ) names for permanent failure inspection.
-	EmailDLQ = "q.email.dlq"
-	SMSDLQ   = "q.sms.dlq"
+	EmailDLQ  = "q.email.dlq"
+	SMSDLQ    = "q.sms.dlq"
+	HamyarDLQ = "q.hamyar.dlq"
 
 	// Routing keys bound to notification queues.
-	EmailRoutingKey = "rk.email"
-	SMSRoutingKey   = "rk.sms"
+	EmailRoutingKey  = "rk.email"
+	SMSRoutingKey    = "rk.sms"
+	HamyarRoutingKey = "rk.hamyar"
 )

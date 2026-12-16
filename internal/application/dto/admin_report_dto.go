@@ -29,8 +29,8 @@ type ReviewReportRequest struct {
 
 // ReportFilterRequest holds query parameters for filtering and paginating admin reports.
 type ReportFilterRequest struct {
-	Page             int                `form:"page,default=1"`
-	Limit            int                `form:"limit,default=20"`
+	Page             int                `form:"page,default=1" binding:"min=1"`
+	Limit            int                `form:"limit,default=20" binding:"min=1,max=100"`
 	Status           *enum.ReportStatus `form:"status"`
 	Reason           *enum.ReportReason `form:"reason"`
 	ReporterUserID   *int64             `form:"reporter_user_id"`
@@ -50,23 +50,31 @@ type ReportUserSummary struct {
 	Phone *string `json:"phone,omitempty"`
 }
 
+// ReportGroupSummary encapsulates basic group details for response serialization.
+type ReportGroupSummary struct {
+	ID     int64            `json:"id"`
+	Title  string           `json:"title"`
+	Status enum.GroupStatus `json:"status"`
+}
+
 // ReportResponse represents the detailed serialized representation of an AdminReport.
 type ReportResponse struct {
-	ID               int64              `json:"id"`
-	ReporterUserID   *int64             `json:"reporter_user_id,omitempty"`
-	ReporterUser     *ReportUserSummary `json:"reporter_user,omitempty"`
-	ReportedUserID   *int64             `json:"reported_user_id,omitempty"`
-	ReportedUser     *ReportUserSummary `json:"reported_user,omitempty"`
-	ReportedGroupID  *int64             `json:"reported_group_id,omitempty"`
-	Reason           enum.ReportReason  `json:"reason"`
-	Description      string             `json:"description"`
-	Status           enum.ReportStatus  `json:"status"`
-	ReviewedByUserID *int64             `json:"reviewed_by_user_id,omitempty"`
-	ReviewedByUser   *ReportUserSummary `json:"reviewed_by_user,omitempty"`
-	Response         *string            `json:"response,omitempty"`
-	ResolvedAt       *time.Time         `json:"resolved_at,omitempty"`
-	CreatedAt        time.Time          `json:"created_at"`
-	UpdatedAt        time.Time          `json:"updated_at"`
+	ID               int64               `json:"id"`
+	ReporterUserID   *int64              `json:"reporter_user_id,omitempty"`
+	ReporterUser     *ReportUserSummary  `json:"reporter_user,omitempty"`
+	ReportedUserID   *int64              `json:"reported_user_id,omitempty"`
+	ReportedUser     *ReportUserSummary  `json:"reported_user,omitempty"`
+	ReportedGroupID  *int64              `json:"reported_group_id,omitempty"`
+	ReportedGroup    *ReportGroupSummary `json:"reported_group,omitempty"`
+	Reason           enum.ReportReason   `json:"reason"`
+	Description      string              `json:"description"`
+	Status           enum.ReportStatus   `json:"status"`
+	ReviewedByUserID *int64              `json:"reviewed_by_user_id,omitempty"`
+	ReviewedByUser   *ReportUserSummary  `json:"reviewed_by_user,omitempty"`
+	Response         *string             `json:"response,omitempty"`
+	ResolvedAt       *time.Time          `json:"resolved_at,omitempty"`
+	CreatedAt        time.Time           `json:"created_at"`
+	UpdatedAt        time.Time           `json:"updated_at"`
 }
 
 // ReportListResponse represents a standard paginated response envelope for report listings.
@@ -97,6 +105,18 @@ func ToUserSummary(u *entity.User) *ReportUserSummary {
 	}
 }
 
+// ToGroupSummary extracts non-sensitive group fields into ReportGroupSummary.
+func ToGroupSummary(g *entity.Group) *ReportGroupSummary {
+	if g == nil {
+		return nil
+	}
+	return &ReportGroupSummary{
+		ID:     g.ID,
+		Title:  g.Title,
+		Status: g.Status,
+	}
+}
+
 // ToReportResponse maps an entity.AdminReport into a presentation-safe DTO.
 func ToReportResponse(r *entity.AdminReport) *ReportResponse {
 	if r == nil {
@@ -109,6 +129,7 @@ func ToReportResponse(r *entity.AdminReport) *ReportResponse {
 		ReportedUserID:   r.ReportedUserID,
 		ReportedUser:     ToUserSummary(r.ReportedUser),
 		ReportedGroupID:  r.ReportedGroupID,
+		ReportedGroup:    ToGroupSummary(r.ReportedGroup),
 		Reason:           r.Reason,
 		Description:      r.Description,
 		Status:           r.Status,

@@ -205,3 +205,18 @@ type GroupAnnouncementData struct {
 	Message    string    `json:"message"`
 	SentAt     time.Time `json:"sent_at"`
 }
+
+// ============================================================================
+// 10. Hamyar AI Payloads
+// ============================================================================
+
+// HamyarTripSuggestionReadyData is the data contract for WSEventHamyarTripSuggestionReady.
+// Dispatched to the group owner who requested the trip suggestion once background processing completes or fails.
+type HamyarTripSuggestionReadyData struct {
+	SuggestionID int64     `json:"suggestion_id"`
+	GroupID      int64     `json:"group_id"`
+	CityName     string    `json:"city_name"`
+	Status       string    `json:"status"`
+	ErrorMessage *string   `json:"error_message,omitempty"`
+	CompletedAt  time.Time `json:"completed_at"`
+}

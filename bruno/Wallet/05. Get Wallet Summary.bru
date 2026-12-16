@@ -79,10 +79,11 @@ docs {
           "profile_photo": true,
           "verified_email": true,
           "verified_phone": true,
-          "telegram_connected": true
+          "telegram_connected": true,
+          "card_number": true
         },
-        "completed_steps": 5,
-        "total_steps": 5,
+        "completed_steps": 6,
+        "total_steps": 6,
         "progress_percent": 100,
         "reward_tokens": 3,
         "reward_granted": true
@@ -113,11 +114,12 @@ docs {
           "profile_photo": false,
           "verified_email": true,
           "verified_phone": false,
-          "telegram_connected": false
+          "telegram_connected": false,
+          "card_number": false
         },
         "completed_steps": 2,
-        "total_steps": 5,
-        "progress_percent": 40,
+        "total_steps": 6,
+        "progress_percent": 33,
         "reward_tokens": 3,
         "reward_granted": false
       }
@@ -140,10 +142,10 @@ docs {
   | `data.price_updated_at` | `RFC 3339 timestamp \| null` | Time the base price was last updated. Null when a positive price is unavailable. |
   | `data.estimated_value_toman` | `integer \| null` | Current balance multiplied by the base price. Null when the price is unavailable or the result is outside the supported range. |
   | `data.profile_completion` | `object` | Profile progress and reward status. |
-  | `data.profile_completion.steps` | `object` | Five boolean flags for the checklist. See the table below. |
-  | `data.profile_completion.completed_steps` | `integer` | Completed steps from `0` to `5`. |
-  | `data.profile_completion.total_steps` | `integer` | Required number of steps. Currently `5`. |
-  | `data.profile_completion.progress_percent` | `integer` | Progress from `0` to `100` in increments of `20`. |
+  | `data.profile_completion.steps` | `object` | Six boolean flags for the checklist. See the table below. |
+  | `data.profile_completion.completed_steps` | `integer` | Completed steps from `0` to `6`. |
+  | `data.profile_completion.total_steps` | `integer` | Required number of steps. Currently `6`. |
+  | `data.profile_completion.progress_percent` | `integer` | Progress from `0` to `100` (`100 * completed_steps / total_steps`). |
   | `data.profile_completion.reward_tokens` | `integer` | Reward amount in tokens. Currently `3`. |
   | `data.profile_completion.reward_granted` | `boolean` | True once the account has received the reward. Stays true if a step later becomes incomplete. |
 
@@ -156,8 +158,9 @@ docs {
   | `verified_email` | `boolean` | The account has a non-empty, verified email address. |
   | `verified_phone` | `boolean` | The account has a non-empty, verified phone number. |
   | `telegram_connected` | `boolean` | The Telegram integration has stored a positive `telegram_user_id`. |
+  | `card_number` | `boolean` | The user has stored a valid 16-digit bank card number (`card_visibility` does not affect eligibility). |
 
-  Once all five steps are complete, the backend credits 3 tokens once and records a `REWARD` transaction with `reward_code: PROFILE_COMPLETION`. Refresh the summary after a profile update has been saved or after the Telegram connection completes. Refresh transaction history to show the new reward entry.
+  Once all six steps are complete, the backend credits 3 tokens once and records a `REWARD` transaction with `reward_code: PROFILE_COMPLETION`. Refresh the summary after a profile update has been saved or after the Telegram connection completes. Refresh transaction history to show the new reward entry.
 
   ## Errors
 

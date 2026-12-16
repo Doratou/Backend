@@ -5,7 +5,7 @@ meta {
 }
 
 put {
-  url: {{baseUrl}}/api/v1/admin/reports/10/review
+  url: {{baseUrl}}/api/v1/admin/reports/1/review
   body: json
   auth: bearer
 }
@@ -33,7 +33,7 @@ docs {
   **Auth:** Required (Admin Access Token)
   
   ## Description
-  Allows an administrator to review, submit an official response note, update the report status, and automatically timestamp resolution.
+  Allows an administrator to review, submit an official response note, update the report status (`UNDER_REVIEW`, `RESOLVED`, `REJECTED`, `DISMISSED`), and automatically set `resolved_at` when transitioning to a terminal status (`UNDER_REVIEW` leaves `resolved_at` unset).
   
   ## Request
   
@@ -41,12 +41,13 @@ docs {
   | Field | Type | Required | Description |
   | --- | --- | --- | --- |
   | `Authorization` | `string` | Yes | Bearer access token (`Bearer <token>`) |
+  | `Content-Type` | `string` | Yes | `application/json` |
   
   ### Body
   | Field | Type | Required | Description |
   | --- | --- | --- | --- |
   | `status` | `string` | Yes | `UNDER_REVIEW`, `RESOLVED`, `REJECTED`, or `DISMISSED` |
-  | `response` | `string` | Yes | Official moderator action/response notes (2 - 3000 chars) |
+  | `response` | `string` | Yes | Official moderator action/response notes (2 - 3000 trimmed chars) |
   
   ## Response
   **`200 OK`**
@@ -55,16 +56,37 @@ docs {
     "success": true,
     "data": {
       "id": 1,
+      "reporter_user_id": 1,
+      "reporter_user": {
+        "id": 1,
+        "name": "Ali Rezaei",
+        "email": "ali@example.com"
+      },
+      "reported_user_id": 2,
+      "reported_user": {
+        "id": 2,
+        "name": "Spammer",
+        "email": "spam@example.com"
+      },
+      "reason": "HARASSMENT",
+      "description": "User is sending offensive messages repeatedly.",
       "status": "RESOLVED",
       "reviewed_by_user_id": 99,
+      "reviewed_by_user": {
+        "id": 99,
+        "name": "Admin User",
+        "email": "admin@example.com"
+      },
       "response": "The reported user has been investigated and issued a temporary warning.",
-      "resolved_at": "2026-11-02T19:30:00Z"
+      "resolved_at": "2026-11-02T19:30:00Z",
+      "created_at": "2026-11-02T19:00:00Z",
+      "updated_at": "2026-11-02T19:30:00Z"
     }
   }
   ```
   ## Errors
 
-  * `400 Bad Request` — Invalid status, invalid response text length, or invalid report ID
+  * `400 Bad Request` — Invalid review status (`PENDING` is rejected), invalid response text length (2 - 3000 trimmed chars), invalid report ID, or report has already reached a terminal status (`REPORT_ALREADY_RESOLVED`)
   * `401 Unauthorized` — Missing or invalid token
   * `403 Forbidden` — Insufficient permissions (requires ADMIN role)
   * `404 Not Found` — Report not found

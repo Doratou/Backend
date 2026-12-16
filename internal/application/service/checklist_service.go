@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"log"
 	"math"
 	"strings"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/Doratou/Backend/internal/application/dto"
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
+	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	domainrepo "github.com/Doratou/Backend/internal/domain/repository/DB"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
@@ -22,10 +24,12 @@ type checklistService struct {
 	dbTrx      database.TrxManager
 	readTrx    database.TrxManager
 	avatarURLs adapter.AttachmentURLResolver
+	eventPub   event.Publisher
 }
 
-func NewChecklistService(repo domainrepo.ChecklistRepository, dbTrx, readTrx database.TrxManager, avatarURLs adapter.AttachmentURLResolver) adapter.ChecklistService {
-	return &checklistService{repo: repo, dbTrx: dbTrx, readTrx: readTrx, avatarURLs: avatarURLs}
+func NewChecklistService(repo domainrepo.ChecklistRepository, dbTrx, readTrx database.TrxManager, avatarURLs adapter.AttachmentURLResolver, eventPub event.Publisher) adapter.ChecklistService {
+	event.Register(eventPub, event.ChecklistUpdated{})
+	return &checklistService{repo: repo, dbTrx: dbTrx, readTrx: readTrx, avatarURLs: avatarURLs, eventPub: eventPub}
 }
 
 func (s *checklistService) Get(ctx context.Context, userID, groupID int64, req dto.GetChecklistRequest) (*dto.ChecklistResponse, error) {
@@ -102,6 +106,7 @@ func (s *checklistService) CreateItem(ctx context.Context, userID, groupID int64
 		return nil, exception.ErrBadRequest
 	}
 	var response *dto.ChecklistItemResponse
+	var groupTitle, actorName string
 	err := s.withGroupAccess(ctx, userID, groupID, true, func(txCtx context.Context, group *entity.Group, member *entity.GroupMember) error {
 		item := &entity.ChecklistItem{GroupID: group.ID, Title: title, Type: req.Type, CreatedByMemberID: member.ID, CreatedByMember: member}
 		if err := s.repo.CreateItem(txCtx, item); err != nil {
@@ -109,42 +114,87 @@ func (s *checklistService) CreateItem(ctx context.Context, userID, groupID int64
 		}
 		var err error
 		response, err = s.itemResponse(txCtx, group, member, item)
-		return err
+		if err != nil {
+			return err
+		}
+		groupTitle = group.Title
+		if member.User != nil {
+			actorName = member.User.Name
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
+	}
+	if err := event.Publish(ctx, s.eventPub, event.ChecklistUpdated{
+		BaseEvent:   event.BaseEvent{At: response.UpdatedAt},
+		GroupID:     groupID,
+		GroupTitle:  groupTitle,
+		ItemID:      response.ID,
+		ActorUserID: userID,
+		ActorName:   actorName,
+		Action:      "created",
+	}); err != nil {
+		log.Printf("[EVENTBUS WARNING] failed to publish ChecklistUpdated (created) for group %d: %v", groupID, err)
 	}
 	return response, nil
 }
 
 func (s *checklistService) SetClaim(ctx context.Context, userID, groupID, itemID int64, claimed bool) (*dto.ChecklistItemResponse, error) {
 	var response *dto.ChecklistItemResponse
+	var groupTitle, actorName string
+	var changed bool
 	err := s.withItemForUpdate(ctx, userID, groupID, itemID, func(txCtx context.Context, group *entity.Group, member *entity.GroupMember, item *entity.ChecklistItem) error {
 		if item.Type != enum.ChecklistItemTypeGroup {
 			return exception.ErrChecklistItemNotClaimable
 		}
-		if err := s.setClaim(txCtx, item, member, claimed); err != nil {
+		var err error
+		changed, err = s.setClaim(txCtx, item, member, claimed)
+		if err != nil {
 			return err
 		}
-		var err error
 		response, err = s.itemResponse(txCtx, group, member, item)
-		return err
+		if err != nil {
+			return err
+		}
+		groupTitle = group.Title
+		if member.User != nil {
+			actorName = member.User.Name
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
+	if changed {
+		action := "released"
+		if claimed {
+			action = "claimed"
+		}
+		if err := event.Publish(ctx, s.eventPub, event.ChecklistUpdated{
+			BaseEvent:   event.BaseEvent{At: response.UpdatedAt},
+			GroupID:     groupID,
+			GroupTitle:  groupTitle,
+			ItemID:      itemID,
+			ActorUserID: userID,
+			ActorName:   actorName,
+			Action:      action,
+		}); err != nil {
+			log.Printf("[EVENTBUS WARNING] failed to publish ChecklistUpdated (%s) for group %d: %v", action, groupID, err)
+		}
+	}
 	return response, nil
 }
 
-func (s *checklistService) setClaim(ctx context.Context, item *entity.ChecklistItem, member *entity.GroupMember, claimed bool) error {
+func (s *checklistService) setClaim(ctx context.Context, item *entity.ChecklistItem, member *entity.GroupMember, claimed bool) (bool, error) {
 	if item.AssignedToMemberID != nil && *item.AssignedToMemberID != member.ID {
 		if claimed {
-			return exception.ErrChecklistItemClaimed
+			return false, exception.ErrChecklistItemClaimed
 		}
-		return exception.ErrChecklistAssigneeRequired
+		return false, exception.ErrChecklistAssigneeRequired
 	}
 	if claimed == (item.AssignedToMemberID != nil) {
-		return nil
+		return false, nil
 	}
 	var assigneeID *int64
 	var assignee *entity.GroupMember
@@ -152,10 +202,10 @@ func (s *checklistService) setClaim(ctx context.Context, item *entity.ChecklistI
 		assigneeID, assignee = &member.ID, member
 	}
 	if err := s.repo.SetAssignee(ctx, item, assigneeID); err != nil {
-		return err
+		return false, err
 	}
 	item.AssignedToMemberID, item.AssignedToMember = assigneeID, assignee
-	return nil
+	return true, nil
 }
 
 func (s *checklistService) SetPersonalCompletion(ctx context.Context, userID, groupID, itemID int64, completed bool) (*dto.ChecklistItemResponse, error) {
@@ -179,12 +229,35 @@ func (s *checklistService) SetPersonalCompletion(ctx context.Context, userID, gr
 }
 
 func (s *checklistService) DeleteItem(ctx context.Context, userID, groupID, itemID int64) error {
-	return s.withItemForUpdate(ctx, userID, groupID, itemID, func(txCtx context.Context, group *entity.Group, member *entity.GroupMember, item *entity.ChecklistItem) error {
+	var groupTitle, actorName string
+	err := s.withItemForUpdate(ctx, userID, groupID, itemID, func(txCtx context.Context, group *entity.Group, member *entity.GroupMember, item *entity.ChecklistItem) error {
 		if item.AssignedToMemberID != nil && group.CreatedByUserID != member.UserID {
 			return exception.ErrChecklistOwnerRequired
 		}
-		return s.repo.DeleteItem(txCtx, item)
+		if err := s.repo.DeleteItem(txCtx, item); err != nil {
+			return err
+		}
+		groupTitle = group.Title
+		if member.User != nil {
+			actorName = member.User.Name
+		}
+		return nil
 	})
+	if err != nil {
+		return err
+	}
+	if err := event.Publish(ctx, s.eventPub, event.ChecklistUpdated{
+		BaseEvent:   event.BaseEvent{At: time.Now().UTC()},
+		GroupID:     groupID,
+		GroupTitle:  groupTitle,
+		ItemID:      itemID,
+		ActorUserID: userID,
+		ActorName:   actorName,
+		Action:      "deleted",
+	}); err != nil {
+		log.Printf("[EVENTBUS WARNING] failed to publish ChecklistUpdated (deleted) for group %d: %v", groupID, err)
+	}
+	return nil
 }
 
 func (s *checklistService) withGroupAccess(ctx context.Context, userID, groupID int64, write bool, fn func(context.Context, *entity.Group, *entity.GroupMember) error) error {

@@ -48,5 +48,5 @@ docs {
 
   ## Scope
 
-  This feature records external payments and decisions. A SUCCESS payment records its effect on the balance at confirmation. Use the Financial Reports folder for raw shares, the raw graph, and the exact minimum settlement graph and personal plan. A PENDING payment registered against an earlier balance can include `SETTLEMENT_BALANCE_CHANGED` in its warnings. Refresh payment details before confirmation. Confirmation applies an actual payment to the current ledger and remains available to the active receiver.
+  This feature records external payments and decisions. `from_member` and `to_member` may optionally include `card_number` (`omitempty`) when the user has configured a card and their `card_visibility` permits the viewer to see it; this is strictly an optional convenience hint and settlements never force paying into that card or require a card to exist. A SUCCESS payment records its effect on the balance at confirmation. Use the Financial Reports folder for raw shares, the raw graph, and the exact minimum settlement graph and personal plan. A PENDING payment registered against an earlier balance can include `SETTLEMENT_BALANCE_CHANGED` in its warnings. Refresh payment details before confirmation. Confirmation applies an actual payment to the current ledger and remains available to the active receiver.
 }

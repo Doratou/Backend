@@ -76,20 +76,22 @@ type TokenPairResponse struct {
 }
 
 type UserResponse struct {
-	ID                 int64           `json:"id"`
-	Name               string          `json:"name"`
-	FriendCode         string          `json:"friend_code"`
-	Email              *string         `json:"email,omitempty"`
-	Phone              *string         `json:"phone,omitempty"`
-	IsEmailVerified    bool            `json:"is_email_verified"`
-	IsPhoneVerified    bool            `json:"is_phone_verified"`
-	AvatarAttachmentID *int64          `json:"avatar_attachment_id"`
-	SystemRole         enum.UserRole   `json:"system_role"`
-	Status             enum.UserStatus `json:"status"`
-	Wallet             int64           `json:"wallet"`
-	TelegramChatID     *int64          `json:"telegram_chat_id,omitempty"`
-	TelegramUserID     *int64          `json:"telegram_user_id,omitempty"`
-	CreatedAt          time.Time       `json:"created_at"`
+	ID                 int64               `json:"id"`
+	Name               string              `json:"name"`
+	FriendCode         string              `json:"friend_code"`
+	Email              *string             `json:"email,omitempty"`
+	Phone              *string             `json:"phone,omitempty"`
+	IsEmailVerified    bool                `json:"is_email_verified"`
+	IsPhoneVerified    bool                `json:"is_phone_verified"`
+	CardNumber         *string             `json:"card_number,omitempty"`
+	CardVisibility     enum.CardVisibility `json:"card_visibility"`
+	AvatarAttachmentID *int64              `json:"avatar_attachment_id"`
+	SystemRole         enum.UserRole       `json:"system_role"`
+	Status             enum.UserStatus     `json:"status"`
+	Wallet             int64               `json:"wallet"`
+	TelegramChatID     *int64              `json:"telegram_chat_id,omitempty"`
+	TelegramUserID     *int64              `json:"telegram_user_id,omitempty"`
+	CreatedAt          time.Time           `json:"created_at"`
 }
 
 type AuthResponse struct {
@@ -112,6 +114,10 @@ type GoogleCallbackRequest struct {
 
 // ToUserResponse converts a domain User entity into a UserResponse DTO.
 func ToUserResponse(user *entity.User) UserResponse {
+	cardVisibility := user.CardVisibility
+	if cardVisibility == "" {
+		cardVisibility = enum.CardVisibilityPrivate
+	}
 	return UserResponse{
 		ID:                 user.ID,
 		Name:               user.Name,
@@ -120,6 +126,8 @@ func ToUserResponse(user *entity.User) UserResponse {
 		Phone:              user.Phone,
 		IsEmailVerified:    user.IsEmailVerified,
 		IsPhoneVerified:    user.IsPhoneVerified,
+		CardNumber:         user.CardNumber,
+		CardVisibility:     cardVisibility,
 		AvatarAttachmentID: user.AvatarAttachmentID,
 		SystemRole:         user.SystemRole,
 		Status:             user.Status,

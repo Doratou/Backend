@@ -43,32 +43,42 @@ type TripSuggestionResponse struct {
 	Items   []TripSuggestionItem `json:"items"`
 }
 
+type TripSuggestionAcceptedResponse struct {
+	ID        int64                     `json:"id"`
+	Status    enum.TripSuggestionStatus `json:"status"`
+	CreatedAt time.Time                 `json:"created_at"`
+}
+
 type TripSuggestionListItem struct {
-	ID          int64     `json:"id"`
-	CityName    string    `json:"city_name"`
-	TripType    string    `json:"trip_type,omitempty"`
-	StartDate   string    `json:"start_date"`
-	EndDate     string    `json:"end_date"`
-	PeopleCount int16     `json:"people_count"`
-	CreatedAt   time.Time `json:"created_at"`
+	ID           int64                     `json:"id"`
+	CityName     string                    `json:"city_name"`
+	TripType     string                    `json:"trip_type,omitempty"`
+	StartDate    string                    `json:"start_date"`
+	EndDate      string                    `json:"end_date"`
+	PeopleCount  int16                     `json:"people_count"`
+	Status       enum.TripSuggestionStatus `json:"status"`
+	ErrorMessage *string                   `json:"error_message,omitempty"`
+	CreatedAt    time.Time                 `json:"created_at"`
 }
 
 type TripSuggestionHistoryItem struct {
-	ID              int64                  `json:"id"`
-	GroupID         int64                  `json:"group_id"`
-	CreatedByUserID int64                  `json:"created_by_user_id"`
-	Latitude        float64                `json:"latitude"`
-	Longitude       float64                `json:"longitude"`
-	StartDate       string                 `json:"start_date"`
-	EndDate         string                 `json:"end_date"`
-	PeopleCount     int16                  `json:"people_count"`
-	Input           map[string]interface{} `json:"input"`
-	WeatherSnapshot map[string]interface{} `json:"weather_snapshot,omitempty"`
-	Summary         string                 `json:"summary"`
-	Items           []TripSuggestionItem   `json:"items"`
-	Model           string                 `json:"model"`
-	PromptVersion   string                 `json:"prompt_version"`
-	CreatedAt       time.Time              `json:"created_at"`
+	ID              int64                     `json:"id"`
+	GroupID         int64                     `json:"group_id"`
+	CreatedByUserID int64                     `json:"created_by_user_id"`
+	Latitude        float64                   `json:"latitude"`
+	Longitude       float64                   `json:"longitude"`
+	StartDate       string                    `json:"start_date"`
+	EndDate         string                    `json:"end_date"`
+	PeopleCount     int16                     `json:"people_count"`
+	Input           map[string]interface{}    `json:"input"`
+	WeatherSnapshot map[string]interface{}    `json:"weather_snapshot,omitempty"`
+	Summary         string                    `json:"summary"`
+	Status          enum.TripSuggestionStatus `json:"status"`
+	ErrorMessage    *string                   `json:"error_message,omitempty"`
+	Items           []TripSuggestionItem      `json:"items"`
+	Model           string                    `json:"model"`
+	PromptVersion   string                    `json:"prompt_version"`
+	CreatedAt       time.Time                 `json:"created_at"`
 }
 
 type TripSuggestionHistoryResponse struct {

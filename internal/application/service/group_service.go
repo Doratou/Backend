@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"log"
 	"strconv"
 	"strings"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/Doratou/Backend/internal/application/dto"
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
+	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	domainrepo "github.com/Doratou/Backend/internal/domain/repository/DB"
 )
@@ -20,10 +22,13 @@ type groupService struct {
 	attachmentRepo domainrepo.AttachmentRepository
 	attachmentURLs adapter.AttachmentURLResolver
 	plans          *GroupPlanService
+	friends        domainrepo.FriendshipRepository
+	eventPub       event.Publisher
 }
 
-func NewGroupService(groups domainrepo.GroupRepository, attachmentRepo domainrepo.AttachmentRepository, attachmentURLs adapter.AttachmentURLResolver, plans *GroupPlanService) *groupService {
-	return &groupService{groups: groups, attachmentRepo: attachmentRepo, attachmentURLs: attachmentURLs, plans: plans}
+func NewGroupService(groups domainrepo.GroupRepository, attachmentRepo domainrepo.AttachmentRepository, attachmentURLs adapter.AttachmentURLResolver, plans *GroupPlanService, friends domainrepo.FriendshipRepository, eventPub event.Publisher) *groupService {
+	event.Register(eventPub, event.GroupMemberLeft{})
+	return &groupService{groups: groups, attachmentRepo: attachmentRepo, attachmentURLs: attachmentURLs, plans: plans, friends: friends, eventPub: eventPub}
 }
 
 func (s *groupService) Create(ctx context.Context, userID int64, req dto.CreateGroupRequest) (*dto.GroupResponse, error) {
@@ -367,7 +372,11 @@ func (s *groupService) ListMembers(ctx context.Context, userID int64, role enum.
 	if err != nil {
 		return nil, err
 	}
-	return toGroupMemberResponses(members, group.CreatedByUserID, avatarURLs), nil
+	cardNumbers, err := resolveMemberCardNumbers(ctx, userID, members, s.friends)
+	if err != nil {
+		return nil, err
+	}
+	return toGroupMemberResponses(members, group.CreatedByUserID, avatarURLs, cardNumbers), nil
 }
 
 func (s *groupService) RemoveMember(ctx context.Context, userID int64, role enum.UserRole, groupID, memberID int64) error {
@@ -385,7 +394,20 @@ func (s *groupService) RemoveMember(ctx context.Context, userID int64, role enum
 	if member.UserID == group.CreatedByUserID {
 		return exception.ErrGroupOwnerCannotBeRemoved
 	}
-	return s.groups.SetMemberInactiveByID(ctx, groupID, memberID)
+	if err := s.groups.SetMemberInactiveByID(ctx, groupID, memberID); err != nil {
+		return err
+	}
+	if err := event.Publish(ctx, s.eventPub, event.GroupMemberLeft{
+		BaseEvent:    event.BaseEvent{At: time.Now().UTC()},
+		GroupID:      groupID,
+		GroupTitle:   group.Title,
+		ActorUserID:  userID,
+		TargetUserID: member.UserID,
+		Reason:       "kicked",
+	}); err != nil {
+		log.Printf("[EVENTBUS WARNING] failed to publish GroupMemberLeft (kicked) for group %d: %v", groupID, err)
+	}
+	return nil
 }
 
 func (s *groupService) LeaveGroup(ctx context.Context, userID, groupID int64) error {
@@ -396,7 +418,20 @@ func (s *groupService) LeaveGroup(ctx context.Context, userID, groupID int64) er
 	if group.CreatedByUserID == userID {
 		return exception.ErrGroupOwnerCannotLeave
 	}
-	return s.groups.SetMemberInactive(ctx, groupID, userID)
+	if err := s.groups.SetMemberInactive(ctx, groupID, userID); err != nil {
+		return err
+	}
+	if err := event.Publish(ctx, s.eventPub, event.GroupMemberLeft{
+		BaseEvent:    event.BaseEvent{At: time.Now().UTC()},
+		GroupID:      groupID,
+		GroupTitle:   group.Title,
+		ActorUserID:  userID,
+		TargetUserID: userID,
+		Reason:       "left",
+	}); err != nil {
+		log.Printf("[EVENTBUS WARNING] failed to publish GroupMemberLeft (left) for group %d: %v", groupID, err)
+	}
+	return nil
 }
 
 func (s *groupService) IsActiveMember(ctx context.Context, groupID, userID int64) (bool, error) {
@@ -441,7 +476,11 @@ func (s *groupService) buildGroupDetailResponse(ctx context.Context, viewerUserI
 	if err != nil {
 		return nil, err
 	}
-	result.Members = toGroupMemberResponses(members, group.CreatedByUserID, avatarURLs)
+	cardNumbers, err := resolveMemberCardNumbers(ctx, viewerUserID, members, s.friends)
+	if err != nil {
+		return nil, err
+	}
+	result.Members = toGroupMemberResponses(members, group.CreatedByUserID, avatarURLs, cardNumbers)
 	return &result, nil
 }
 
@@ -472,7 +511,7 @@ func (s *groupService) resolveAvatarURLs(ctx context.Context, viewerUserID int64
 	return urls, err
 }
 
-func toGroupMemberResponses(members []entity.GroupMember, ownerID int64, avatarURLs map[int64]string) []dto.GroupMemberResponse {
+func toGroupMemberResponses(members []entity.GroupMember, ownerID int64, avatarURLs map[int64]string, cardNumbers map[int64]*string) []dto.GroupMemberResponse {
 	responses := make([]dto.GroupMemberResponse, 0, len(members))
 	for _, member := range members {
 		name := ""
@@ -499,6 +538,7 @@ func toGroupMemberResponses(members []entity.GroupMember, ownerID int64, avatarU
 			JoinedAt:           member.JoinedAt,
 			AvatarAttachmentID: avatarAttachmentID,
 			AvatarURL:          avatarURL,
+			CardNumber:         cardNumbers[member.UserID],
 		})
 	}
 	return responses

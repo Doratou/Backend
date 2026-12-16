@@ -71,6 +71,7 @@ docs {
   | `data.name` | Current display name. |
   | `data.avatar_attachment_id` | Avatar attachment ID or null; this is not a user or friendship ID. |
   | `data.avatar_url` | Current authorized avatar URL, or null when the avatar is absent, deleted or inaccessible. |
+  | `data.card_number` | Optional (`omitempty`). Target user's 16-digit preferred bank card number, present only when set and permitted by their `card_visibility` (`PUBLIC` for any caller, `PRIVATE` for accepted friends or self, `FULL_PRIVATE` for self only). |
 
   Timestamps are RFC 3339 / ISO 8601 strings and may include Z or a numeric UTC offset. Parse the timestamp before formatting local dates and times.
 

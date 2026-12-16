@@ -218,6 +218,18 @@ func (r *userRepository) UpdateName(ctx context.Context, userID int64, name stri
 	return r.updateFields(ctx, userID, map[string]any{"name": name})
 }
 
+func (r *userRepository) UpdateProfile(ctx context.Context, userID int64, name string, cardNumber *string, cardVisibility enum.CardVisibility) error {
+	var cardVal any
+	if cardNumber != nil {
+		cardVal = *cardNumber
+	}
+	return r.updateFields(ctx, userID, map[string]any{
+		"name":            name,
+		"card_number":     cardVal,
+		"card_visibility": cardVisibility,
+	})
+}
+
 func (r *userRepository) UpdateEmail(ctx context.Context, userID int64, email string) error {
 	return r.updateFields(ctx, userID, map[string]any{"email": email, "is_email_verified": true})
 }

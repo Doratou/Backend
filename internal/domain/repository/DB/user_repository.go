@@ -46,6 +46,7 @@ type UserRepository interface {
 	FindByRole(ctx context.Context, role enum.UserRole, limit, offset int) ([]*entity.User, error)
 
 	UpdateName(ctx context.Context, userID int64, name string) error
+	UpdateProfile(ctx context.Context, userID int64, name string, cardNumber *string, cardVisibility enum.CardVisibility) error
 	UpdateEmail(ctx context.Context, userID int64, email string) error
 	UpdatePhone(ctx context.Context, userID int64, phone string) error
 	UpdateStatus(ctx context.Context, userID int64, status enum.UserStatus) error

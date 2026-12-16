@@ -236,6 +236,26 @@ func (r ReportStatus) IsValid() bool {
 	}
 }
 
+// IsReviewTarget reports whether an admin can set this status during report review.
+func (r ReportStatus) IsReviewTarget() bool {
+	switch r {
+	case ReportStatusUnderReview, ReportStatusResolved, ReportStatusRejected, ReportStatusDismissed:
+		return true
+	default:
+		return false
+	}
+}
+
+// IsTerminal reports whether a report has reached a final moderation outcome.
+func (r ReportStatus) IsTerminal() bool {
+	switch r {
+	case ReportStatusResolved, ReportStatusRejected, ReportStatusDismissed:
+		return true
+	default:
+		return false
+	}
+}
+
 // FriendshipStatus enum values: "PENDING", "ACCEPTED", "REJECTED".
 type FriendshipStatus string
 
@@ -502,3 +522,21 @@ const (
 type WalletRewardCode string
 
 const WalletRewardProfileCompletion WalletRewardCode = "PROFILE_COMPLETION"
+
+// CardVisibility enum values: "FULL_PRIVATE", "PRIVATE", "PUBLIC".
+type CardVisibility string
+
+const (
+	CardVisibilityFullPrivate CardVisibility = "FULL_PRIVATE"
+	CardVisibilityPrivate     CardVisibility = "PRIVATE"
+	CardVisibilityPublic      CardVisibility = "PUBLIC"
+)
+
+func (v CardVisibility) IsValid() bool {
+	switch v {
+	case CardVisibilityFullPrivate, CardVisibilityPrivate, CardVisibilityPublic:
+		return true
+	default:
+		return false
+	}
+}
