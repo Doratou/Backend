@@ -3,15 +3,16 @@ package router
 import (
 	tgMiddleware "github.com/Doratou/Backend/internal/presentation/telegram/middleware"
 	"github.com/Doratou/Backend/internal/presentation/telegram/v1/handler"
+	"github.com/Doratou/Backend/pkg/tellogger"
 	"github.com/go-telegram/bot"
 )
 
 // GlobalMiddlewares returns the standard Telegram bot middlewares (panic recovery and update logging)
 // meant to be attached at client creation via bot.WithMiddlewares so they wrap all matched and fallback handlers.
-func GlobalMiddlewares() []bot.Middleware {
+func GlobalMiddlewares(logger *tellogger.Logger) []bot.Middleware {
 	return []bot.Middleware{
-		tgMiddleware.Recovery(),
-		tgMiddleware.Logger(),
+		tgMiddleware.Recovery(logger),
+		tgMiddleware.Logger(logger),
 	}
 }
 

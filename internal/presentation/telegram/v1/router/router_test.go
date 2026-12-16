@@ -75,13 +75,13 @@ func TestRouter_CommandAndCallbackDispatchAndPanicRecovery(t *testing.T) {
 	defer mockTG.Close()
 
 	svc := &fakeBotService{panicOnStart: true}
-	cmdHandler := handler.NewCommandHandler(svc, "webhook")
+	cmdHandler := handler.NewCommandHandler(svc, "webhook", nil)
 
 	opts := []bot.Option{
 		bot.WithServerURL(mockTG.URL),
 		bot.WithSkipGetMe(),
 		bot.WithWorkers(1),
-		bot.WithMiddlewares(router.GlobalMiddlewares()...),
+		bot.WithMiddlewares(router.GlobalMiddlewares(nil)...),
 		bot.WithDefaultHandler(cmdHandler.DefaultFallback),
 	}
 	b, err := bot.New("dummy-bot-token", opts...)

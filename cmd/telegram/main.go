@@ -28,6 +28,7 @@ import (
 	tgFormatter "github.com/Doratou/Backend/internal/infrastructure/telegram/formatter"
 	tgHandler "github.com/Doratou/Backend/internal/presentation/telegram/v1/handler"
 	tgRouter "github.com/Doratou/Backend/internal/presentation/telegram/v1/router"
+	"github.com/Doratou/Backend/pkg/tellogger"
 	"github.com/go-telegram/bot"
 )
 
@@ -53,7 +54,17 @@ func run() error {
 		return nil
 	}
 
-	log.Printf("[TELEGRAM ENGINE] Starting Doratou Telegram Engine (mode=%s)...", tgCfg.UpdateMode)
+	tgLogger, err := initTelegramLogger(tgCfg)
+	if err != nil {
+		return fmt.Errorf("initialize telegram logger: %w", err)
+	}
+	defer func() {
+		if closeErr := tgLogger.Close(); closeErr != nil {
+			log.Printf("[TELEGRAM ENGINE WARNING] close logger: %v", closeErr)
+		}
+	}()
+
+	tgLogger.Infof("[TELEGRAM ENGINE] Starting Doratou Telegram Engine (mode=%s)...", tgCfg.UpdateMode)
 
 	// 1. PostgreSQL Connection (shared database)
 	dbEnv := cfg.Environment.DataBase
@@ -78,11 +89,11 @@ func run() error {
 	if err == nil {
 		defer sqlDB.Close()
 	}
-	log.Print("[TELEGRAM ENGINE] PostgreSQL connected")
+	tgLogger.Infof("[TELEGRAM ENGINE] PostgreSQL connected")
 
 	seedCtx, cancelSeed := context.WithTimeout(context.Background(), 5*time.Second)
 	if err := seed.SeedMatinAdminTelegram(seedCtx, postgresDB, cfg.Environment.Seed); err != nil {
-		log.Printf("[TELEGRAM ENGINE WARNING] Matin Admin Telegram seed failed: %v", err)
+		tgLogger.Warnf("[TELEGRAM ENGINE WARNING] Matin Admin Telegram seed failed: %v", err)
 	}
 	cancelSeed()
 
@@ -105,7 +116,7 @@ func run() error {
 		return fmt.Errorf("connect to Redis: %w", err)
 	}
 	defer redisCache.GetClient().Close()
-	log.Print("[TELEGRAM ENGINE] Redis connected")
+	tgLogger.Infof("[TELEGRAM ENGINE] Redis connected")
 
 	// 3. RabbitMQ Connection, Topology & Consumer
 	rmqEnv := cfg.Environment.RabbitMQ
@@ -120,7 +131,7 @@ func run() error {
 		return fmt.Errorf("connect to RabbitMQ: %w", err)
 	}
 	defer rmqConnMgr.Close()
-	log.Print("[TELEGRAM ENGINE] RabbitMQ connected")
+	tgLogger.Infof("[TELEGRAM ENGINE] RabbitMQ connected")
 
 	rmqPublisher := brokerInfra.NewPublisher(rmqConnMgr)
 	rmqConsumer := brokerInfra.NewConsumer(rmqConnMgr, rmqPublisher)
@@ -129,9 +140,9 @@ func run() error {
 	setupCtx, cancelSetup := context.WithTimeout(context.Background(), 10*time.Second)
 	qTTL := cfg.Environment.QueueTTL
 	if err := topology.SetupDoratouTopology(setupCtx, qTTL.EmailQueueTTL, qTTL.SMSQueueTTL, tgCfg.QueueTTL, qTTL.DLQMessageTTL); err != nil {
-		log.Printf("[TELEGRAM ENGINE WARNING] failed to verify doratou topology: %v", err)
+		tgLogger.Warnf("[TELEGRAM ENGINE WARNING] failed to verify doratou topology: %v", err)
 	} else {
-		log.Print("[TELEGRAM ENGINE] RabbitMQ Doratou notification topology verified")
+		tgLogger.Infof("[TELEGRAM ENGINE] RabbitMQ Doratou notification topology verified")
 	}
 	cancelSetup()
 
@@ -146,12 +157,12 @@ func run() error {
 		return sqlDB.PingContext(pingCtx)
 	}
 	tgBotService := service.NewTelegramBotService(userRepo, deliveryRepo, dbPing)
-	cmdHandler := tgHandler.NewCommandHandler(tgBotService, tgCfg.UpdateMode)
+	cmdHandler := tgHandler.NewCommandHandler(tgBotService, tgCfg.UpdateMode, tgLogger)
 
 	// 5. Single Shared Telegram Bot Client (used by both update receiver and queue workers)
 	tgClient, err := tgInfra.NewClient(
-		buildTelegramClientConfig(tgCfg),
-		bot.WithMiddlewares(tgRouter.GlobalMiddlewares()...),
+		buildTelegramClientConfig(tgCfg, tgLogger),
+		bot.WithMiddlewares(tgRouter.GlobalMiddlewares(tgLogger)...),
 		bot.WithDefaultHandler(cmdHandler.DefaultFallback),
 	)
 	if err != nil {
@@ -165,13 +176,14 @@ func run() error {
 		deliveryRepo,
 		tgFormatter.NewNotificationFormatter(tgFormatter.Options{}),
 		tgCfg.QueueTTL,
+		tgLogger,
 	)
 
 	// 6. Concurrent Inbound Update Loop & RabbitMQ Notification Consumer with Graceful Shutdown
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	log.Print("[TELEGRAM ENGINE] Running (awaiting Telegram updates and RabbitMQ notifications)...")
+	tgLogger.Infof("[TELEGRAM ENGINE] Running (awaiting Telegram updates and RabbitMQ notifications)...")
 	if err := runLoops(
 		ctx,
 		tgClient.RunUpdates,
@@ -179,7 +191,7 @@ func run() error {
 			return rmqConsumer.Consume(
 				consumeCtx,
 				domain_broker.TelegramQueue,
-				makeQueueHandler(dispatchSvc),
+				makeQueueHandler(dispatchSvc, tgLogger),
 				domain_broker.WithConcurrency(tgCfg.WorkerConcurrency),
 				domain_broker.WithPrefetchCount(tgCfg.WorkerPrefetch),
 				domain_broker.WithRetryPolicy(domain_broker.RetryPolicy{
@@ -191,18 +203,34 @@ func run() error {
 				}),
 			)
 		},
+		tgLogger,
 	); err != nil {
 		return err
 	}
 
-	log.Print("[TELEGRAM ENGINE] Clean shutdown completed.")
+	tgLogger.Infof("[TELEGRAM ENGINE] Clean shutdown completed.")
 	return nil
+}
+
+func initTelegramLogger(tgCfg bootstrap.ResolvedTelegram) (*tellogger.Logger, error) {
+	return tellogger.New(tellogger.Config{
+		BaseDir:        "logs",
+		Component:      "telegram",
+		ConsoleEnabled: true,
+		ColorEnabled:   true,
+		ConsoleLevel:   tellogger.LevelInfo,
+		FileLevel:      tellogger.LevelDebug,
+		MaxSizeBytes:   20 * 1024 * 1024,
+		RetentionDays:  14,
+		SecretTokens:   []string{tgCfg.BotToken, tgCfg.WebhookSecretToken},
+	})
 }
 
 func runLoops(
 	ctx context.Context,
 	runUpdates func(context.Context) error,
 	runConsumer func(context.Context) error,
+	logger *tellogger.Logger,
 ) error {
 	loopCtx, cancelLoops := context.WithCancel(ctx)
 	defer cancelLoops()
@@ -215,7 +243,7 @@ func runLoops(
 		defer wg.Done()
 		if err := runConsumer(loopCtx); err != nil && !errors.Is(err, context.Canceled) {
 			// Consumer failure must not bring down the Telegram poller/webhook loop.
-			log.Printf("[TELEGRAM ENGINE ERROR] telegram queue consumer stopped: %v", err)
+			logger.Errorf("[TELEGRAM ENGINE ERROR] telegram queue consumer stopped: %v", err)
 		}
 	}()
 
@@ -236,7 +264,7 @@ func runLoops(
 	return <-updatesErrCh
 }
 
-func buildTelegramClientConfig(tgCfg bootstrap.ResolvedTelegram) tgInfra.Config {
+func buildTelegramClientConfig(tgCfg bootstrap.ResolvedTelegram, logger *tellogger.Logger) tgInfra.Config {
 	return tgInfra.Config{
 		BotToken:           tgCfg.BotToken,
 		UpdateMode:         tgInfra.UpdateMode(tgCfg.UpdateMode),
@@ -247,15 +275,17 @@ func buildTelegramClientConfig(tgCfg bootstrap.ResolvedTelegram) tgInfra.Config 
 		WebhookPath:        tgCfg.WebhookPath,
 		WebhookSecretToken: tgCfg.WebhookSecretToken,
 		WebhookSetOnStart:  tgCfg.WebhookSetOnStart,
+		Debug:              logger != nil,
+		Logger:             logger,
 	}
 }
 
-func makeQueueHandler(dispatchSvc adapter.TelegramDispatchService) domain_broker.HandlerFunc {
+func makeQueueHandler(dispatchSvc adapter.TelegramDispatchService, logger *tellogger.Logger) domain_broker.HandlerFunc {
 	return func(msgCtx context.Context, d domain_broker.Delivery) error {
 		msg := d.Message()
 		var p payload.TelegramNotificationPayload
 		if err := json.Unmarshal(msg.Body, &p); err != nil {
-			log.Printf("[TELEGRAM ENGINE ERROR] invalid queue payload (msg_id=%s): %v", msg.ID, err)
+			logger.Errorf("[TELEGRAM ENGINE ERROR] invalid queue payload (msg_id=%s): %v", msg.ID, err)
 			return domain_broker.ErrReject
 		}
 		return dispatchSvc.DispatchNotification(msgCtx, msg.ID, p)

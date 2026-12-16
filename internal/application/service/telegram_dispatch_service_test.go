@@ -52,6 +52,7 @@ func TestTelegramDispatchService_ValidationAndReject(t *testing.T) {
 		newStubTelegramDeliveryRepo(),
 		formatter.NewNotificationFormatter(formatter.Options{}),
 		time.Hour,
+		nil,
 	)
 
 	// Invalid payload -> ErrReject
@@ -118,6 +119,7 @@ func TestTelegramDispatchService_IdempotencyAndErrorClassification(t *testing.T)
 		deliveryRepo,
 		formatter.NewNotificationFormatter(formatter.Options{}),
 		time.Hour,
+		nil,
 	)
 
 	msg := payload.TelegramNotificationPayload{
@@ -172,6 +174,7 @@ func TestTelegramDispatchService_RateLimitStopsBatchForRetry(t *testing.T) {
 		newStubTelegramDeliveryRepo(),
 		formatter.NewNotificationFormatter(formatter.Options{}),
 		time.Hour,
+		nil,
 	)
 
 	err := svc.DispatchNotification(ctx, "msg-rl", payload.TelegramNotificationPayload{
@@ -218,7 +221,7 @@ func TestTelegramDispatchService_BroadcastPagination(t *testing.T) {
 		count: &formattedCalls,
 	})
 
-	svc := NewTelegramDispatchService(tgBot, userRepo, newStubTelegramDeliveryRepo(), mockFormatter, time.Hour)
+	svc := NewTelegramDispatchService(tgBot, userRepo, newStubTelegramDeliveryRepo(), mockFormatter, time.Hour, nil)
 	err := svc.DispatchNotification(ctx, "msg-bc", payload.TelegramNotificationPayload{
 		Event:      payload.NotificationEventTokenPriceUpdated,
 		TargetType: payload.TargetBroadcast,

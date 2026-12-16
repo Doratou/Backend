@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"sync"
 	"time"
@@ -43,9 +42,14 @@ func NewClient(cfg Config, extraOpts ...bot.Option) (*Client, error) {
 		bot.WithWorkers(cfg.Workers),
 		bot.WithShutdownGrace(5 * time.Second),
 		bot.WithHTTPClient(cfg.PollTimeout, httpClient),
-		bot.WithErrorsHandler(func(err error) {
-			log.Printf("[TELEGRAM BOT ERROR] %v", err)
-		}),
+		bot.WithErrorsHandler(cfg.Logger.ErrorsHandler()),
+	}
+
+	if cfg.Logger != nil {
+		opts = append(opts, bot.WithDebugHandler(cfg.Logger.DebugHandler()))
+	}
+	if cfg.Debug {
+		opts = append(opts, bot.WithDebug())
 	}
 
 	if cfg.WebhookSecretToken != "" {
@@ -121,7 +125,7 @@ func (c *Client) runPolling(ctx context.Context) error {
 		return fmt.Errorf("telegram: delete webhook before polling: %w", err)
 	}
 
-	log.Printf("[TELEGRAM ENGINE] Starting bot in POLLING mode (workers=%d, poll_timeout=%v)",
+	c.cfg.Logger.Infof("[TELEGRAM ENGINE] Starting bot in POLLING mode (workers=%d, poll_timeout=%v)",
 		c.cfg.Workers, c.cfg.PollTimeout)
 	c.bot.Start(ctx)
 	return nil
@@ -138,7 +142,7 @@ func (c *Client) runWebhook(ctx context.Context) error {
 		if err != nil && ctx.Err() == nil {
 			return fmt.Errorf("telegram: register webhook %q: %w", c.cfg.WebhookURL, err)
 		}
-		log.Printf("[TELEGRAM ENGINE] Webhook registered at %s", c.cfg.WebhookURL)
+		c.cfg.Logger.Infof("[TELEGRAM ENGINE] Webhook registered at %s", c.cfg.WebhookURL)
 	}
 
 	srv := &http.Server{
@@ -159,7 +163,7 @@ func (c *Client) runWebhook(ctx context.Context) error {
 
 	errCh := make(chan error, 1)
 	go func() {
-		log.Printf("[TELEGRAM ENGINE] Starting standalone WEBHOOK server on %s%s (workers=%d)",
+		c.cfg.Logger.Infof("[TELEGRAM ENGINE] Starting standalone WEBHOOK server on %s%s (workers=%d)",
 			c.cfg.WebhookListenAddr, c.cfg.WebhookPath, c.cfg.Workers)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
@@ -180,7 +184,7 @@ func (c *Client) runWebhook(ctx context.Context) error {
 	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancelShutdown()
 	if err := srv.Shutdown(shutdownCtx); err != nil && runErr == nil {
-		log.Printf("[TELEGRAM ENGINE WARNING] webhook HTTP shutdown error: %v", err)
+		c.cfg.Logger.Warnf("[TELEGRAM ENGINE WARNING] webhook HTTP shutdown error: %v", err)
 	}
 
 	cancelWebhook()

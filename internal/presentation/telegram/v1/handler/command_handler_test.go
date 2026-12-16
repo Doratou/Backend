@@ -108,7 +108,7 @@ func TestCommandHandler_StartHelpPingMe(t *testing.T) {
 		},
 	}
 
-	h := NewCommandHandler(svc, "polling")
+	h := NewCommandHandler(svc, "polling", nil)
 	msgUpdate := func(text string) *models.Update {
 		return &models.Update{
 			ID: 1,
@@ -161,7 +161,7 @@ func TestCommandHandler_CallbacksAndFallback(t *testing.T) {
 			ShowAlert: true,
 		},
 	}
-	h := NewCommandHandler(svc, "webhook")
+	h := NewCommandHandler(svc, "webhook", nil)
 
 	// Known test callback
 	h.TestCallback(ctx, b, &models.Update{

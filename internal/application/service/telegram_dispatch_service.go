@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"time"
 
 	"github.com/Doratou/Backend/internal/application/adapter"
@@ -13,6 +12,7 @@ import (
 	domain_repo "github.com/Doratou/Backend/internal/domain/repository/DB"
 	domain_cache "github.com/Doratou/Backend/internal/domain/repository/cache"
 	tgInfra "github.com/Doratou/Backend/internal/infrastructure/telegram"
+	"github.com/Doratou/Backend/pkg/tellogger"
 	"github.com/go-telegram/bot"
 )
 
@@ -28,6 +28,7 @@ type telegramDispatchService struct {
 	deliveryRepo   domain_cache.TelegramDeliveryRepository
 	formatter      adapter.TelegramNotificationFormatter
 	idempotencyTTL time.Duration
+	logger         *tellogger.Logger
 }
 
 // NewTelegramDispatchService creates a dispatch service that resolves notification targets,
@@ -38,6 +39,7 @@ func NewTelegramDispatchService(
 	deliveryRepo domain_cache.TelegramDeliveryRepository,
 	formatter adapter.TelegramNotificationFormatter,
 	idempotencyTTL time.Duration,
+	logger *tellogger.Logger,
 ) adapter.TelegramDispatchService {
 	if idempotencyTTL <= 0 {
 		idempotencyTTL = defaultTelegramIdempotencyTTL
@@ -48,6 +50,7 @@ func NewTelegramDispatchService(
 		deliveryRepo:   deliveryRepo,
 		formatter:      formatter,
 		idempotencyTTL: idempotencyTTL,
+		logger:         logger,
 	}
 }
 
@@ -144,7 +147,7 @@ func (s *telegramDispatchService) deliverTargets(
 		if s.deliveryRepo != nil && messageID != "" {
 			delivered, err := s.deliveryRepo.IsDelivered(ctx, messageID, target.UserID)
 			if err != nil {
-				log.Printf("[TELEGRAM DISPATCH WARNING] failed to check delivery idempotency for msg=%s user=%d: %v",
+				s.logger.Warnf("[TELEGRAM DISPATCH WARNING] failed to check delivery idempotency for msg=%s user=%d: %v",
 					messageID, target.UserID, err)
 			} else if delivered {
 				continue
@@ -163,7 +166,7 @@ func (s *telegramDispatchService) deliverTargets(
 		if err == nil {
 			if s.deliveryRepo != nil && messageID != "" {
 				if markErr := s.deliveryRepo.MarkDelivered(ctx, messageID, target.UserID, s.idempotencyTTL); markErr != nil {
-					log.Printf("[TELEGRAM DISPATCH WARNING] failed to record delivery idempotency for msg=%s user=%d: %v",
+					s.logger.Warnf("[TELEGRAM DISPATCH WARNING] failed to record delivery idempotency for msg=%s user=%d: %v",
 						messageID, target.UserID, markErr)
 				}
 			}
@@ -173,13 +176,13 @@ func (s *telegramDispatchService) deliverTargets(
 		kind, retryAfter := tgInfra.ClassifyError(err)
 		switch kind {
 		case tgInfra.ErrorKindPermanentRecipient:
-			log.Printf("[TELEGRAM DISPATCH NOTICE] skipping user=%d chat=%d due to permanent Telegram error: %v",
+			s.logger.Infof("[TELEGRAM DISPATCH NOTICE] skipping user=%d chat=%d due to permanent Telegram error: %v",
 				target.UserID, *target.TelegramChatID, err)
 		case tgInfra.ErrorKindRateLimit:
 			return fmt.Errorf("%w: telegram rate limit (retry_after=%v) for user=%d: %v",
 				domain_broker.ErrRetry, retryAfter, target.UserID, err)
 		default:
-			log.Printf("[TELEGRAM DISPATCH ERROR] transient send failure for user=%d chat=%d: %v",
+			s.logger.Errorf("[TELEGRAM DISPATCH ERROR] transient send failure for user=%d chat=%d: %v",
 				target.UserID, *target.TelegramChatID, err)
 			if firstTransientErr == nil {
 				firstTransientErr = err

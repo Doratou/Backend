@@ -7,10 +7,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/Doratou/Backend/pkg/tellogger"
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
 )
@@ -266,5 +268,49 @@ func TestClassifyError(t *testing.T) {
 				t.Errorf("ClassifyError() delay = %v, want %v", delay, tt.wantDelay)
 			}
 		})
+	}
+}
+
+func TestNewClient_TelloggerDebugHandlerCapturesFormattedPayload(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true,"result":{"message_id":77}}`))
+	}))
+	defer srv.Close()
+
+	var console bytes.Buffer
+	l, err := tellogger.New(tellogger.Config{
+		ConsoleEnabled: true,
+		ConsoleLevel:   tellogger.LevelDebug,
+		ConsoleWriter:  &console,
+		DisableFiles:   true,
+	})
+	if err != nil {
+		t.Fatalf("tellogger.New() unexpected error: %v", err)
+	}
+	defer l.Close()
+
+	client, err := NewClient(Config{
+		BotToken:   "dummy-bot-token",
+		UpdateMode: UpdateModePolling,
+		ServerURL:  srv.URL,
+		SkipGetMe:  true,
+		Debug:      true,
+		Logger:     l,
+	})
+	if err != nil {
+		t.Fatalf("NewClient() unexpected error: %v", err)
+	}
+
+	if _, err := client.Bot().SendMessage(context.Background(), &bot.SendMessageParams{
+		ChatID: 123,
+		Text:   "hello",
+	}); err != nil {
+		t.Fatalf("SendMessage() unexpected error: %v", err)
+	}
+
+	out := console.String()
+	if !strings.Contains(out, "[TELEGRAM DEBUG]") || !strings.Contains(out, `"message_id": 77`) {
+		t.Fatalf("expected SDK debug JSON payload logged via tellogger, got:\n%s", out)
 	}
 }

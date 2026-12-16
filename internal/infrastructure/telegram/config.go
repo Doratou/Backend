@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/Doratou/Backend/pkg/tellogger"
 )
 
 // UpdateMode selects how the Telegram Engine receives updates from Telegram.
@@ -26,6 +28,10 @@ type Config struct {
 	WebhookPath        string
 	WebhookSecretToken string
 	WebhookSetOnStart  bool
+
+	// Optional SDK debug tracing and logger integration.
+	Debug  bool
+	Logger *tellogger.Logger
 
 	// Optional settings primarily used in tests or custom Bot API endpoints.
 	ServerURL string

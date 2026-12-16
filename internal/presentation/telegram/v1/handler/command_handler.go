@@ -4,12 +4,12 @@ import (
 	"context"
 	"fmt"
 	"html"
-	"log"
 	"strings"
 	"time"
 
 	"github.com/Doratou/Backend/internal/application/adapter"
 	"github.com/Doratou/Backend/internal/application/dto"
+	"github.com/Doratou/Backend/pkg/tellogger"
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
 )
@@ -20,13 +20,15 @@ const defaultReplyTimeout = 10 * time.Second
 type CommandHandler struct {
 	botSvc     adapter.TelegramBotService
 	updateMode string
+	logger     *tellogger.Logger
 }
 
 // NewCommandHandler constructs a CommandHandler backed by TelegramBotService.
-func NewCommandHandler(botSvc adapter.TelegramBotService, updateMode string) *CommandHandler {
+func NewCommandHandler(botSvc adapter.TelegramBotService, updateMode string, logger *tellogger.Logger) *CommandHandler {
 	return &CommandHandler{
 		botSvc:     botSvc,
 		updateMode: strings.TrimSpace(updateMode),
+		logger:     logger,
 	}
 }
 
@@ -39,7 +41,7 @@ func (h *CommandHandler) Start(ctx context.Context, b *bot.Bot, update *models.U
 	actor := actorFromUpdate(update)
 	resp, err := h.botSvc.GetStart(ctx, actor, extractCommandArgs(update.Message.Text))
 	if err != nil {
-		log.Printf("[TELEGRAM HANDLER ERROR] /start failed for tg_user=%d: %v", actor.TelegramUserID, err)
+		h.logger.Errorf("[TELEGRAM HANDLER ERROR] /start failed for tg_user=%d: %v", actor.TelegramUserID, err)
 		h.sendHTMLReply(ctx, b, update.Message.Chat.ID, "⚠️ خطایی در پردازش درخواست رخ داد. لطفاً دوباره تلاش کنید.", nil)
 		return
 	}
@@ -93,7 +95,7 @@ func (h *CommandHandler) Ping(ctx context.Context, b *bot.Bot, update *models.Up
 
 	resp, err := h.botSvc.GetPing(ctx, h.updateMode)
 	if err != nil {
-		log.Printf("[TELEGRAM HANDLER ERROR] /ping failed: %v", err)
+		h.logger.Errorf("[TELEGRAM HANDLER ERROR] /ping failed: %v", err)
 		h.sendHTMLReply(ctx, b, update.Message.Chat.ID, "⚠️ خطا در بررسی وضعیت سرویس.", nil)
 		return
 	}
@@ -121,7 +123,7 @@ func (h *CommandHandler) Me(ctx context.Context, b *bot.Bot, update *models.Upda
 	actor := actorFromUpdate(update)
 	resp, err := h.botSvc.GetProfile(ctx, actor)
 	if err != nil {
-		log.Printf("[TELEGRAM HANDLER ERROR] /me failed for tg_user=%d: %v", actor.TelegramUserID, err)
+		h.logger.Errorf("[TELEGRAM HANDLER ERROR] /me failed for tg_user=%d: %v", actor.TelegramUserID, err)
 		h.sendHTMLReply(ctx, b, update.Message.Chat.ID, "⚠️ خطا در خواندن اطلاعات حساب.", nil)
 		return
 	}
@@ -157,7 +159,7 @@ func (h *CommandHandler) TestCallback(ctx context.Context, b *bot.Bot, update *m
 	actor := actorFromUpdate(update)
 	ack, err := h.botSvc.HandleTestCallback(ctx, actor, update.CallbackQuery.Data)
 	if err != nil {
-		log.Printf("[TELEGRAM HANDLER ERROR] callback failed for data=%q: %v", update.CallbackQuery.Data, err)
+		h.logger.Errorf("[TELEGRAM HANDLER ERROR] callback failed for data=%q: %v", update.CallbackQuery.Data, err)
 		h.answerCallback(ctx, b, update.CallbackQuery.ID, "خطا در پردازش درخواست", true)
 		return
 	}
@@ -194,7 +196,7 @@ func (h *CommandHandler) sendHTMLReply(ctx context.Context, b *bot.Bot, chatID i
 		ParseMode:   models.ParseModeHTML,
 		ReplyMarkup: markup,
 	}); err != nil {
-		log.Printf("[TELEGRAM HANDLER WARNING] failed to send message to chat=%d: %v", chatID, err)
+		h.logger.Warnf("[TELEGRAM HANDLER WARNING] failed to send message to chat=%d: %v", chatID, err)
 	}
 }
 
@@ -210,7 +212,7 @@ func (h *CommandHandler) answerCallback(ctx context.Context, b *bot.Bot, callbac
 		Text:            text,
 		ShowAlert:       showAlert,
 	}); err != nil {
-		log.Printf("[TELEGRAM HANDLER WARNING] failed to answer callback %q: %v", callbackQueryID, err)
+		h.logger.Warnf("[TELEGRAM HANDLER WARNING] failed to answer callback %q: %v", callbackQueryID, err)
 	}
 }
 

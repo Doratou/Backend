@@ -2,15 +2,15 @@ package middleware
 
 import (
 	"context"
-	"log"
 	"time"
 
+	"github.com/Doratou/Backend/pkg/tellogger"
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
 )
 
 // Logger records inbound Telegram updates and handler execution latency.
-func Logger() bot.Middleware {
+func Logger(logger *tellogger.Logger) bot.Middleware {
 	return func(next bot.HandlerFunc) bot.HandlerFunc {
 		return func(ctx context.Context, b *bot.Bot, update *models.Update) {
 			if update == nil {
@@ -21,7 +21,7 @@ func Logger() bot.Middleware {
 			start := time.Now()
 			kind, userID, chatID := summarizeUpdate(update)
 			next(ctx, b, update)
-			log.Printf("[TELEGRAM UPDATE] id=%d kind=%s user_id=%d chat_id=%d duration=%v",
+			logger.Infof("[TELEGRAM UPDATE] id=%d kind=%s user_id=%d chat_id=%d duration=%v",
 				update.ID, kind, userID, chatID, time.Since(start))
 		}
 	}

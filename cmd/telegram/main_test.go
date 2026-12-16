@@ -51,8 +51,8 @@ func TestBuildTelegramClientConfig(t *testing.T) {
 		WebhookSetOnStart:  true,
 	}
 
-	got := buildTelegramClientConfig(resolved)
-	if got.UpdateMode != tgInfra.UpdateModeWebhook || got.Workers != 6 || got.PollTimeout != 45*time.Second || got.WebhookSecretToken != "secret-xyz" {
+	got := buildTelegramClientConfig(resolved, nil)
+	if got.UpdateMode != tgInfra.UpdateModeWebhook || got.Workers != 6 || got.PollTimeout != 45*time.Second || got.WebhookSecretToken != "secret-xyz" || got.Debug {
 		t.Fatalf("unexpected mapped config: %+v", got)
 	}
 }
@@ -60,7 +60,7 @@ func TestBuildTelegramClientConfig(t *testing.T) {
 func TestMakeQueueHandler(t *testing.T) {
 	ctx := context.Background()
 	stubSvc := &stubDispatchService{}
-	h := makeQueueHandler(stubSvc)
+	h := makeQueueHandler(stubSvc, nil)
 
 	// Invalid JSON returns ErrReject
 	err := h(ctx, stubDelivery{msg: domain_broker.Message{ID: "bad-1", Body: []byte(`{bad`)}})
@@ -105,6 +105,7 @@ func TestRunLoopsConsumerErrorKeepsUpdateLoopAlive(t *testing.T) {
 				close(consumerStopped)
 				return errors.New("consumer stopped unexpectedly")
 			},
+			nil,
 		)
 	}()
 
@@ -150,6 +151,7 @@ func TestRunLoopsUpdateErrorCancelsConsumer(t *testing.T) {
 			close(consumerCanceled)
 			return loopCtx.Err()
 		},
+		nil,
 	)
 
 	if !errors.Is(err, wantErr) {
