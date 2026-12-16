@@ -379,7 +379,7 @@ func (s *notificationService) CreateGroupAnnouncement(ctx context.Context, owner
 			RecipientID: m.UserID,
 			ActorID:     &ownerUserID,
 			GroupID:     &groupID,
-			Event:       payload.WSEventGroupAnnouncement,
+			Event:       payload.NotificationEventGroupAnnouncement,
 			Data:        dataBytes,
 		}
 		notifs = append(notifs, notif)
@@ -392,7 +392,7 @@ func (s *notificationService) CreateGroupAnnouncement(ctx context.Context, owner
 
 		// Dispatch real-time WebSocket event directly via Pub/Sub to active group members.
 		s.publishWS(ctx, domain_ws.RelayMessage{
-			Event:      string(payload.WSEventGroupAnnouncement),
+			Event:      string(payload.NotificationEventGroupAnnouncement),
 			TargetType: domain_ws.RelayTargetUsers,
 			TargetIDs:  recipientIDs,
 			Channel:    fmt.Sprintf("group:%d", groupID),
@@ -406,7 +406,7 @@ func (s *notificationService) CreateGroupAnnouncement(ctx context.Context, owner
 	}, nil
 }
 
-func (s *notificationService) DispatchToUser(ctx context.Context, recipientID int64, actorID *int64, groupID *int64, event payload.WSEvent, data any, opts ...adapter.DispatchOption) error {
+func (s *notificationService) DispatchToUser(ctx context.Context, recipientID int64, actorID *int64, groupID *int64, event payload.NotificationEvent, data any, opts ...adapter.DispatchOption) error {
 	if recipientID <= 0 {
 		return exception.ErrBadRequest
 	}
@@ -444,7 +444,7 @@ func (s *notificationService) DispatchToUser(ctx context.Context, recipientID in
 	return nil
 }
 
-func (s *notificationService) createBatchNotifications(ctx context.Context, recipientIDs []int64, actorID *int64, groupID *int64, event payload.WSEvent, data any) error {
+func (s *notificationService) createBatchNotifications(ctx context.Context, recipientIDs []int64, actorID *int64, groupID *int64, event payload.NotificationEvent, data any) error {
 	if len(recipientIDs) == 0 {
 		return nil
 	}
@@ -468,7 +468,7 @@ func (s *notificationService) createBatchNotifications(ctx context.Context, reci
 	return s.repo.CreateBatch(ctx, notifs)
 }
 
-func (s *notificationService) DispatchToUsers(ctx context.Context, recipientIDs []int64, actorID *int64, groupID *int64, event payload.WSEvent, data any, opts ...adapter.DispatchOption) error {
+func (s *notificationService) DispatchToUsers(ctx context.Context, recipientIDs []int64, actorID *int64, groupID *int64, event payload.NotificationEvent, data any, opts ...adapter.DispatchOption) error {
 	if len(recipientIDs) == 0 {
 		return nil
 	}
@@ -496,7 +496,7 @@ func (s *notificationService) DispatchToUsers(ctx context.Context, recipientIDs 
 	return nil
 }
 
-func (s *notificationService) DispatchToGroup(ctx context.Context, groupID int64, actorID *int64, recipientUserIDs []int64, event payload.WSEvent, data any, opts ...adapter.DispatchOption) error {
+func (s *notificationService) DispatchToGroup(ctx context.Context, groupID int64, actorID *int64, recipientUserIDs []int64, event payload.NotificationEvent, data any, opts ...adapter.DispatchOption) error {
 	if groupID <= 0 {
 		return exception.ErrBadRequest
 	}
@@ -535,7 +535,7 @@ func (s *notificationService) DispatchToGroup(ctx context.Context, groupID int64
 	return nil
 }
 
-func (s *notificationService) Broadcast(ctx context.Context, actorID *int64, event payload.WSEvent, data any, opts ...adapter.DispatchOption) error {
+func (s *notificationService) Broadcast(ctx context.Context, actorID *int64, event payload.NotificationEvent, data any, opts ...adapter.DispatchOption) error {
 	var senderID int64
 	if actorID != nil {
 		senderID = *actorID

@@ -20,7 +20,7 @@ func (h *notificationHandlers) onAdminReportReviewed(ctx context.Context, ev eve
 	}
 	reviewerID := ev.ReviewerUserID
 
-	return h.notifSvc.DispatchToUser(ctx, reporterID, &reviewerID, nil, payload.WSEventAdminReportAnswered, payload.AdminReportAnsweredData{
+	return h.notifSvc.DispatchToUser(ctx, reporterID, &reviewerID, nil, payload.NotificationEventAdminReportAnswered, payload.AdminReportAnsweredData{
 		ReportID:   ev.ReportID,
 		UserID:     strconv.FormatInt(reporterID, 10),
 		Subject:    string(ev.Reason),
@@ -36,7 +36,7 @@ func (h *notificationHandlers) onTokenPriceUpdated(ctx context.Context, ev event
 	}
 
 	adminID := ev.AdminUserID
-	return h.notifSvc.Broadcast(ctx, &adminID, payload.WSEventTokenPriceUpdated, payload.TokenPriceUpdatedData{
+	return h.notifSvc.Broadcast(ctx, &adminID, payload.NotificationEventTokenPriceUpdated, payload.TokenPriceUpdatedData{
 		NewPriceToman: ev.NewPriceToman,
 		OldPriceToman: ev.OldPriceToman,
 		UpdatedAt:     ev.OccurredAt(),

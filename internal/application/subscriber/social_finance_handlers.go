@@ -12,7 +12,7 @@ import (
 func (h *notificationHandlers) onFriendRequestSent(ctx context.Context, ev event.FriendRequestSent) error {
 	senderName, senderAvatarID := h.resolveUserProfile(ctx, ev.RequesterUserID)
 	senderID := ev.RequesterUserID
-	return h.notifSvc.DispatchToUser(ctx, ev.ReceiverUserID, &senderID, nil, payload.WSEventFriendRequestReceived, payload.FriendRequestReceivedData{
+	return h.notifSvc.DispatchToUser(ctx, ev.ReceiverUserID, &senderID, nil, payload.NotificationEventFriendRequestReceived, payload.FriendRequestReceivedData{
 		RequestID:      ev.RequestID,
 		SenderID:       strconv.FormatInt(ev.RequesterUserID, 10),
 		SenderName:     senderName,
@@ -34,7 +34,7 @@ func (h *notificationHandlers) onFriendRequestResponded(ctx context.Context, ev 
 
 	responderName, responderAvatarID := h.resolveUserProfile(ctx, ev.ResponderUserID)
 	responderID := ev.ResponderUserID
-	return h.notifSvc.DispatchToUser(ctx, ev.RequesterUserID, &responderID, nil, payload.WSEventFriendRequestResponded, payload.FriendRequestRespondedData{
+	return h.notifSvc.DispatchToUser(ctx, ev.RequesterUserID, &responderID, nil, payload.NotificationEventFriendRequestResponded, payload.FriendRequestRespondedData{
 		RequestID:         ev.RequestID,
 		ResponderID:       strconv.FormatInt(ev.ResponderUserID, 10),
 		ResponderAvatarID: responderAvatarID,
@@ -61,7 +61,7 @@ func (h *notificationHandlers) onSettlementCreated(ctx context.Context, ev event
 
 	actorID := ev.FromUserID
 	groupID := ev.GroupID
-	return h.notifSvc.DispatchToUser(ctx, ev.ToUserID, &actorID, &groupID, payload.WSEventSettlementPaid, payload.SettlementPaidData{
+	return h.notifSvc.DispatchToUser(ctx, ev.ToUserID, &actorID, &groupID, payload.NotificationEventSettlementPaid, payload.SettlementPaidData{
 		SettlementID: ev.SettlementID,
 		GroupID:      ev.GroupID,
 		GroupName:    groupName,

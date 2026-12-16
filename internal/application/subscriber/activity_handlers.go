@@ -21,7 +21,7 @@ func (h *notificationHandlers) onPollCreated(ctx context.Context, ev event.PollC
 	}
 
 	creatorID := ev.CreatorUserID
-	return h.notifSvc.DispatchToGroup(ctx, ev.GroupID, &creatorID, nil, payload.WSEventPollCreated, payload.PollCreatedData{
+	return h.notifSvc.DispatchToGroup(ctx, ev.GroupID, &creatorID, nil, payload.NotificationEventPollCreated, payload.PollCreatedData{
 		PollID:      ev.PollID,
 		GroupID:     ev.GroupID,
 		GroupName:   groupTitle,
@@ -59,7 +59,7 @@ func (h *notificationHandlers) onPollClosed(ctx context.Context, ev event.PollCl
 	}
 
 	closedBy := ev.ClosedByUserID
-	return h.notifSvc.DispatchToGroup(ctx, ev.GroupID, &closedBy, nil, payload.WSEventPollClosed, payload.PollClosedData{
+	return h.notifSvc.DispatchToGroup(ctx, ev.GroupID, &closedBy, nil, payload.NotificationEventPollClosed, payload.PollClosedData{
 		PollID:         ev.PollID,
 		GroupID:        ev.GroupID,
 		GroupName:      groupTitle,
@@ -88,7 +88,7 @@ func (h *notificationHandlers) onLuckyDrawCreated(ctx context.Context, ev event.
 	}
 
 	creatorID := ev.CreatorUserID
-	return h.notifSvc.DispatchToGroup(ctx, ev.GroupID, &creatorID, nil, payload.WSEventDrawCreated, payload.DrawCreatedData{
+	return h.notifSvc.DispatchToGroup(ctx, ev.GroupID, &creatorID, nil, payload.NotificationEventDrawCreated, payload.DrawCreatedData{
 		DrawID:      ev.DrawID,
 		GroupID:     ev.GroupID,
 		GroupName:   groupTitle,
@@ -108,7 +108,7 @@ func (h *notificationHandlers) onLuckyDrawCompleted(ctx context.Context, ev even
 	winnerID, winnerName := h.resolveLuckyDrawCandidate(ctx, ev.Winner)
 
 	actorID := ev.ActorUserID
-	return h.notifSvc.DispatchToGroup(ctx, ev.GroupID, &actorID, nil, payload.WSEventDrawResult, payload.DrawResultData{
+	return h.notifSvc.DispatchToGroup(ctx, ev.GroupID, &actorID, nil, payload.NotificationEventDrawResult, payload.DrawResultData{
 		DrawID:     ev.DrawID,
 		GroupID:    ev.GroupID,
 		GroupName:  groupTitle,
@@ -151,7 +151,7 @@ func (h *notificationHandlers) onChecklistUpdated(ctx context.Context, ev event.
 	}
 
 	actorID := ev.ActorUserID
-	return h.notifSvc.DispatchToGroup(ctx, ev.GroupID, &actorID, nil, payload.WSEventChecklistUpdated, payload.ChecklistUpdatedData{
+	return h.notifSvc.DispatchToGroup(ctx, ev.GroupID, &actorID, nil, payload.NotificationEventChecklistUpdated, payload.ChecklistUpdatedData{
 		GroupID:       ev.GroupID,
 		GroupName:     groupTitle,
 		UpdatedByID:   strconv.FormatInt(ev.ActorUserID, 10),

@@ -10,7 +10,7 @@ import (
 func TestNotification_SetAndUnmarshalData(t *testing.T) {
 	notif := &entity.Notification{
 		RecipientID: 10,
-		Event:       payload.WSEventFriendRequestReceived,
+		Event:       payload.NotificationEventFriendRequestReceived,
 	}
 
 	dataPayload := payload.FriendRequestReceivedData{

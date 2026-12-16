@@ -150,7 +150,7 @@ func (h *notificationHandlers) resolveUserProfile(ctx context.Context, userID in
 
 func (h *notificationHandlers) onSettlementDebtReminderDue(ctx context.Context, ev event.SettlementDebtReminderDue) error {
 	groupID := ev.GroupID
-	return h.notifSvc.DispatchToUser(ctx, ev.DebtorUserID, nil, &groupID, payload.WSEventSettlementDebtReminder, payload.SettlementReminderData{
+	return h.notifSvc.DispatchToUser(ctx, ev.DebtorUserID, nil, &groupID, payload.NotificationEventSettlementDebtReminder, payload.SettlementReminderData{
 		GroupID:     ev.GroupID,
 		GroupName:   ev.GroupTitle,
 		AmountToman: ev.AmountToman,
@@ -160,7 +160,7 @@ func (h *notificationHandlers) onSettlementDebtReminderDue(ctx context.Context, 
 
 func (h *notificationHandlers) onSettlementReviewReminderDue(ctx context.Context, ev event.SettlementReviewReminderDue) error {
 	groupID := ev.GroupID
-	return h.notifSvc.DispatchToUser(ctx, ev.CreditorUserID, nil, &groupID, payload.WSEventSettlementReviewReminder, payload.SettlementReminderData{
+	return h.notifSvc.DispatchToUser(ctx, ev.CreditorUserID, nil, &groupID, payload.NotificationEventSettlementReviewReminder, payload.SettlementReminderData{
 		GroupID:     ev.GroupID,
 		GroupName:   ev.GroupTitle,
 		AmountToman: ev.PendingAmountToman,
@@ -170,7 +170,7 @@ func (h *notificationHandlers) onSettlementReviewReminderDue(ctx context.Context
 
 func (h *notificationHandlers) onHamyarTripSuggestionReady(ctx context.Context, ev event.HamyarTripSuggestionReady) error {
 	groupID := ev.GroupID
-	return h.notifSvc.DispatchToUser(ctx, ev.UserID, nil, &groupID, payload.WSEventHamyarTripSuggestionReady, payload.HamyarTripSuggestionReadyData{
+	return h.notifSvc.DispatchToUser(ctx, ev.UserID, nil, &groupID, payload.NotificationEventHamyarTripSuggestionReady, payload.HamyarTripSuggestionReadyData{
 		SuggestionID: ev.SuggestionID,
 		GroupID:      ev.GroupID,
 		CityName:     ev.CityName,

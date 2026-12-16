@@ -26,11 +26,11 @@ func (h *notificationHandlers) onGroupMemberLeft(ctx context.Context, ev event.G
 	}
 
 	actorID := ev.ActorUserID
-	errGroup := h.notifSvc.DispatchToGroup(ctx, ev.GroupID, &actorID, nil, payload.WSEventGroupMemberLeft, data)
+	errGroup := h.notifSvc.DispatchToGroup(ctx, ev.GroupID, &actorID, nil, payload.NotificationEventGroupMemberLeft, data)
 
 	if ev.Reason == "kicked" && ev.TargetUserID > 0 {
 		groupID := ev.GroupID
-		errUser := h.notifSvc.DispatchToUser(ctx, ev.TargetUserID, &actorID, &groupID, payload.WSEventGroupMemberLeft, data)
+		errUser := h.notifSvc.DispatchToUser(ctx, ev.TargetUserID, &actorID, &groupID, payload.NotificationEventGroupMemberLeft, data)
 		return errors.Join(errGroup, errUser)
 	}
 
@@ -46,7 +46,7 @@ func (h *notificationHandlers) onGroupInviteSent(ctx context.Context, ev event.G
 
 	groupID := ev.GroupID
 	senderID := ev.SenderUserID
-	return h.notifSvc.DispatchToUser(ctx, ev.RecipientUserID, &senderID, &groupID, payload.WSEventGroupInviteReceived, payload.GroupInviteReceivedData{
+	return h.notifSvc.DispatchToUser(ctx, ev.RecipientUserID, &senderID, &groupID, payload.NotificationEventGroupInviteReceived, payload.GroupInviteReceivedData{
 		InviteID:       ev.InviteID,
 		GroupID:        ev.GroupID,
 		GroupName:      groupTitle,
@@ -68,7 +68,7 @@ func (h *notificationHandlers) onGroupMemberJoined(ctx context.Context, ev event
 	}
 
 	userID := ev.UserID
-	return h.notifSvc.DispatchToGroup(ctx, ev.GroupID, &userID, nil, payload.WSEventGroupMemberJoined, payload.GroupMemberJoinedData{
+	return h.notifSvc.DispatchToGroup(ctx, ev.GroupID, &userID, nil, payload.NotificationEventGroupMemberJoined, payload.GroupMemberJoinedData{
 		GroupID:   ev.GroupID,
 		GroupName: groupTitle,
 		UserID:    strconv.FormatInt(ev.UserID, 10),

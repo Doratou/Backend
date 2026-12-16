@@ -6,7 +6,7 @@ import "time"
 // 1. Friend Request Payloads
 // ============================================================================
 
-// FriendRequestReceivedData is the data contract for WSEventFriendRequestReceived.
+// FriendRequestReceivedData is the data contract for NotificationEventFriendRequestReceived.
 // Dispatched to target user when a new friend request arrives.
 type FriendRequestReceivedData struct {
 	RequestID      int64     `json:"request_id"`
@@ -16,7 +16,7 @@ type FriendRequestReceivedData struct {
 	CreatedAt      time.Time `json:"created_at"`
 }
 
-// FriendRequestRespondedData is the data contract for WSEventFriendRequestAccepted and WSEventFriendRequestRejected.
+// FriendRequestRespondedData is the data contract for NotificationEventFriendRequestResponded.
 // Dispatched to initial sender when the target responds.
 type FriendRequestRespondedData struct {
 	RequestID         int64     `json:"request_id"`
@@ -31,7 +31,7 @@ type FriendRequestRespondedData struct {
 // 2. Settlement Payloads
 // ============================================================================
 
-// SettlementPaidData is the data contract for WSEventSettlementPaid.
+// SettlementPaidData is the data contract for NotificationEventSettlementPaid.
 // Dispatched to creditor when a debtor settles their balance.
 type SettlementPaidData struct {
 	SettlementID int64     `json:"settlement_id"`
@@ -45,11 +45,20 @@ type SettlementPaidData struct {
 	SettledAt    time.Time `json:"settled_at"`
 }
 
+// SettlementReminderData is the data contract for NotificationEventSettlementDebtReminder
+// and NotificationEventSettlementReviewReminder.
+type SettlementReminderData struct {
+	GroupID     int64      `json:"group_id"`
+	GroupName   string     `json:"group_name"`
+	AmountToman int64      `json:"amount_toman"`
+	DeadlineAt  *time.Time `json:"deadline_at"`
+}
+
 // ============================================================================
 // 3. Poll Payloads
 // ============================================================================
 
-// PollCreatedData is the data contract for WSEventPollCreated.
+// PollCreatedData is the data contract for NotificationEventPollCreated.
 // Dispatched to all group members when a new poll is opened.
 type PollCreatedData struct {
 	PollID      int64      `json:"poll_id"`
@@ -70,7 +79,7 @@ type PollOptionResult struct {
 	Percentage float64 `json:"percentage"`
 }
 
-// PollClosedData is the data contract for WSEventPollClosed.
+// PollClosedData is the data contract for NotificationEventPollClosed.
 // Dispatched to all group members when a poll concludes with final tally.
 type PollClosedData struct {
 	PollID         int64              `json:"poll_id"`
@@ -87,7 +96,7 @@ type PollClosedData struct {
 // 4. Draw / Lottery Payloads
 // ============================================================================
 
-// DrawCreatedData is the data contract for WSEventDrawCreated.
+// DrawCreatedData is the data contract for NotificationEventDrawCreated.
 // Dispatched to all group members when a new lottery/draw is established.
 type DrawCreatedData struct {
 	DrawID      int64     `json:"draw_id"`
@@ -100,7 +109,7 @@ type DrawCreatedData struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
-// DrawResultData is the data contract for WSEventDrawResult.
+// DrawResultData is the data contract for NotificationEventDrawResult.
 // Dispatched to all group members when winner(s) are selected.
 type DrawResultData struct {
 	DrawID     int64     `json:"draw_id"`
@@ -116,7 +125,7 @@ type DrawResultData struct {
 // 5. Checklist Payloads
 // ============================================================================
 
-// ChecklistUpdatedData is the data contract for WSEventChecklistUpdated.
+// ChecklistUpdatedData is the data contract for NotificationEventChecklistUpdated.
 // Dispatched to group members when a checklist item is added, toggled, or modified.
 type ChecklistUpdatedData struct {
 	GroupID       int64     `json:"group_id"`
@@ -130,7 +139,7 @@ type ChecklistUpdatedData struct {
 // 6. Admin Report Payloads
 // ============================================================================
 
-// AdminReportAnsweredData is the data contract for WSEventAdminReportAnswered.
+// AdminReportAnsweredData is the data contract for NotificationEventAdminReportAnswered.
 // Dispatched to reporting user when support/admin answers their report.
 type AdminReportAnsweredData struct {
 	ReportID   int64     `json:"report_id"`
@@ -145,7 +154,7 @@ type AdminReportAnsweredData struct {
 // 7. Group Membership Payloads
 // ============================================================================
 
-// GroupMemberJoinedData is the data contract for WSEventGroupMemberJoined.
+// GroupMemberJoinedData is the data contract for NotificationEventGroupMemberJoined.
 // Dispatched to group members when a new member joins.
 type GroupMemberJoinedData struct {
 	GroupID   int64     `json:"group_id"`
@@ -155,7 +164,7 @@ type GroupMemberJoinedData struct {
 	JoinedAt  time.Time `json:"joined_at"`
 }
 
-// GroupMemberLeftData is the data contract for WSEventGroupMemberLeft.
+// GroupMemberLeftData is the data contract for NotificationEventGroupMemberLeft.
 // Dispatched to group members when an existing member leaves or is removed.
 type GroupMemberLeftData struct {
 	GroupID   int64     `json:"group_id"`
@@ -166,7 +175,7 @@ type GroupMemberLeftData struct {
 	LeftAt    time.Time `json:"left_at"`
 }
 
-// GroupInviteReceivedData is the data contract for WSEventGroupInviteReceived.
+// GroupInviteReceivedData is the data contract for NotificationEventGroupInviteReceived.
 // Dispatched to an invited user when they receive a direct group invitation.
 type GroupInviteReceivedData struct {
 	InviteID       int64     `json:"invite_id"`
@@ -182,7 +191,7 @@ type GroupInviteReceivedData struct {
 // 8. Token Price Payloads
 // ============================================================================
 
-// TokenPriceUpdatedData is the data contract for WSEventTokenPriceUpdated.
+// TokenPriceUpdatedData is the data contract for NotificationEventTokenPriceUpdated.
 // Broadcasted to all connected sessions when market pricing fluctuates.
 type TokenPriceUpdatedData struct {
 	NewPriceToman int64     `json:"new_price_toman"`
@@ -194,7 +203,7 @@ type TokenPriceUpdatedData struct {
 // 9. Manual / Custom Announcement Payloads
 // ============================================================================
 
-// GroupAnnouncementData is the data contract for WSEventGroupAnnouncement.
+// GroupAnnouncementData is the data contract for NotificationEventGroupAnnouncement.
 // Dispatched to all group members when group owner broadcasts an arbitrary announcement.
 type GroupAnnouncementData struct {
 	GroupID    int64     `json:"group_id"`
@@ -210,7 +219,7 @@ type GroupAnnouncementData struct {
 // 10. Hamyar AI Payloads
 // ============================================================================
 
-// HamyarTripSuggestionReadyData is the data contract for WSEventHamyarTripSuggestionReady.
+// HamyarTripSuggestionReadyData is the data contract for NotificationEventHamyarTripSuggestionReady.
 // Dispatched to the group owner who requested the trip suggestion once background processing completes or fails.
 type HamyarTripSuggestionReadyData struct {
 	SuggestionID int64     `json:"suggestion_id"`

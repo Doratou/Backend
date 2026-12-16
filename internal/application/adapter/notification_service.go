@@ -63,15 +63,15 @@ type NotificationService interface {
 	CreateGroupAnnouncement(ctx context.Context, ownerUserID, groupID int64, req dto.GroupAnnouncementRequest) (*dto.GroupAnnouncementResponse, error)
 
 	// DispatchToUser saves and publishes a notification targeted to a single recipient.
-	DispatchToUser(ctx context.Context, recipientID int64, actorID *int64, groupID *int64, event payload.WSEvent, data any, opts ...DispatchOption) error
+	DispatchToUser(ctx context.Context, recipientID int64, actorID *int64, groupID *int64, event payload.NotificationEvent, data any, opts ...DispatchOption) error
 
 	// DispatchToUsers saves and publishes notifications targeted to multiple recipients.
-	DispatchToUsers(ctx context.Context, recipientIDs []int64, actorID *int64, groupID *int64, event payload.WSEvent, data any, opts ...DispatchOption) error
+	DispatchToUsers(ctx context.Context, recipientIDs []int64, actorID *int64, groupID *int64, event payload.NotificationEvent, data any, opts ...DispatchOption) error
 
 	// DispatchToGroup saves and publishes notifications targeted to active members of a group.
 	// If recipientUserIDs is empty, all active members of the group are resolved automatically.
-	DispatchToGroup(ctx context.Context, groupID int64, actorID *int64, recipientUserIDs []int64, event payload.WSEvent, data any, opts ...DispatchOption) error
+	DispatchToGroup(ctx context.Context, groupID int64, actorID *int64, recipientUserIDs []int64, event payload.NotificationEvent, data any, opts ...DispatchOption) error
 
 	// Broadcast publishes a system-wide broadcast event.
-	Broadcast(ctx context.Context, actorID *int64, event payload.WSEvent, data any, opts ...DispatchOption) error
+	Broadcast(ctx context.Context, actorID *int64, event payload.NotificationEvent, data any, opts ...DispatchOption) error
 }
