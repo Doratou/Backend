@@ -12,7 +12,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/exception"
 	"github.com/Doratou/Backend/internal/domain/tokencontext"
 	"github.com/Doratou/Backend/internal/infrastructure/jwt"
-	"github.com/Doratou/Backend/internal/presentation/v1/handler"
+	"github.com/Doratou/Backend/internal/presentation/api/v1/handler"
 	"github.com/gin-gonic/gin"
 )
 

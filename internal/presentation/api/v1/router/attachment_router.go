@@ -1,7 +1,7 @@
 package router
 
 import (
-	"github.com/Doratou/Backend/internal/presentation/v1/handler"
+	"github.com/Doratou/Backend/internal/presentation/api/v1/handler"
 	"github.com/gin-gonic/gin"
 )
 

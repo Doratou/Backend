@@ -20,8 +20,8 @@ import (
 	"github.com/Doratou/Backend/internal/domain/tokencontext"
 	"github.com/Doratou/Backend/internal/infrastructure/eventbus/inmemory"
 	"github.com/Doratou/Backend/internal/infrastructure/jwt"
-	"github.com/Doratou/Backend/internal/presentation/v1/handler"
-	"github.com/Doratou/Backend/internal/presentation/v1/router"
+	"github.com/Doratou/Backend/internal/presentation/api/v1/handler"
+	"github.com/Doratou/Backend/internal/presentation/api/v1/router"
 	"github.com/gin-gonic/gin"
 )
 

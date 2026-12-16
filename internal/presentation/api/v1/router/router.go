@@ -7,8 +7,8 @@ import (
 	"github.com/Doratou/Backend/internal/application/adapter"
 	"github.com/Doratou/Backend/internal/domain/repository/cache"
 	"github.com/Doratou/Backend/internal/infrastructure/jwt"
-	"github.com/Doratou/Backend/internal/presentation/middleware"
-	"github.com/Doratou/Backend/internal/presentation/v1/handler"
+	"github.com/Doratou/Backend/internal/presentation/api/middleware"
+	"github.com/Doratou/Backend/internal/presentation/api/v1/handler"
 	"github.com/gin-gonic/gin"
 )
 

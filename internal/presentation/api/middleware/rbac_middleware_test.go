@@ -8,7 +8,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/tokencontext"
 	"github.com/Doratou/Backend/internal/infrastructure/jwt"
-	"github.com/Doratou/Backend/internal/presentation/middleware"
+	"github.com/Doratou/Backend/internal/presentation/api/middleware"
 	"github.com/gin-gonic/gin"
 )
 

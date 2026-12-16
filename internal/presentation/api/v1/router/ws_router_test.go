@@ -13,7 +13,7 @@ import (
 	domain_ws "github.com/Doratou/Backend/internal/domain/websocket"
 	"github.com/Doratou/Backend/internal/infrastructure/jwt"
 	wsInfra "github.com/Doratou/Backend/internal/infrastructure/websocket"
-	"github.com/Doratou/Backend/internal/presentation/v1/handler"
+	"github.com/Doratou/Backend/internal/presentation/api/v1/handler"
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 )
