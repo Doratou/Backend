@@ -15,6 +15,11 @@ import (
 	"gorm.io/gorm"
 )
 
+const (
+	// MatinAdminEmail identifies the Matin Admin seeded test account.
+	MatinAdminEmail = "m9652973@gmail.com"
+)
+
 type seedUserData struct {
 	Name     string
 	Email    string
@@ -61,9 +66,15 @@ func SeedManualTestData(ctx context.Context, db database.Database, h hasher.Hash
 	}
 
 	// 2. Seed Rich Auxiliary Users with password 123123123
+	tgUserID, tgChatID, tgErr := cfg.ResolveMatinAdminTelegram()
+	if tgErr != nil {
+		log.Printf("[SEED NOTICE] Skipping Matin Admin Telegram seed: %v", tgErr)
+		tgUserID, tgChatID = nil, nil
+	}
+
 	testUsers := []seedUserData{
 		// Primary persona aliases (for backward compatibility with previous scripts)
-		{Name: "Matin Admin", Email: "m9652973@gmail.com", Phone: "+989970000001", Role: enum.UserRoleAdmin, Password: defaultTestPassword},
+		{Name: "Matin Admin", Email: MatinAdminEmail, Phone: "+989970000001", Role: enum.UserRoleAdmin, Password: defaultTestPassword},
 		{Name: "Alice Owner", Email: "owner@test.com", Phone: "+989120000001", Role: enum.UserRoleUser, Password: defaultTestPassword},
 		{Name: "Bob Member", Email: "member@test.com", Phone: "+989120000002", Role: enum.UserRoleUser, Password: defaultTestPassword},
 		{Name: "Charlie Inactive", Email: "inactive@test.com", Phone: "+989120000003", Role: enum.UserRoleUser, Password: defaultTestPassword},
@@ -85,6 +96,11 @@ func SeedManualTestData(ctx context.Context, db database.Database, h hasher.Hash
 		if err == nil {
 			// Update password hash to 123123123 to guarantee login works effortlessly
 			_ = gdb.Model(&existing).Update("password_hash", pwdHash).Error
+			if u.Email == MatinAdminEmail {
+				if err := applyMatinAdminTelegram(gdb, &existing, tgUserID, tgChatID); err != nil {
+					log.Printf("[SEED NOTICE] Matin Admin Telegram sync note: %v", err)
+				}
+			}
 			userMap[u.Email] = &existing
 			continue
 		}
@@ -105,12 +121,23 @@ func SeedManualTestData(ctx context.Context, db database.Database, h hasher.Hash
 			IsPhoneVerified: true,
 			Wallet:          500000,
 		}
+		if u.Email == MatinAdminEmail {
+			if tgUserID != nil {
+				v := *tgUserID
+				newUser.TelegramUserID = &v
+			}
+			if tgChatID != nil {
+				v := *tgChatID
+				newUser.TelegramChatID = &v
+			}
+		}
 
 		if err := gdb.Create(&newUser).Error; err != nil {
 			return fmt.Errorf("create user %s: %w", u.Email, err)
 		}
 		userMap[u.Email] = &newUser
-		log.Printf("[SEED TEST] Created auxiliary test user: %s (id=%d, email=%s)", u.Name, newUser.ID, u.Email)
+		log.Printf("[SEED TEST] Created auxiliary test user: %s (id=%d, email=%s, telegram_user_id=%s, telegram_chat_id=%s)",
+			u.Name, newUser.ID, u.Email, formatOptionalInt64(newUser.TelegramUserID), formatOptionalInt64(newUser.TelegramChatID))
 	}
 
 	alice := userMap["owner@test.com"]
@@ -182,7 +209,7 @@ func SeedManualTestData(ctx context.Context, db database.Database, h hasher.Hash
 		{
 			title: "هکاتون استارتاپی پاییز ۱۴۰۲", description: "گروه آرشیو و فریز شده پس از پایان مسابقات هکاتون (وضعیت: غیرفعال)",
 			owner: userMap["admin@test.com"].ID, previousOwner: primaryUserID,
-			active: []int64{userMap["m9652973@gmail.com"].ID}, settling: true,
+			active: []int64{userMap[MatinAdminEmail].ID}, settling: true,
 		},
 	}
 
@@ -246,4 +273,71 @@ func upsertGroupMember(gdb *gorm.DB, groupID, userID int64, status enum.GroupMem
 		LeftAt:   leftAt,
 	}
 	return gdb.Create(&newMember).Error
+}
+
+// SeedMatinAdminTelegram syncs Matin Admin's TelegramUserID and TelegramChatID from SeedConfig (.env).
+// It is idempotent and safe to run on startup for both the Web Engine and Telegram Engine.
+func SeedMatinAdminTelegram(ctx context.Context, db database.Database, cfg bootstrap.SeedConfig) error {
+	if db == nil {
+		return nil
+	}
+	tgUserID, tgChatID, err := cfg.ResolveMatinAdminTelegram()
+	if err != nil {
+		return err
+	}
+	if tgUserID == nil && tgChatID == nil {
+		return nil
+	}
+
+	gdb := db.GetGormDB().WithContext(ctx)
+	var user entity.User
+	if err := gdb.Where("email = ?", MatinAdminEmail).First(&user).Error; err != nil {
+		if err == gorm.ErrRecordNotFound {
+			log.Printf("[SEED NOTICE] Matin Admin (%s) not found yet; run Web Engine first to initialize seed users.", MatinAdminEmail)
+			return nil
+		}
+		return fmt.Errorf("lookup Matin Admin (%s): %w", MatinAdminEmail, err)
+	}
+
+	return applyMatinAdminTelegram(gdb, &user, tgUserID, tgChatID)
+}
+
+func applyMatinAdminTelegram(gdb *gorm.DB, user *entity.User, tgUserID, tgChatID *int64) error {
+	updates := buildMatinAdminTelegramUpdates(user, tgUserID, tgChatID)
+	if len(updates) == 0 {
+		return nil
+	}
+	if err := gdb.Model(user).Updates(updates).Error; err != nil {
+		return fmt.Errorf("update Matin Admin Telegram IDs: %w", err)
+	}
+	if v, ok := updates["telegram_user_id"].(int64); ok {
+		user.TelegramUserID = &v
+	}
+	if v, ok := updates["telegram_chat_id"].(int64); ok {
+		user.TelegramChatID = &v
+	}
+	log.Printf("[SEED SUCCESS] Synced Telegram IDs for %s (id=%d, telegram_user_id=%s, telegram_chat_id=%s)",
+		user.Name, user.ID, formatOptionalInt64(user.TelegramUserID), formatOptionalInt64(user.TelegramChatID))
+	return nil
+}
+
+func buildMatinAdminTelegramUpdates(user *entity.User, tgUserID, tgChatID *int64) map[string]any {
+	if user == nil || (tgUserID == nil && tgChatID == nil) {
+		return nil
+	}
+	updates := make(map[string]any, 2)
+	if tgUserID != nil && (user.TelegramUserID == nil || *user.TelegramUserID != *tgUserID) {
+		updates["telegram_user_id"] = *tgUserID
+	}
+	if tgChatID != nil && (user.TelegramChatID == nil || *user.TelegramChatID != *tgChatID) {
+		updates["telegram_chat_id"] = *tgChatID
+	}
+	return updates
+}
+
+func formatOptionalInt64(v *int64) string {
+	if v == nil {
+		return "<unset>"
+	}
+	return fmt.Sprintf("%d", *v)
 }

@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -197,6 +198,41 @@ type SeedConfig struct {
 	GroupTitle          string `mapstructure:"SEED_GROUP_TITLE"`
 	GroupDescription    string `mapstructure:"SEED_GROUP_DESCRIPTION"`
 	GroupInvitePassword string `mapstructure:"SEED_GROUP_INVITE_PASSWORD"`
+
+	MatinAdminTelegramUserID string `mapstructure:"SEED_MATIN_ADMIN_TELEGRAM_USER_ID"`
+	MatinAdminTelegramChatID string `mapstructure:"SEED_MATIN_ADMIN_TELEGRAM_CHAT_ID"`
+}
+
+// ResolveMatinAdminTelegram parses optional Telegram User ID and Chat ID overrides for Matin Admin.
+// Empty values return nil pointers so seeding remains a no-op when unconfigured.
+func (c SeedConfig) ResolveMatinAdminTelegram() (*int64, *int64, error) {
+	userID, err := parseOptionalInt64(c.MatinAdminTelegramUserID, "SEED_MATIN_ADMIN_TELEGRAM_USER_ID", true)
+	if err != nil {
+		return nil, nil, err
+	}
+	chatID, err := parseOptionalInt64(c.MatinAdminTelegramChatID, "SEED_MATIN_ADMIN_TELEGRAM_CHAT_ID", false)
+	if err != nil {
+		return nil, nil, err
+	}
+	return userID, chatID, nil
+}
+
+func parseOptionalInt64(raw, envKey string, requirePositive bool) (*int64, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil, nil
+	}
+	val, err := strconv.ParseInt(trimmed, 10, 64)
+	if err != nil {
+		return nil, fmt.Errorf("%s must be a valid integer: %w", envKey, err)
+	}
+	if requirePositive && val <= 0 {
+		return nil, fmt.Errorf("%s must be positive, got %d", envKey, val)
+	}
+	if !requirePositive && val == 0 {
+		return nil, fmt.Errorf("%s must be non-zero", envKey)
+	}
+	return &val, nil
 }
 
 type JWTConfig struct {

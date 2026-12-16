@@ -23,6 +23,7 @@ import (
 	redisInfra "github.com/Doratou/Backend/internal/infrastructure/redis"
 	postgresRepo "github.com/Doratou/Backend/internal/infrastructure/repository/postgres"
 	redisRepo "github.com/Doratou/Backend/internal/infrastructure/repository/redis"
+	"github.com/Doratou/Backend/internal/infrastructure/seed"
 	tgInfra "github.com/Doratou/Backend/internal/infrastructure/telegram"
 	tgFormatter "github.com/Doratou/Backend/internal/infrastructure/telegram/formatter"
 	tgHandler "github.com/Doratou/Backend/internal/presentation/telegram/v1/handler"
@@ -78,6 +79,12 @@ func run() error {
 		defer sqlDB.Close()
 	}
 	log.Print("[TELEGRAM ENGINE] PostgreSQL connected")
+
+	seedCtx, cancelSeed := context.WithTimeout(context.Background(), 5*time.Second)
+	if err := seed.SeedMatinAdminTelegram(seedCtx, postgresDB, cfg.Environment.Seed); err != nil {
+		log.Printf("[TELEGRAM ENGINE WARNING] Matin Admin Telegram seed failed: %v", err)
+	}
+	cancelSeed()
 
 	// 2. Redis Connection (shared cache & delivery idempotency)
 	redisEnv := cfg.Environment.Redis

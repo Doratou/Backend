@@ -152,7 +152,7 @@ docs {
   ## 7. Quick Local Verification
 
   1. Start shared local infrastructure (`PostgreSQL`, `Redis`, `RabbitMQ`).
-  2. Set `TELEGRAM_ENABLED=true`, `TELEGRAM_BOT_TOKEN=<your-bot-token>`, and `TELEGRAM_UPDATE_MODE=polling` in `.env`.
+  2. Set `TELEGRAM_ENABLED=true`, `TELEGRAM_BOT_TOKEN=<your-bot-token>`, and `TELEGRAM_UPDATE_MODE=polling` in `.env` (and optionally `SEED_MATIN_ADMIN_TELEGRAM_USER_ID` / `SEED_MATIN_ADMIN_TELEGRAM_CHAT_ID` to auto-link `Matin Admin` on startup).
   3. Run:
      ```bash
      # Using OS scripts / Make:
