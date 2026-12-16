@@ -1,0 +1,191 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"time"
+
+	"github.com/Doratou/Backend/internal/application/adapter"
+	domain_broker "github.com/Doratou/Backend/internal/domain/broker"
+	"github.com/Doratou/Backend/internal/domain/broker/payload"
+	domain_repo "github.com/Doratou/Backend/internal/domain/repository/DB"
+	domain_cache "github.com/Doratou/Backend/internal/domain/repository/cache"
+	tgInfra "github.com/Doratou/Backend/internal/infrastructure/telegram"
+	"github.com/go-telegram/bot"
+)
+
+const (
+	telegramBroadcastBatchSize     = 500
+	defaultTelegramIdempotencyTTL  = 24 * time.Hour
+	defaultTelegramSendCallTimeout = 10 * time.Second
+)
+
+type telegramDispatchService struct {
+	bot            *bot.Bot
+	userRepo       domain_repo.UserRepository
+	deliveryRepo   domain_cache.TelegramDeliveryRepository
+	formatter      adapter.TelegramNotificationFormatter
+	idempotencyTTL time.Duration
+}
+
+// NewTelegramDispatchService creates a dispatch service that resolves notification targets,
+// formats structured events, enforces per-recipient delivery idempotency, and sends via the shared bot client.
+func NewTelegramDispatchService(
+	tgBot *bot.Bot,
+	userRepo domain_repo.UserRepository,
+	deliveryRepo domain_cache.TelegramDeliveryRepository,
+	formatter adapter.TelegramNotificationFormatter,
+	idempotencyTTL time.Duration,
+) adapter.TelegramDispatchService {
+	if idempotencyTTL <= 0 {
+		idempotencyTTL = defaultTelegramIdempotencyTTL
+	}
+	return &telegramDispatchService{
+		bot:            tgBot,
+		userRepo:       userRepo,
+		deliveryRepo:   deliveryRepo,
+		formatter:      formatter,
+		idempotencyTTL: idempotencyTTL,
+	}
+}
+
+func (s *telegramDispatchService) DispatchNotification(ctx context.Context, messageID string, p payload.TelegramNotificationPayload) error {
+	if err := p.Validate(); err != nil {
+		return fmt.Errorf("%w: %v", domain_broker.ErrReject, err)
+	}
+	if s.formatter == nil {
+		return errors.New("telegram dispatch: notification formatter is nil")
+	}
+	if s.userRepo == nil {
+		return errors.New("telegram dispatch: user repository is nil")
+	}
+	if s.bot == nil {
+		return errors.New("telegram dispatch: bot client is nil")
+	}
+
+	formatted, err := s.formatter.Format(p.Event, p.Data)
+	if err != nil {
+		return fmt.Errorf("%w: %v", domain_broker.ErrReject, err)
+	}
+
+	switch p.TargetType {
+	case payload.TargetUsers:
+		targets, err := s.userRepo.FindTelegramTargetsByIDs(ctx, p.TargetIDs)
+		if err != nil {
+			return fmt.Errorf("telegram dispatch: resolve user targets: %w", err)
+		}
+		return s.deliverTargets(ctx, messageID, formatted, targets)
+
+	case payload.TargetGroups:
+		targets, err := s.userRepo.FindTelegramTargetsByGroupIDs(ctx, p.TargetIDs)
+		if err != nil {
+			return fmt.Errorf("telegram dispatch: resolve group targets: %w", err)
+		}
+		return s.deliverTargets(ctx, messageID, formatted, targets)
+
+	case payload.TargetBroadcast:
+		return s.dispatchBroadcast(ctx, messageID, formatted)
+
+	default:
+		return fmt.Errorf("%w: unsupported target_type %q", domain_broker.ErrReject, p.TargetType)
+	}
+}
+
+func (s *telegramDispatchService) dispatchBroadcast(ctx context.Context, messageID string, formatted adapter.TelegramFormattedMessage) error {
+	var afterUserID int64
+	var firstTransientErr error
+
+	for {
+		targets, err := s.userRepo.FindAllTelegramTargets(ctx, afterUserID, telegramBroadcastBatchSize)
+		if err != nil {
+			return fmt.Errorf("telegram dispatch: list broadcast targets: %w", err)
+		}
+		if len(targets) == 0 {
+			break
+		}
+
+		if err := s.deliverTargets(ctx, messageID, formatted, targets); err != nil {
+			if errors.Is(err, domain_broker.ErrRetry) {
+				return err
+			}
+			if firstTransientErr == nil {
+				firstTransientErr = err
+			}
+		}
+
+		nextAfter := targets[len(targets)-1].UserID
+		if nextAfter <= afterUserID || len(targets) < telegramBroadcastBatchSize {
+			break
+		}
+		afterUserID = nextAfter
+	}
+
+	return firstTransientErr
+}
+
+func (s *telegramDispatchService) deliverTargets(
+	ctx context.Context,
+	messageID string,
+	formatted adapter.TelegramFormattedMessage,
+	targets []domain_repo.UserTelegramTarget,
+) error {
+	var firstTransientErr error
+
+	for _, target := range targets {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if target.TelegramChatID == nil || *target.TelegramChatID == 0 {
+			continue
+		}
+
+		if s.deliveryRepo != nil && messageID != "" {
+			delivered, err := s.deliveryRepo.IsDelivered(ctx, messageID, target.UserID)
+			if err != nil {
+				log.Printf("[TELEGRAM DISPATCH WARNING] failed to check delivery idempotency for msg=%s user=%d: %v",
+					messageID, target.UserID, err)
+			} else if delivered {
+				continue
+			}
+		}
+
+		sendCtx, cancelSend := context.WithTimeout(ctx, defaultTelegramSendCallTimeout)
+		_, err := s.bot.SendMessage(sendCtx, &bot.SendMessageParams{
+			ChatID:      *target.TelegramChatID,
+			Text:        formatted.Text,
+			ParseMode:   formatted.ParseMode,
+			ReplyMarkup: formatted.ReplyMarkup,
+		})
+		cancelSend()
+
+		if err == nil {
+			if s.deliveryRepo != nil && messageID != "" {
+				if markErr := s.deliveryRepo.MarkDelivered(ctx, messageID, target.UserID, s.idempotencyTTL); markErr != nil {
+					log.Printf("[TELEGRAM DISPATCH WARNING] failed to record delivery idempotency for msg=%s user=%d: %v",
+						messageID, target.UserID, markErr)
+				}
+			}
+			continue
+		}
+
+		kind, retryAfter := tgInfra.ClassifyError(err)
+		switch kind {
+		case tgInfra.ErrorKindPermanentRecipient:
+			log.Printf("[TELEGRAM DISPATCH NOTICE] skipping user=%d chat=%d due to permanent Telegram error: %v",
+				target.UserID, *target.TelegramChatID, err)
+		case tgInfra.ErrorKindRateLimit:
+			return fmt.Errorf("%w: telegram rate limit (retry_after=%v) for user=%d: %v",
+				domain_broker.ErrRetry, retryAfter, target.UserID, err)
+		default:
+			log.Printf("[TELEGRAM DISPATCH ERROR] transient send failure for user=%d chat=%d: %v",
+				target.UserID, *target.TelegramChatID, err)
+			if firstTransientErr == nil {
+				firstTransientErr = err
+			}
+		}
+	}
+
+	return firstTransientErr
+}
