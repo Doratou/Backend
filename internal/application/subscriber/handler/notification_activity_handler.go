@@ -1,23 +1,21 @@
-package subscriber
+package handler
 
 import (
 	"context"
-	"encoding/json"
 	"strconv"
 
 	"github.com/Doratou/Backend/internal/domain/broker/payload"
-	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/event"
 )
 
-func (h *notificationHandlers) onPollCreated(ctx context.Context, ev event.PollCreated) error {
+func (h *NotificationHandler) OnPollCreated(ctx context.Context, ev event.PollCreated) error {
 	groupTitle := ev.GroupTitle
 	if groupTitle == "" {
-		groupTitle = h.resolveGroupTitle(ctx, ev.GroupID)
+		groupTitle = h.resolver.resolveGroupTitle(ctx, ev.GroupID)
 	}
 	creatorName := ev.CreatorName
 	if creatorName == "" {
-		creatorName, _ = h.resolveUserProfile(ctx, ev.CreatorUserID)
+		creatorName, _ = h.resolver.resolveUserProfile(ctx, ev.CreatorUserID)
 	}
 
 	creatorID := ev.CreatorUserID
@@ -33,10 +31,10 @@ func (h *notificationHandlers) onPollCreated(ctx context.Context, ev event.PollC
 	})
 }
 
-func (h *notificationHandlers) onPollClosed(ctx context.Context, ev event.PollClosed) error {
+func (h *NotificationHandler) OnPollClosed(ctx context.Context, ev event.PollClosed) error {
 	groupTitle := ev.GroupTitle
 	if groupTitle == "" {
-		groupTitle = h.resolveGroupTitle(ctx, ev.GroupID)
+		groupTitle = h.resolver.resolveGroupTitle(ctx, ev.GroupID)
 	}
 
 	results := make([]payload.PollOptionResult, len(ev.Results))
@@ -71,19 +69,19 @@ func (h *notificationHandlers) onPollClosed(ctx context.Context, ev event.PollCl
 	})
 }
 
-func (h *notificationHandlers) onLuckyDrawCreated(ctx context.Context, ev event.LuckyDrawCreated) error {
+func (h *NotificationHandler) OnLuckyDrawCreated(ctx context.Context, ev event.LuckyDrawCreated) error {
 	groupTitle := ev.GroupTitle
 	if groupTitle == "" {
-		groupTitle = h.resolveGroupTitle(ctx, ev.GroupID)
+		groupTitle = h.resolver.resolveGroupTitle(ctx, ev.GroupID)
 	}
 	creatorName := ev.CreatorName
 	if creatorName == "" {
-		creatorName, _ = h.resolveUserProfile(ctx, ev.CreatorUserID)
+		creatorName, _ = h.resolver.resolveUserProfile(ctx, ev.CreatorUserID)
 	}
 
 	candidates := make([]string, 0, len(ev.Candidates))
 	for _, c := range ev.Candidates {
-		_, displayName := h.resolveLuckyDrawCandidate(ctx, c)
+		_, displayName := h.resolver.resolveLuckyDrawCandidate(ctx, c)
 		candidates = append(candidates, displayName)
 	}
 
@@ -100,12 +98,12 @@ func (h *notificationHandlers) onLuckyDrawCreated(ctx context.Context, ev event.
 	})
 }
 
-func (h *notificationHandlers) onLuckyDrawCompleted(ctx context.Context, ev event.LuckyDrawCompleted) error {
+func (h *NotificationHandler) OnLuckyDrawCompleted(ctx context.Context, ev event.LuckyDrawCompleted) error {
 	groupTitle := ev.GroupTitle
 	if groupTitle == "" {
-		groupTitle = h.resolveGroupTitle(ctx, ev.GroupID)
+		groupTitle = h.resolver.resolveGroupTitle(ctx, ev.GroupID)
 	}
-	winnerID, winnerName := h.resolveLuckyDrawCandidate(ctx, ev.Winner)
+	winnerID, winnerName := h.resolver.resolveLuckyDrawCandidate(ctx, ev.Winner)
 
 	actorID := ev.ActorUserID
 	return h.notifSvc.DispatchToGroup(ctx, ev.GroupID, &actorID, nil, payload.NotificationEventDrawResult, payload.DrawResultData{
@@ -119,35 +117,14 @@ func (h *notificationHandlers) onLuckyDrawCompleted(ctx context.Context, ev even
 	})
 }
 
-func (h *notificationHandlers) resolveLuckyDrawCandidate(ctx context.Context, c event.LuckyDrawCandidateSnapshot) (string, string) {
-	switch c.Type {
-	case enum.LuckyDrawCandidateTypeUser:
-		var uid int64
-		if err := json.Unmarshal(c.Value, &uid); err == nil && uid > 0 {
-			uidStr := strconv.FormatInt(uid, 10)
-			name, _ := h.resolveUserProfile(ctx, uid)
-			if name == "" {
-				name = uidStr
-			}
-			return uidStr, name
-		}
-	case enum.LuckyDrawCandidateTypeText:
-		var title string
-		if err := json.Unmarshal(c.Value, &title); err == nil {
-			return "", title
-		}
-	}
-	return "", string(c.Value)
-}
-
-func (h *notificationHandlers) onChecklistUpdated(ctx context.Context, ev event.ChecklistUpdated) error {
+func (h *NotificationHandler) OnChecklistUpdated(ctx context.Context, ev event.ChecklistUpdated) error {
 	groupTitle := ev.GroupTitle
 	if groupTitle == "" {
-		groupTitle = h.resolveGroupTitle(ctx, ev.GroupID)
+		groupTitle = h.resolver.resolveGroupTitle(ctx, ev.GroupID)
 	}
 	actorName := ev.ActorName
 	if actorName == "" {
-		actorName, _ = h.resolveUserProfile(ctx, ev.ActorUserID)
+		actorName, _ = h.resolver.resolveUserProfile(ctx, ev.ActorUserID)
 	}
 
 	actorID := ev.ActorUserID

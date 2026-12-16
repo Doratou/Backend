@@ -9,6 +9,8 @@ import (
 	"github.com/Doratou/Backend/bootstrap"
 	"github.com/Doratou/Backend/internal/application/adapter"
 	"github.com/Doratou/Backend/internal/application/subscriber"
+	domain_broker "github.com/Doratou/Backend/internal/domain/broker"
+	"github.com/Doratou/Backend/internal/domain/broker/payload"
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/event"
@@ -20,9 +22,27 @@ type noopNotifService struct {
 	adapter.NotificationService
 }
 
+type noopTelegramNotifService struct{}
+
+func (*noopTelegramNotifService) DispatchToUser(context.Context, int64, *int64, payload.NotificationEvent, any, ...domain_broker.PublishOption) error {
+	return nil
+}
+
+func (*noopTelegramNotifService) DispatchToUsers(context.Context, []int64, *int64, payload.NotificationEvent, any, ...domain_broker.PublishOption) error {
+	return nil
+}
+
+func (*noopTelegramNotifService) DispatchToGroup(context.Context, int64, *int64, []int64, payload.NotificationEvent, any, ...domain_broker.PublishOption) error {
+	return nil
+}
+
+func (*noopTelegramNotifService) Broadcast(context.Context, *int64, payload.NotificationEvent, any, ...domain_broker.PublishOption) error {
+	return nil
+}
+
 func TestPublishers_AllRegistrationsValidateWithNotificationSubscribers(t *testing.T) {
 	// App composition root registration parity check:
-	// instantiating every publisher service + RegisterNotificationSubscribers must pass bus.Validate().
+	// instantiating every publisher service + RegisterNotificationSubscribers + RegisterTelegramSubscribers must pass bus.Validate().
 	appBus := newSyncBus()
 	consts := bootstrap.NewConstant()
 	_ = NewFriendshipService(nil, nil, nil, nil, nil, FriendshipServiceConfig{}, consts, appBus)
@@ -36,10 +56,14 @@ func TestPublishers_AllRegistrationsValidateWithNotificationSubscribers(t *testi
 	_ = NewTokenPriceService(nil, appBus)
 	_ = NewGroupPlanService(nil, nil, nil, nil, nil, nil, nil, nil, appBus)
 	_ = NewTripSuggestionService(nil, nil, nil, nil, "model", nil, nil, nil, appBus)
+	_ = NewNotificationService(nil, nil, nil, nil, NotificationServiceConfig{EventPublisher: appBus})
 
 	notifStub := &noopNotifService{}
 	if _, err := subscriber.RegisterNotificationSubscribers(appBus, notifStub, nil, nil); err != nil {
 		t.Fatalf("RegisterNotificationSubscribers failed: %v", err)
+	}
+	if _, err := subscriber.RegisterTelegramSubscribers(appBus, &noopTelegramNotifService{}, nil, nil); err != nil {
+		t.Fatalf("RegisterTelegramSubscribers failed: %v", err)
 	}
 	if err := appBus.Validate(); err != nil {
 		t.Fatalf("app EventBus Validate() failed: %v", err)

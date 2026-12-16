@@ -11,6 +11,7 @@ import (
 	"github.com/Doratou/Backend/internal/application/dto"
 	"github.com/Doratou/Backend/internal/domain/broker/payload"
 	"github.com/Doratou/Backend/internal/domain/entity"
+	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	domain_repo "github.com/Doratou/Backend/internal/domain/repository/DB"
 	domain_ws "github.com/Doratou/Backend/internal/domain/websocket"
@@ -19,9 +20,10 @@ import (
 
 // NotificationServiceConfig holds optional delivery configuration for NotificationService.
 type NotificationServiceConfig struct {
-	RealtimeTTL time.Duration
-	StandardTTL time.Duration
-	NormalTTL   time.Duration
+	RealtimeTTL    time.Duration
+	StandardTTL    time.Duration
+	NormalTTL      time.Duration
+	EventPublisher event.Publisher
 }
 
 type notificationService struct {
@@ -29,6 +31,7 @@ type notificationService struct {
 	groupRepo domain_repo.GroupRepository
 	dbTrx     database.TrxManager
 	wsPub     domain_ws.Publisher
+	eventPub  event.Publisher
 	cfg       NotificationServiceConfig
 }
 
@@ -49,11 +52,13 @@ func NewNotificationService(
 	if cfg.NormalTTL <= 0 {
 		cfg.NormalTTL = 15 * time.Minute
 	}
+	event.Register(cfg.EventPublisher, event.GroupAnnouncementCreated{})
 	return &notificationService{
 		repo:      repo,
 		groupRepo: groupRepo,
 		dbTrx:     dbTrx,
 		wsPub:     wsPub,
+		eventPub:  cfg.EventPublisher,
 		cfg:       cfg,
 	}
 }
@@ -398,6 +403,22 @@ func (s *notificationService) CreateGroupAnnouncement(ctx context.Context, owner
 			Channel:    fmt.Sprintf("group:%d", groupID),
 			SenderID:   ownerUserID,
 		}, announcementData)
+
+		// Raise domain event for other decoupled subscribers (e.g. Telegram notifications).
+		if len(recipientIDs) > 0 {
+			if err := event.Publish(ctx, s.eventPub, event.GroupAnnouncementCreated{
+				BaseEvent:        event.BaseEvent{At: announcementData.SentAt},
+				GroupID:          groupID,
+				GroupTitle:       group.Title,
+				OwnerUserID:      ownerUserID,
+				OwnerName:        announcementData.SenderName,
+				RecipientUserIDs: recipientIDs,
+				Title:            req.Title,
+				Message:          req.Message,
+			}); err != nil {
+				log.Printf("[EVENTBUS WARNING] failed to publish GroupAnnouncementCreated for group %d: %v", groupID, err)
+			}
+		}
 	}
 
 	return &dto.GroupAnnouncementResponse{

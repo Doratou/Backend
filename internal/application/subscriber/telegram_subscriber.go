@@ -1,0 +1,55 @@
+package subscriber
+
+import (
+	"errors"
+
+	"github.com/Doratou/Backend/internal/application/adapter"
+	"github.com/Doratou/Backend/internal/application/subscriber/handler"
+	"github.com/Doratou/Backend/internal/domain/event"
+	domain_db "github.com/Doratou/Backend/internal/domain/repository/DB"
+)
+
+// RegisterTelegramSubscribers attaches Telegram notification handlers to the central EventBus.
+// Enabled events:
+//   - friend_request.received (FriendRequestSent)
+//   - friend_request.responded (FriendRequestResponded)
+//   - group.announcement (GroupAnnouncementCreated)
+//   - settlement.paid (SettlementCreated)
+//   - settlement.debt_reminder (SettlementDebtReminderDue)
+//   - settlement.review_reminder (SettlementReviewReminderDue)
+//   - poll.created (PollCreated)
+//   - admin_report.answered (AdminReportReviewed)
+func RegisterTelegramSubscribers(
+	sub event.Subscriber,
+	tgSvc adapter.TelegramNotificationService,
+	groupRepo domain_db.GroupRepository,
+	userRepo domain_db.UserRepository,
+) ([]event.Subscription, error) {
+	if sub == nil {
+		return nil, errors.New("telegram subscriber: event subscriber is nil")
+	}
+	if tgSvc == nil {
+		return nil, errors.New("telegram subscriber: telegram notification service is nil")
+	}
+
+	h := handler.NewTelegramHandler(tgSvc, groupRepo, userRepo)
+
+	var batch subscriptionBatch
+	steps := []error{
+		batch.add(event.Subscribe(sub, h.OnFriendRequestSent)),
+		batch.add(event.Subscribe(sub, h.OnFriendRequestResponded)),
+		batch.add(event.Subscribe(sub, h.OnGroupAnnouncementCreated)),
+		batch.add(event.Subscribe(sub, h.OnSettlementCreated)),
+		batch.add(event.Subscribe(sub, h.OnSettlementDebtReminderDue)),
+		batch.add(event.Subscribe(sub, h.OnSettlementReviewReminderDue)),
+		batch.add(event.Subscribe(sub, h.OnPollCreated)),
+		batch.add(event.Subscribe(sub, h.OnAdminReportReviewed)),
+	}
+	for _, err := range steps {
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	return batch.subs, nil
+}

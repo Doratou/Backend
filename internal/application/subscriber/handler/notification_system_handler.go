@@ -1,4 +1,4 @@
-package subscriber
+package handler
 
 import (
 	"context"
@@ -8,7 +8,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/event"
 )
 
-func (h *notificationHandlers) onAdminReportReviewed(ctx context.Context, ev event.AdminReportReviewed) error {
+func (h *NotificationHandler) OnAdminReportReviewed(ctx context.Context, ev event.AdminReportReviewed) error {
 	if !ev.Status.IsTerminal() || ev.ReporterUserID == nil || *ev.ReporterUserID <= 0 {
 		return nil
 	}
@@ -16,7 +16,7 @@ func (h *notificationHandlers) onAdminReportReviewed(ctx context.Context, ev eve
 	reporterID := *ev.ReporterUserID
 	adminName := ev.ReviewerName
 	if adminName == "" {
-		adminName, _ = h.resolveUserProfile(ctx, ev.ReviewerUserID)
+		adminName, _ = h.resolver.resolveUserProfile(ctx, ev.ReviewerUserID)
 	}
 	reviewerID := ev.ReviewerUserID
 
@@ -30,7 +30,7 @@ func (h *notificationHandlers) onAdminReportReviewed(ctx context.Context, ev eve
 	})
 }
 
-func (h *notificationHandlers) onTokenPriceUpdated(ctx context.Context, ev event.TokenPriceUpdated) error {
+func (h *NotificationHandler) OnTokenPriceUpdated(ctx context.Context, ev event.TokenPriceUpdated) error {
 	if ev.NewPriceToman == ev.OldPriceToman {
 		return nil
 	}
@@ -40,5 +40,17 @@ func (h *notificationHandlers) onTokenPriceUpdated(ctx context.Context, ev event
 		NewPriceToman: ev.NewPriceToman,
 		OldPriceToman: ev.OldPriceToman,
 		UpdatedAt:     ev.OccurredAt(),
+	})
+}
+
+func (h *NotificationHandler) OnHamyarTripSuggestionReady(ctx context.Context, ev event.HamyarTripSuggestionReady) error {
+	groupID := ev.GroupID
+	return h.notifSvc.DispatchToUser(ctx, ev.UserID, nil, &groupID, payload.NotificationEventHamyarTripSuggestionReady, payload.HamyarTripSuggestionReadyData{
+		SuggestionID: ev.SuggestionID,
+		GroupID:      ev.GroupID,
+		CityName:     ev.CityName,
+		Status:       string(ev.Status),
+		ErrorMessage: ev.ErrorMessage,
+		CompletedAt:  ev.OccurredAt(),
 	})
 }

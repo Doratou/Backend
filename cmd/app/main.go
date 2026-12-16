@@ -355,26 +355,29 @@ func main() {
 		}, redisCache.GetClient(), jwtMaker, tokenRepo)
 	}
 
+	telegramNotificationService := service.NewTelegramNotificationService(rmqPublisher)
+
 	notificationService := service.NewNotificationService(
 		notificationRepo,
 		groupRepo,
 		dbTrxManager,
 		wsRuntime.Publisher(),
 		service.NotificationServiceConfig{
-			RealtimeTTL: cfg.Environment.Notification.RealtimeTTL,
-			StandardTTL: cfg.Environment.Notification.StandardTTL,
-			NormalTTL:   cfg.Environment.Notification.NormalTTL,
+			RealtimeTTL:    cfg.Environment.Notification.RealtimeTTL,
+			StandardTTL:    cfg.Environment.Notification.StandardTTL,
+			NormalTTL:      cfg.Environment.Notification.NormalTTL,
+			EventPublisher: eventBus,
 		},
 	)
-
-	telegramNotificationService := service.NewTelegramNotificationService(rmqPublisher)
-	_ = telegramNotificationService // Available for Web Engine flows to enqueue Telegram notifications.
 
 	tripSuggestionService := service.NewTripSuggestionService(
 		llmClient, weatherService, tripSuggestionRepo, checklistRepo, aiModel, groupPlanService, dbTrxManager, rmqPublisher, eventBus,
 	)
 
 	if _, err := subscriber.RegisterNotificationSubscribers(eventBus, notificationService, groupRepo, userRepo); err != nil {
+		panic(err)
+	}
+	if _, err := subscriber.RegisterTelegramSubscribers(eventBus, telegramNotificationService, groupRepo, userRepo); err != nil {
 		panic(err)
 	}
 	if err := eventBus.Validate(); err != nil {

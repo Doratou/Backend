@@ -137,14 +137,20 @@ docs {
 
   ---
 
-  ## 6. Impact on Frontend & Upcoming Features
+  ## 6. Enabled Events & Upcoming Frontend Features
 
-  **No Web Engine HTTP endpoints or domain event subscribers are exposed or altered for Telegram yet.** Frontend keeps communicating exclusively with `cmd/app`.
+  **No Web Engine HTTP endpoints are added specifically for Telegram yet.** Existing Web Engine business flows publish these **8 notification events** to `q.telegram.classic` in addition to in-app notifications / WebSocket:
+
+  * `friend_request.received`, `friend_request.responded`
+  * `group.announcement`
+  * `settlement.paid`, `settlement.debt_reminder`, `settlement.review_reminder`
+  * `poll.created`
+  * `admin_report.answered`
 
   Upcoming branches will expand this folder with executable endpoints and full frontend contracts for:
 
   * **Account Linking:** Generating link tokens / deep links (`https://t.me/<bot>?start=<token>`) from the Web API to bind `users.telegram_user_id` and `users.telegram_chat_id`, plus connection status & unlink endpoints.
-  * **Notification Routing & Preferences:** Connecting `TelegramNotificationService` into domain event subscribers and per-user Telegram opt-in/opt-out settings.
+  * **User Preferences:** Per-user Telegram opt-in/opt-out channel settings.
   * **Interactive Flows:** Any deep links or inline bot actions interacting with frontend routes.
 
   ---
