@@ -59,6 +59,14 @@ func (r *groupRepository) FindByID(ctx context.Context, id int64) (*entity.Group
 	return &group, count, nil
 }
 
+func (r *groupRepository) ExistsByID(ctx context.Context, id int64) (bool, error) {
+	var count int64
+	if err := r.getDB(ctx).Model(&entity.Group{}).Where("id = ? AND deleted_at IS NULL", id).Count(&count).Error; err != nil {
+		return false, exception.Wrap(exception.ErrInternal, err)
+	}
+	return count > 0, nil
+}
+
 func (r *groupRepository) ListActiveMembers(ctx context.Context, groupID int64) ([]entity.GroupMember, error) {
 	var members []entity.GroupMember
 	if err := r.getDB(ctx).Preload("User").Where("group_id = ? AND status = ?", groupID, enum.GroupMemberStatusActive).
