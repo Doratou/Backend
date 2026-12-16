@@ -1,0 +1,186 @@
+meta {
+  name: 02. Create Album
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/v1/groups/{{galleryGroupId}}/gallery/albums
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "title": "سفر شمال",
+    "description": "خاطرات سفر اکیپ",
+    "items": []
+  }
+}
+
+docs {
+  # Create Album
+
+  - **Method** `POST`
+  - **Endpoint** `/api/v1/groups/:groupID/gallery/albums`
+  - **Auth** Bearer access token
+
+  ## Description
+
+  Creates an album owned by the caller. Empty albums are supported. Optional items may publish 0..20 already uploaded files atomically with album creation. Use List Gallery Media to obtain their gallery media IDs/details.
+
+  ## Access and lifecycle
+
+  Only current ACTIVE members with an ACTIVE account can read private group files. Any such member can create albums and publish their own files into any album. Only the album creator/current group owner can edit/delete published content or delete the entire album. The uploader has no independent deletion right. The owner has no access after leaving/inactivation. SETTLING/CLOSED groups and premium groups past their deadline are read-only; active members can still view/download.
+
+  Files consume the existing shared group storage. JPEG/PNG/WebP images: **10 MiB = 10,485,760 bytes** per file. MP4 video: **50 MiB = 52,428,800 bytes** per file. Generated image previews and optional video posters also consume storage. Groups start with the existing 100 MiB shared base allowance plus purchased storage; this is not a separate gallery quota.
+
+  Signed URLs expire after 15 minutes by default. Keep IDs and request fresh URLs. Previously issued URLs may stay usable until expiry/physical deletion; membership checks protect new URL issuance. These Bruno requests do not automatically set album/media identifiers; fill the Gallery variables manually.
+
+  ## Enum values
+
+  | Field | Meaning |
+  | --- | --- |
+  | `kind / cover_kind` | IMAGE or VIDEO (uppercase); cover_kind can be null. |
+  | `Group lifecycle` | ACTIVE, SETTLING, CLOSED; is_frozen also accounts for premium expiry. |
+  | `rotation / cover_rotation` | 0, 90, 180, 270 (integers). |
+  | `sort` | newest, oldest (lowercase, list requests only). |
+  | `attachment.type` | GALLERY_IMAGE / GALLERY_VIDEO. Images: image/jpeg, image/png, image/webp. Video: video/mp4. |
+
+  ## Request
+
+  ### Headers
+
+  | Field | Meaning |
+  | --- | --- |
+  | `Authorization` | Required: Bearer <access-token>. |
+  | `Content-Type` | application/json for JSON bodies; no body for GET/DELETE. |
+
+  ### Path parameters
+
+  | Field | Meaning |
+  | --- | --- |
+  | `groupID` | Required positive group ID; set galleryGroupId in Bruno. |
+
+  ### Query parameters
+
+  This endpoint has no query parameters.
+
+  ### Body
+
+  | Field | Meaning |
+  | --- | --- |
+  | `title` | Required trimmed nonempty string, maximum 200 characters. |
+  | `description` | Optional string, max 2000 characters; default empty. |
+  | `items` | Optional 0..20 media input objects; default empty. |
+
+  ### Media input schema
+
+  | Field | Meaning |
+  | --- | --- |
+  | `items[].attachment_id` | Required positive original attachment ID: caller-owned, live, private, unused GALLERY_IMAGE/GALLERY_VIDEO from this group. Not a gallery media ID. |
+  | `items[].title` | Required trimmed nonempty title, max 200 Unicode characters. |
+  | `items[].description` | Optional text, max 2000 characters. |
+  | `items[].preview_attachment_id` | Optional VIDEO-only poster: a different unused private caller-owned GALLERY_IMAGE from this group. Upload a small browser-generated poster first. Image limit: 10 MiB. Null/absence: no poster. |
+
+  ### Request example
+
+  ```json
+  {
+    "title": "سفر شمال",
+    "description": "خاطرات سفر اکیپ",
+    "items": []
+  }
+  ```
+
+  ## Response
+
+  `201 Created`
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "id": 101,
+      "group_id": 10,
+      "title": "سفر شمال",
+      "description": "خاطرات سفر اکیپ",
+      "created_by": {
+        "member_id": 31,
+        "user_id": 131,
+        "name": "سارا محمدی",
+        "avatar_url": null,
+        "is_former_member": false
+      },
+      "media_count": 0,
+      "image_count": 0,
+      "video_count": 0,
+      "cover_media_id": null,
+      "cover_url": null,
+      "cover_kind": null,
+      "cover_rotation": 0,
+      "url_expires_in_seconds": 900,
+      "can_add_media": true,
+      "can_edit": true,
+      "can_delete": true,
+      "is_frozen": false,
+      "created_at": "2026-12-12T09:00:00Z",
+      "updated_at": "2026-12-12T09:00:00Z"
+    }
+  }
+  ```
+
+  ### Response fields
+
+  | Field | Meaning |
+  | --- | --- |
+  | `id / group_id` | Album and group identifiers; not attachment/member IDs. |
+  | `title / description` | Album text; description is an empty string when cleared. |
+  | `created_by` | Creator: member_id, user_id, name, nullable avatar_url, is_former_member. Former authors remain credited but cannot access the gallery. |
+  | `media_count / image_count / video_count` | Counts of live published originals in this album; previews/posters are not counted as separate media. |
+  | `cover_media_id` | Effective gallery media ID, not attachment ID. Null for empty albums. Explicit selection wins; otherwise the earliest live image is preferred, then the earliest video. |
+  | `cover_url` | Signed image preview URL; may be null for empty albums or a video without a supplied poster. |
+  | `cover_kind / cover_rotation` | IMAGE or VIDEO (null when empty), plus clockwise display angle 0/90/180/270. Apply the transform to cover rendering. |
+  | `url_expires_in_seconds` | Validity of generated cover URLs from response generation; currently 900 seconds. |
+  | `can_add_media` | Any active group member may add while writable. Quota can still reject an upload. |
+  | `can_edit / can_delete` | Only the album creator/current group owner, while writable. Uploading to another member's album does not grant these rights. |
+  | `is_frozen` | True in SETTLING/CLOSED or after premium expiry; reads/downloads remain available to active members. |
+  | `created_at / updated_at` | Timezone-aware timestamps. Album updated_at changes on album edits and published media additions, edits, rotations or deletion. |
+
+  ## Errors
+
+  | HTTP | code | When |
+  | --- | --- | --- |
+  | 400 | `BAD_REQUEST` | Invalid/nonpositive path identifier or malformed request parameters. |
+  | 401 | `MISSING_TOKEN / TOKEN_INVALID / TOKEN_EXPIRED / TOKEN_REVOKED / TOKEN_NOT_FOUND` | Existing authentication/session checks failed. |
+  | 403 | `GALLERY_FORBIDDEN` | Caller is not an active group member, including former members. |
+  | 403 | `USER_INACTIVE` | Account is inactive. |
+  | 404 | `GROUP_NOT_FOUND` | Group is missing/deleted. |
+  | 500 | `INTERNAL_SERVER_ERROR` | Unexpected database/internal failure. |
+  | 400 | `BAD_REQUEST` | Missing/blank title, invalid text, repeated IDs or more than 20 items. |
+  | 409 | `GALLERY_FROZEN` | Group is SETTLING/CLOSED or premium deadline reached. |
+  | 400 | `GALLERY_INVALID_ATTACHMENT` | File is not yours/private/from this group, wrong attachment type, or a poster was attached to an image. |
+  | 400 | `GALLERY_INVALID_MEDIA` | Invalid/unsupported image bytes or MP4 container/track metadata. |
+  | 409 | `GALLERY_ATTACHMENT_ALREADY_USED` | Original or poster was already published, including concurrent publication. |
+  | 409 | `GROUP_STORAGE_CAPACITY` | Shared group capacity cannot also fit the generated preview. |
+  | 413 | `FILE_TOO_LARGE` | Original/poster exceeds its per-file size limit. |
+  | 503 | `STORAGE_UNAVAILABLE` | Cannot read/write objects or issue signed URLs. |
+
+  ### Error example
+
+  ```json
+  {
+    "success": false,
+    "code": "GALLERY_FORBIDDEN",
+    "error": "only active group members can access the gallery"
+  }
+  ```
+
+  ## Manual test
+
+  Create an empty album; manually set galleryAlbumId=data.id. Then publish files. You can also create with items atomically: an invalid item must not leave a partial album.
+}

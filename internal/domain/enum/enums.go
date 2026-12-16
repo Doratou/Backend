@@ -1,5 +1,12 @@
 package enum
 
+type GalleryMediaKind string
+
+const (
+	GalleryMediaImage GalleryMediaKind = "IMAGE"
+	GalleryMediaVideo GalleryMediaKind = "VIDEO"
+)
+
 // UserRole enum values: "USER", "ADMIN".
 type UserRole string
 

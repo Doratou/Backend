@@ -119,4 +119,8 @@ docs {
   * `400 Bad Request` — Empty files list or exceeds maximum limit of 50 items
   * `401 Unauthorized` — Missing or invalid token
   * `403 Forbidden` — Requester is not a member of the associated group
+
+  ## Group gallery rules
+
+  For GALLERY_IMAGE/GALLERY_VIDEO, group_id and active membership are required; files are always private. Image limit: 10 MiB (JPEG/PNG/WebP). Video limit: 50 MiB (MP4). Unpublished files are uploader-only; publish attachment IDs through Gallery / Add Gallery Media. Only the album creator/current group owner can modify/delete published content through Gallery endpoints. SETTLING/CLOSED groups permit viewing/download only. Generated previews and posters also count toward shared storage. See Gallery for the full flow.
 }

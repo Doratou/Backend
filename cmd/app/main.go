@@ -22,6 +22,7 @@ import (
 	emailInfra "github.com/Doratou/Backend/internal/infrastructure/email"
 	inmemoryEventBus "github.com/Doratou/Backend/internal/infrastructure/eventbus/inmemory"
 	"github.com/Doratou/Backend/internal/infrastructure/jwt"
+	mediaInfra "github.com/Doratou/Backend/internal/infrastructure/media"
 	oauthInfra "github.com/Doratou/Backend/internal/infrastructure/oauth"
 	randomInfra "github.com/Doratou/Backend/internal/infrastructure/random"
 	redisInfra "github.com/Doratou/Backend/internal/infrastructure/redis"
@@ -149,6 +150,7 @@ func main() {
 	groupRepo := postgresRepo.NewGroupRepository(postgresDB)
 	pollRepo := postgresRepo.NewPollRepository(postgresDB)
 	checklistRepo := postgresRepo.NewChecklistRepository(postgresDB)
+	galleryRepo := postgresRepo.NewGalleryRepository(postgresDB)
 	expenseRepo := postgresRepo.NewExpenseRepository(postgresDB)
 	settlementRepo := postgresRepo.NewSettlementRepository(postgresDB)
 	financialReportRepo := postgresRepo.NewFinancialReportRepository(postgresDB)
@@ -280,6 +282,7 @@ func main() {
 		service.AttachmentServiceConfig{
 			PublicURLPrefix:     rustfsEnv.PublicURLPrefix,
 			DefaultPresignedTTL: cfg.Constant.Attachment.DefaultPresignedTTL,
+			GalleryPolicy:       service.NewGalleryAttachmentPolicy(galleryRepo),
 		},
 		cfg.Constant,
 		groupPlanRepo,
@@ -310,6 +313,7 @@ func main() {
 	})
 	financialReportService := service.NewFinancialReportService(financialReportRepo, userRepo, readTrxManager, attachmentService, groupPlanRepo, friendshipRepo)
 	checklistService := service.NewChecklistService(checklistRepo, dbTrxManager, readTrxManager, attachmentService, eventBus)
+	galleryService := service.NewGalleryService(galleryRepo, groupPlanRepo, dbTrxManager, readTrxManager, rustfsStorage, attachmentService, mediaInfra.NewGalleryInspector(), cfg.Constant)
 	friendshipService := service.NewFriendshipService(
 		friendshipRepo,
 		userRepo,
@@ -443,6 +447,7 @@ func main() {
 		FriendshipHandler:      friendshipHandler,
 		PollHandler:            pollHandler,
 		ChecklistHandler:       checklistHandler,
+		GalleryHandler:         handler.NewGalleryHandler(galleryService),
 		ExpenseHandler:         expenseHandler,
 		SettlementHandler:      settlementHandler,
 		FinancialReportHandler: financialReportHandler,
@@ -458,6 +463,7 @@ func main() {
 	// 9. HTTP Server Lifecycle & Graceful Shutdown
 	wsRuntime.Start(ctx)
 	go groupPlanService.RunLifecycle(ctx, attachmentService)
+	go galleryService.RunCleanup(ctx)
 
 	server := &http.Server{
 		Addr:              net.JoinHostPort(cfg.Environment.HttpServer.Domain, cfg.Environment.HttpServer.Port),

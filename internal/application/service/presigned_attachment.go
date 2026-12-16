@@ -30,7 +30,7 @@ func (s *attachmentService) snapshotPresignedFile(ctx context.Context, key strin
 
 	mime := source.ContentType
 	var reader io.Reader = file
-	if isReceipt(kind) {
+	if isReceipt(kind) || isGalleryAttachment(kind) {
 		header := make([]byte, min(source.Size, 512))
 		if _, err := io.ReadFull(file, header); err != nil {
 			return nil, exception.Wrap(exception.ErrStorageUnavailable, err)

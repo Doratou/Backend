@@ -36,6 +36,7 @@ import (
 type AttachmentServiceConfig struct {
 	PublicURLPrefix     string
 	DefaultPresignedTTL time.Duration
+	GalleryPolicy       adapter.GalleryAttachmentPolicy
 }
 
 type attachmentService struct {
@@ -908,12 +909,12 @@ func (s *attachmentService) validateFile(attType enum.AttachmentType, size int64
 		}
 	case enum.AttachmentTypeGalleryImage:
 		maxAllowed = s.consts.Attachment.MaxGalleryImageSize
-		if !strings.HasPrefix(mimeType, "image/") {
+		if mimeType != "image/jpeg" && mimeType != "image/png" && mimeType != "image/webp" {
 			return exception.ErrInvalidFileType
 		}
 	case enum.AttachmentTypeGalleryVideo:
 		maxAllowed = s.consts.Attachment.MaxGalleryVideoSize
-		if !strings.HasPrefix(mimeType, "video/") {
+		if mimeType != "video/mp4" {
 			return exception.ErrInvalidFileType
 		}
 	case enum.AttachmentTypeExpenseReceipt, enum.AttachmentTypeSettlementReceipt:
@@ -936,7 +937,7 @@ func (s *attachmentService) validateFile(attType enum.AttachmentType, size int64
 }
 
 func (s *attachmentService) resolveIsPublic(attType enum.AttachmentType, isPublicReq *bool) bool {
-	if isReceipt(attType) {
+	if isReceipt(attType) || isGalleryAttachment(attType) {
 		return false
 	}
 	if isPublicReq != nil {
@@ -982,7 +983,13 @@ func (s *attachmentService) buildAccessURL(ctx context.Context, objectKey string
 }
 
 func (s *attachmentService) validateGroupContext(ctx context.Context, userID int64, groupID *int64, attType enum.AttachmentType) error {
+	if isGalleryAttachment(attType) && groupID != nil && *groupID <= 0 {
+		return exception.ErrBadRequest
+	}
 	if groupID == nil {
+		if isGalleryAttachment(attType) {
+			return exception.ErrBadRequest
+		}
 		return nil
 	}
 
@@ -1011,6 +1018,13 @@ func (s *attachmentService) validateGroupContext(ctx context.Context, userID int
 }
 
 func (s *attachmentService) validateAttachmentAccess(ctx context.Context, att *entity.Attachment, callerUserID *int64) error {
+	if isGalleryAttachment(att.Type) {
+		att.IsPublic = false
+		if callerUserID == nil || s.cfg.GalleryPolicy == nil {
+			return exception.ErrGalleryForbidden
+		}
+		return s.cfg.GalleryPolicy.Read(ctx, att, *callerUserID)
+	}
 	if att.Type == enum.AttachmentTypeSettlementReceipt {
 		att.IsPublic = false
 		if callerUserID == nil {
@@ -1059,6 +1073,14 @@ func (s *attachmentService) validateDeletePermission(ctx context.Context, att *e
 		if !group.IsActiveAt(time.Now()) && !(att.Type == enum.AttachmentTypeSettlementReceipt &&
 			group.Status == enum.GroupStatusSettling && !groupTransitionDue(group, time.Now())) {
 			return exception.ErrGroupInactive
+		}
+	}
+	if isGalleryAttachment(att.Type) {
+		if s.cfg.GalleryPolicy == nil {
+			return exception.ErrGalleryForbidden
+		}
+		if err := s.cfg.GalleryPolicy.Delete(ctx, att, userID); err != nil {
+			return err
 		}
 	}
 	if att.Type == enum.AttachmentTypeSettlementReceipt {
