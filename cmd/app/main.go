@@ -367,6 +367,9 @@ func main() {
 		},
 	)
 
+	telegramNotificationService := service.NewTelegramNotificationService(rmqPublisher)
+	_ = telegramNotificationService // Available for Web Engine flows to enqueue Telegram notifications.
+
 	tripSuggestionService := service.NewTripSuggestionService(
 		llmClient, weatherService, tripSuggestionRepo, checklistRepo, aiModel, groupPlanService, dbTrxManager, rmqPublisher, eventBus,
 	)
