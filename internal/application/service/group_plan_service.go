@@ -12,6 +12,7 @@ import (
 	"github.com/Doratou/Backend/internal/application/dto"
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
+	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	domainDB "github.com/Doratou/Backend/internal/domain/repository/DB"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
@@ -38,10 +39,15 @@ type GroupPlanService struct {
 	expenses domainDB.ExpenseRepository
 	balances domainDB.FinancialReportRepository
 	trx      database.TrxManager
+	eventPub event.Publisher
 }
 
-func NewGroupPlanService(repo domainDB.GroupPlanRepository, groups domainDB.GroupRepository, users domainDB.UserRepository, wallet domainDB.WalletRepository, prices domainDB.TokenPriceRepository, expenses domainDB.ExpenseRepository, balances domainDB.FinancialReportRepository, trx database.TrxManager) *GroupPlanService {
-	return &GroupPlanService{repo: repo, groups: groups, users: users, wallet: wallet, prices: prices, expenses: expenses, balances: balances, trx: trx}
+func NewGroupPlanService(repo domainDB.GroupPlanRepository, groups domainDB.GroupRepository, users domainDB.UserRepository, wallet domainDB.WalletRepository, prices domainDB.TokenPriceRepository, expenses domainDB.ExpenseRepository, balances domainDB.FinancialReportRepository, trx database.TrxManager, eventPub event.Publisher) *GroupPlanService {
+	event.Register(eventPub,
+		event.SettlementDebtReminderDue{},
+		event.SettlementReviewReminderDue{},
+	)
+	return &GroupPlanService{repo: repo, groups: groups, users: users, wallet: wallet, prices: prices, expenses: expenses, balances: balances, trx: trx, eventPub: eventPub}
 }
 
 func (s *GroupPlanService) authorizedGroup(ctx context.Context, userID, groupID int64, ownerOnly, lock bool) (*entity.Group, error) {

@@ -11,6 +11,7 @@ import (
 	"github.com/Doratou/Backend/bootstrap"
 	runner "github.com/Doratou/Backend/cmd/worker"
 	"github.com/Doratou/Backend/internal/application/service"
+	"github.com/Doratou/Backend/internal/application/subscriber"
 	domain_broker "github.com/Doratou/Backend/internal/domain/broker"
 	"github.com/Doratou/Backend/internal/domain/broker/payload"
 	"github.com/Doratou/Backend/internal/domain/exception"
@@ -18,6 +19,7 @@ import (
 	"github.com/Doratou/Backend/internal/infrastructure/ai"
 	brokerInfra "github.com/Doratou/Backend/internal/infrastructure/broker/rabbitmq"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
+	inmemoryEventBus "github.com/Doratou/Backend/internal/infrastructure/eventbus/inmemory"
 	redisInfra "github.com/Doratou/Backend/internal/infrastructure/redis"
 	postgresRepo "github.com/Doratou/Backend/internal/infrastructure/repository/postgres"
 	weatherInfra "github.com/Doratou/Backend/internal/infrastructure/weather"
@@ -79,7 +81,16 @@ func main() {
 		tripSuggestionRepo := postgresRepo.NewTripSuggestionRepository(postgresDB)
 		notificationRepo := postgresRepo.NewNotificationRepository(postgresDB)
 
-		groupPlanService := service.NewGroupPlanService(groupPlanRepo, groupRepo, userRepo, walletRepo, tokenPriceRepo, expenseRepo, financialReportRepo, dbTrxManager)
+		ebCfg := cfg.ResolveEventBus()
+		eventBus := inmemoryEventBus.NewInMemoryBus(inmemoryEventBus.Config{
+			Mode:            inmemoryEventBus.DispatchMode(ebCfg.Mode),
+			WorkerCount:     ebCfg.WorkerCount,
+			QueueSize:       ebCfg.QueueSize,
+			HandlerTimeout:  ebCfg.HandlerTimeout,
+			ShutdownTimeout: ebCfg.ShutdownTimeout,
+		})
+
+		groupPlanService := service.NewGroupPlanService(groupPlanRepo, groupRepo, userRepo, walletRepo, tokenPriceRepo, expenseRepo, financialReportRepo, dbTrxManager, eventBus)
 		weatherService := service.NewWeatherService(weatherInfra.NewCachedWeatherProvider(weatherInfra.NewOpenMeteoClient(), redisCache))
 		llmClient, aiModel, err := ai.NewClientFromEnv(cfg.Environment.AI, cfg.Environment.AvalAI, cfg.Environment.TokenRouter)
 		if err != nil {
@@ -112,8 +123,21 @@ func main() {
 			groupPlanService,
 			dbTrxManager,
 			nil,
-			notificationService,
+			eventBus,
 		)
+
+		if _, err := subscriber.RegisterHamyarNotificationSubscribers(eventBus, notificationService); err != nil {
+			panic(err)
+		}
+		if err := eventBus.Validate(); err != nil {
+			panic(err)
+		}
+		eventBus.Start(ctx)
+		defer func() {
+			if err := eventBus.Shutdown(context.Background()); err != nil {
+				log.Printf("[HAMYAR WORKER] error during EventBus shutdown: %v", err)
+			}
+		}()
 
 		hamyarHandler := func(msgCtx context.Context, d domain_broker.Delivery) error {
 			var p payload.HamyarTripSuggestionPayload
