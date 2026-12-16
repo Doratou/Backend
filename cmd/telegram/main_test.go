@@ -1,0 +1,82 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/Doratou/Backend/bootstrap"
+	domain_broker "github.com/Doratou/Backend/internal/domain/broker"
+	"github.com/Doratou/Backend/internal/domain/broker/payload"
+	tgInfra "github.com/Doratou/Backend/internal/infrastructure/telegram"
+)
+
+type stubDelivery struct {
+	msg domain_broker.Message
+}
+
+func (s stubDelivery) Message() domain_broker.Message { return s.msg }
+func (s stubDelivery) RoutingKey() string             { return domain_broker.TelegramRoutingKey }
+func (s stubDelivery) Exchange() string               { return domain_broker.NotificationExchange }
+func (s stubDelivery) Redelivered() bool              { return false }
+func (s stubDelivery) RetryCount() int                { return 0 }
+func (s stubDelivery) Urgency() domain_broker.Urgency { return domain_broker.UrgencyStandard }
+func (s stubDelivery) Ack(bool) error                 { return nil }
+func (s stubDelivery) Nack(bool, bool) error          { return nil }
+func (s stubDelivery) Reject(bool) error              { return nil }
+
+type stubDispatchService struct {
+	lastMsgID string
+	last      payload.TelegramNotificationPayload
+	err       error
+}
+
+func (s *stubDispatchService) DispatchNotification(_ context.Context, messageID string, p payload.TelegramNotificationPayload) error {
+	s.lastMsgID = messageID
+	s.last = p
+	return s.err
+}
+
+func TestBuildTelegramClientConfig(t *testing.T) {
+	resolved := bootstrap.ResolvedTelegram{
+		BotToken:           "dummy-bot-token",
+		UpdateMode:         bootstrap.TelegramUpdateModeWebhook,
+		PollTimeout:        45 * time.Second,
+		BotWorkers:         6,
+		WebhookURL:         "https://bot.example.com/telegram/webhook",
+		WebhookListenAddr:  "0.0.0.0:8090",
+		WebhookPath:        "/telegram/webhook",
+		WebhookSecretToken: "secret-xyz",
+		WebhookSetOnStart:  true,
+	}
+
+	got := buildTelegramClientConfig(resolved)
+	if got.UpdateMode != tgInfra.UpdateModeWebhook || got.Workers != 6 || got.PollTimeout != 45*time.Second || got.WebhookSecretToken != "secret-xyz" {
+		t.Fatalf("unexpected mapped config: %+v", got)
+	}
+}
+
+func TestMakeQueueHandler(t *testing.T) {
+	ctx := context.Background()
+	stubSvc := &stubDispatchService{}
+	h := makeQueueHandler(stubSvc)
+
+	// Invalid JSON returns ErrReject
+	err := h(ctx, stubDelivery{msg: domain_broker.Message{ID: "bad-1", Body: []byte(`{bad`)}})
+	if !errors.Is(err, domain_broker.ErrReject) {
+		t.Fatalf("expected ErrReject for malformed JSON, got %v", err)
+	}
+
+	// Valid payload delegates to DispatchNotification with message ID
+	err = h(ctx, stubDelivery{msg: domain_broker.Message{
+		ID:   "msg-42",
+		Body: []byte(`{"event":"token.price_updated","target_type":"broadcast","data":{"new_price_toman":6000}}`),
+	}})
+	if err != nil {
+		t.Fatalf("unexpected error for valid delivery: %v", err)
+	}
+	if stubSvc.lastMsgID != "msg-42" || stubSvc.last.Event != payload.NotificationEventTokenPriceUpdated || stubSvc.last.TargetType != payload.TargetBroadcast {
+		t.Fatalf("unexpected dispatched call: msgID=%q payload=%+v", stubSvc.lastMsgID, stubSvc.last)
+	}
+}

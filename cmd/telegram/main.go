@@ -1,0 +1,230 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"os/signal"
+	"strconv"
+	"syscall"
+	"time"
+
+	"github.com/Doratou/Backend/bootstrap"
+	"github.com/Doratou/Backend/internal/application/adapter"
+	"github.com/Doratou/Backend/internal/application/service"
+	domain_broker "github.com/Doratou/Backend/internal/domain/broker"
+	"github.com/Doratou/Backend/internal/domain/broker/payload"
+	brokerInfra "github.com/Doratou/Backend/internal/infrastructure/broker/rabbitmq"
+	"github.com/Doratou/Backend/internal/infrastructure/database"
+	redisInfra "github.com/Doratou/Backend/internal/infrastructure/redis"
+	postgresRepo "github.com/Doratou/Backend/internal/infrastructure/repository/postgres"
+	redisRepo "github.com/Doratou/Backend/internal/infrastructure/repository/redis"
+	tgInfra "github.com/Doratou/Backend/internal/infrastructure/telegram"
+	tgFormatter "github.com/Doratou/Backend/internal/infrastructure/telegram/formatter"
+	tgHandler "github.com/Doratou/Backend/internal/presentation/telegram/v1/handler"
+	tgRouter "github.com/Doratou/Backend/internal/presentation/telegram/v1/router"
+	"github.com/go-telegram/bot"
+	"golang.org/x/sync/errgroup"
+)
+
+func main() {
+	if err := run(); err != nil {
+		log.Fatalf("[TELEGRAM ENGINE] fatal error: %v", err)
+	}
+}
+
+func run() error {
+	cfg, err := bootstrap.Run()
+	if err != nil {
+		return fmt.Errorf("bootstrap: %w", err)
+	}
+
+	tgCfg, err := cfg.ResolveTelegram()
+	if err != nil {
+		return fmt.Errorf("resolve telegram config: %w", err)
+	}
+
+	if !tgCfg.Enabled {
+		log.Print("[TELEGRAM ENGINE] TELEGRAM_ENABLED is false; exiting.")
+		return nil
+	}
+
+	log.Printf("[TELEGRAM ENGINE] Starting Doratou Telegram Engine (mode=%s)...", tgCfg.UpdateMode)
+
+	// 1. PostgreSQL Connection (shared database)
+	dbEnv := cfg.Environment.DataBase
+	dbCfg := &database.Config{
+		Host:          dbEnv.Host,
+		Port:          dbEnv.Port,
+		User:          dbEnv.User,
+		Password:      dbEnv.Password,
+		DBName:        dbEnv.Name,
+		SSLMode:       dbEnv.SSLMode,
+		MaxOpenDbConn: int(cfg.Constant.Database.MaxOpenDbConn),
+		MaxIdleDbConn: cfg.Constant.Database.MaxIdleDbConn,
+		MaxDbLifeTime: cfg.Constant.Database.MaxDbLifeTime,
+	}
+	dbConnCtx, cancelDb := context.WithTimeout(context.Background(), 10*time.Second)
+	postgresDB, err := database.NewPostgresDatabase(dbConnCtx, dbCfg)
+	cancelDb()
+	if err != nil {
+		return fmt.Errorf("connect to PostgreSQL: %w", err)
+	}
+	sqlDB, err := postgresDB.GetGormDB().DB()
+	if err == nil {
+		defer sqlDB.Close()
+	}
+	log.Print("[TELEGRAM ENGINE] PostgreSQL connected")
+
+	// 2. Redis Connection (shared cache & delivery idempotency)
+	redisEnv := cfg.Environment.Redis
+	redisDBNum, err := strconv.Atoi(redisEnv.RDBNumber)
+	if err != nil || redisDBNum < 0 {
+		return errors.New("RDB_DB_NUMBER must be a non-negative integer")
+	}
+	redisCfg := &redisInfra.Config{
+		Host:      redisEnv.Host,
+		Port:      redisEnv.Port,
+		Password:  redisEnv.Password,
+		RDBNumber: redisDBNum,
+	}
+	redisConnCtx, cancelRedis := context.WithTimeout(context.Background(), 10*time.Second)
+	redisCache, err := redisInfra.NewRedisDatabase(redisConnCtx, redisCfg)
+	cancelRedis()
+	if err != nil {
+		return fmt.Errorf("connect to Redis: %w", err)
+	}
+	defer redisCache.GetClient().Close()
+	log.Print("[TELEGRAM ENGINE] Redis connected")
+
+	// 3. RabbitMQ Connection, Topology & Consumer
+	rmqEnv := cfg.Environment.RabbitMQ
+	rmqCfg := brokerInfra.DefaultConfig(rmqEnv.Host, rmqEnv.Port, rmqEnv.User, rmqEnv.Password, rmqEnv.VHost)
+	rmqCfg.ConnectionTimeout = cfg.Constant.RabbitMQ.DefaultPublishTimeout
+	rmqCfg.InitialReconnectDelay = cfg.Constant.RabbitMQ.DefaultReconnectDelay
+
+	rmqConnCtx, cancelRmq := context.WithTimeout(context.Background(), 10*time.Second)
+	rmqConnMgr, err := brokerInfra.NewConnectionManager(rmqConnCtx, rmqCfg)
+	cancelRmq()
+	if err != nil {
+		return fmt.Errorf("connect to RabbitMQ: %w", err)
+	}
+	defer rmqConnMgr.Close()
+	log.Print("[TELEGRAM ENGINE] RabbitMQ connected")
+
+	rmqPublisher := brokerInfra.NewPublisher(rmqConnMgr)
+	rmqConsumer := brokerInfra.NewConsumer(rmqConnMgr, rmqPublisher)
+	topology := brokerInfra.NewTopology(rmqConnMgr)
+
+	setupCtx, cancelSetup := context.WithTimeout(context.Background(), 10*time.Second)
+	qTTL := cfg.Environment.QueueTTL
+	if err := topology.SetupDoratouTopology(setupCtx, qTTL.EmailQueueTTL, qTTL.SMSQueueTTL, tgCfg.QueueTTL, qTTL.DLQMessageTTL); err != nil {
+		log.Printf("[TELEGRAM ENGINE WARNING] failed to verify doratou topology: %v", err)
+	} else {
+		log.Print("[TELEGRAM ENGINE] RabbitMQ Doratou notification topology verified")
+	}
+	cancelSetup()
+
+	// 4. Repositories, Application Services & Presentation Handlers
+	userRepo := postgresRepo.NewUserRepository(postgresDB)
+	deliveryRepo := redisRepo.NewTelegramDeliveryRepository(redisCache)
+
+	dbPing := func(pingCtx context.Context) error {
+		if sqlDB == nil {
+			return errors.New("database handle is nil")
+		}
+		return sqlDB.PingContext(pingCtx)
+	}
+	tgBotService := service.NewTelegramBotService(userRepo, deliveryRepo, dbPing)
+	cmdHandler := tgHandler.NewCommandHandler(tgBotService, tgCfg.UpdateMode)
+
+	// 5. Single Shared Telegram Bot Client (used by both update receiver and queue workers)
+	tgClient, err := tgInfra.NewClient(
+		buildTelegramClientConfig(tgCfg),
+		bot.WithMiddlewares(tgRouter.GlobalMiddlewares()...),
+		bot.WithDefaultHandler(cmdHandler.DefaultFallback),
+	)
+	if err != nil {
+		return fmt.Errorf("initialize telegram client: %w", err)
+	}
+	tgRouter.Register(tgClient.Bot(), cmdHandler)
+
+	dispatchSvc := service.NewTelegramDispatchService(
+		tgClient.Bot(),
+		userRepo,
+		deliveryRepo,
+		tgFormatter.NewNotificationFormatter(tgFormatter.Options{}),
+		tgCfg.QueueTTL,
+	)
+
+	// 6. Concurrent Inbound Update Loop & RabbitMQ Notification Consumer with Graceful Shutdown
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	g, gCtx := errgroup.WithContext(ctx)
+
+	g.Go(func() error {
+		if err := tgClient.RunUpdates(gCtx); err != nil && !errors.Is(err, context.Canceled) {
+			return fmt.Errorf("telegram update loop: %w", err)
+		}
+		return nil
+	})
+
+	g.Go(func() error {
+		err := rmqConsumer.Consume(
+			gCtx,
+			domain_broker.TelegramQueue,
+			makeQueueHandler(dispatchSvc),
+			domain_broker.WithConcurrency(tgCfg.WorkerConcurrency),
+			domain_broker.WithPrefetchCount(tgCfg.WorkerPrefetch),
+			domain_broker.WithRetryPolicy(domain_broker.RetryPolicy{
+				Enabled:            true,
+				MaxRetries:         tgCfg.WorkerMaxRetries,
+				InitialDelay:       tgCfg.WorkerRetryDelay,
+				RetryExchange:      domain_broker.NotificationRetryExchange,
+				DeadLetterExchange: domain_broker.NotificationDLX,
+			}),
+		)
+		if err != nil && !errors.Is(err, context.Canceled) {
+			return fmt.Errorf("telegram queue consumer: %w", err)
+		}
+		return nil
+	})
+
+	log.Print("[TELEGRAM ENGINE] Running (awaiting Telegram updates and RabbitMQ notifications)...")
+	if err := g.Wait(); err != nil {
+		return err
+	}
+
+	log.Print("[TELEGRAM ENGINE] Clean shutdown completed.")
+	return nil
+}
+
+func buildTelegramClientConfig(tgCfg bootstrap.ResolvedTelegram) tgInfra.Config {
+	return tgInfra.Config{
+		BotToken:           tgCfg.BotToken,
+		UpdateMode:         tgInfra.UpdateMode(tgCfg.UpdateMode),
+		PollTimeout:        tgCfg.PollTimeout,
+		Workers:            tgCfg.BotWorkers,
+		WebhookURL:         tgCfg.WebhookURL,
+		WebhookListenAddr:  tgCfg.WebhookListenAddr,
+		WebhookPath:        tgCfg.WebhookPath,
+		WebhookSecretToken: tgCfg.WebhookSecretToken,
+		WebhookSetOnStart:  tgCfg.WebhookSetOnStart,
+	}
+}
+
+func makeQueueHandler(dispatchSvc adapter.TelegramDispatchService) domain_broker.HandlerFunc {
+	return func(msgCtx context.Context, d domain_broker.Delivery) error {
+		msg := d.Message()
+		var p payload.TelegramNotificationPayload
+		if err := json.Unmarshal(msg.Body, &p); err != nil {
+			log.Printf("[TELEGRAM ENGINE ERROR] invalid queue payload (msg_id=%s): %v", msg.ID, err)
+			return domain_broker.ErrReject
+		}
+		return dispatchSvc.DispatchNotification(msgCtx, msg.ID, p)
+	}
+}
