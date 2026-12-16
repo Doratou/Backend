@@ -25,6 +25,7 @@ type GroupWithMemberCount struct {
 type GroupRepository interface {
 	CreateWithOwner(ctx context.Context, group *entity.Group) error
 	FindByID(ctx context.Context, id int64) (*entity.Group, int64, error)
+	ExistsByID(ctx context.Context, id int64) (bool, error)
 	ListActiveMembers(ctx context.Context, groupID int64) ([]entity.GroupMember, error)
 	FindActiveMemberByID(ctx context.Context, groupID, memberID int64) (*entity.GroupMember, error)
 	SetMemberInactive(ctx context.Context, groupID, userID int64) error

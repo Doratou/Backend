@@ -49,14 +49,19 @@ func (r *adminReportRepository) FindByID(ctx context.Context, id int64) (*entity
 	return &report, nil
 }
 
+func preloadReportRelations(db *gorm.DB) *gorm.DB {
+	return db.
+		Preload("ReporterUser").
+		Preload("ReportedUser").
+		Preload("ReportedGroup").
+		Preload("ReviewedByUser")
+}
+
 func (r *adminReportRepository) FindByIDWithRelations(ctx context.Context, id int64) (*entity.AdminReport, error) {
 	var report entity.AdminReport
 	db := r.getDB(ctx)
 
-	err := db.
-		Preload("ReporterUser").
-		Preload("ReportedUser").
-		Preload("ReviewedByUser").
+	err := preloadReportRelations(db).
 		Where("id = ?", id).
 		First(&report).Error
 
@@ -127,7 +132,7 @@ func (r *adminReportRepository) FindAll(ctx context.Context, filter domain_repo.
 	}
 
 	direction := "DESC"
-	if !filter.OrderDesc && filter.OrderBy != "" {
+	if !filter.OrderDesc {
 		direction = "ASC"
 	}
 	db = db.Order(fmt.Sprintf("%s %s", orderCol, direction))
@@ -139,10 +144,33 @@ func (r *adminReportRepository) FindAll(ctx context.Context, filter domain_repo.
 		db = db.Offset(offset)
 	}
 
-	err := db.
-		Preload("ReporterUser").
-		Preload("ReportedUser").
-		Preload("ReviewedByUser").
+	err := preloadReportRelations(db).
+		Find(&reports).Error
+
+	if err != nil {
+		return nil, 0, exception.Wrap(exception.ErrInternal, err)
+	}
+	return reports, total, nil
+}
+
+func (r *adminReportRepository) findByColumn(ctx context.Context, column string, value int64, limit, offset int) ([]*entity.AdminReport, int64, error) {
+	var reports []*entity.AdminReport
+	var total int64
+	db := r.getDB(ctx).Model(&entity.AdminReport{}).Where(column+" = ?", value)
+
+	if err := db.Count(&total).Error; err != nil {
+		return nil, 0, exception.Wrap(exception.ErrInternal, err)
+	}
+
+	db = db.Order("created_at DESC")
+	if limit > 0 {
+		db = db.Limit(limit)
+	}
+	if offset > 0 {
+		db = db.Offset(offset)
+	}
+
+	err := preloadReportRelations(db).
 		Find(&reports).Error
 
 	if err != nil {
@@ -152,90 +180,15 @@ func (r *adminReportRepository) FindAll(ctx context.Context, filter domain_repo.
 }
 
 func (r *adminReportRepository) FindByReporter(ctx context.Context, reporterUserID int64, limit, offset int) ([]*entity.AdminReport, int64, error) {
-	var reports []*entity.AdminReport
-	var total int64
-	db := r.getDB(ctx).Model(&entity.AdminReport{}).Where("reporter_user_id = ?", reporterUserID)
-
-	if err := db.Count(&total).Error; err != nil {
-		return nil, 0, exception.Wrap(exception.ErrInternal, err)
-	}
-
-	db = db.Order("created_at DESC")
-	if limit > 0 {
-		db = db.Limit(limit)
-	}
-	if offset > 0 {
-		db = db.Offset(offset)
-	}
-
-	err := db.
-		Preload("ReporterUser").
-		Preload("ReportedUser").
-		Preload("ReviewedByUser").
-		Find(&reports).Error
-
-	if err != nil {
-		return nil, 0, exception.Wrap(exception.ErrInternal, err)
-	}
-	return reports, total, nil
+	return r.findByColumn(ctx, "reporter_user_id", reporterUserID, limit, offset)
 }
 
 func (r *adminReportRepository) FindByReportedUser(ctx context.Context, reportedUserID int64, limit, offset int) ([]*entity.AdminReport, int64, error) {
-	var reports []*entity.AdminReport
-	var total int64
-	db := r.getDB(ctx).Model(&entity.AdminReport{}).Where("reported_user_id = ?", reportedUserID)
-
-	if err := db.Count(&total).Error; err != nil {
-		return nil, 0, exception.Wrap(exception.ErrInternal, err)
-	}
-
-	db = db.Order("created_at DESC")
-	if limit > 0 {
-		db = db.Limit(limit)
-	}
-	if offset > 0 {
-		db = db.Offset(offset)
-	}
-
-	err := db.
-		Preload("ReporterUser").
-		Preload("ReportedUser").
-		Preload("ReviewedByUser").
-		Find(&reports).Error
-
-	if err != nil {
-		return nil, 0, exception.Wrap(exception.ErrInternal, err)
-	}
-	return reports, total, nil
+	return r.findByColumn(ctx, "reported_user_id", reportedUserID, limit, offset)
 }
 
 func (r *adminReportRepository) FindByReportedGroup(ctx context.Context, groupID int64, limit, offset int) ([]*entity.AdminReport, int64, error) {
-	var reports []*entity.AdminReport
-	var total int64
-	db := r.getDB(ctx).Model(&entity.AdminReport{}).Where("reported_group_id = ?", groupID)
-
-	if err := db.Count(&total).Error; err != nil {
-		return nil, 0, exception.Wrap(exception.ErrInternal, err)
-	}
-
-	db = db.Order("created_at DESC")
-	if limit > 0 {
-		db = db.Limit(limit)
-	}
-	if offset > 0 {
-		db = db.Offset(offset)
-	}
-
-	err := db.
-		Preload("ReporterUser").
-		Preload("ReportedUser").
-		Preload("ReviewedByUser").
-		Find(&reports).Error
-
-	if err != nil {
-		return nil, 0, exception.Wrap(exception.ErrInternal, err)
-	}
-	return reports, total, nil
+	return r.findByColumn(ctx, "reported_group_id", groupID, limit, offset)
 }
 
 func (r *adminReportRepository) Update(ctx context.Context, report *entity.AdminReport) error {
@@ -246,7 +199,7 @@ func (r *adminReportRepository) Update(ctx context.Context, report *entity.Admin
 	return nil
 }
 
-func (r *adminReportRepository) UpdateReview(ctx context.Context, id int64, status enum.ReportStatus, reviewerID int64, response string, resolvedAt time.Time) error {
+func (r *adminReportRepository) UpdateReview(ctx context.Context, id int64, status enum.ReportStatus, reviewerID int64, response string, resolvedAt *time.Time) error {
 	db := r.getDB(ctx)
 	updates := map[string]any{
 		"status":              status,

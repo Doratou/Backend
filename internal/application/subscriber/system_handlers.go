@@ -5,12 +5,11 @@ import (
 	"strconv"
 
 	"github.com/Doratou/Backend/internal/domain/broker/payload"
-	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/event"
 )
 
 func (h *notificationHandlers) onAdminReportReviewed(ctx context.Context, ev event.AdminReportReviewed) error {
-	if !isTerminalReportStatus(ev.Status) || ev.ReporterUserID == nil || *ev.ReporterUserID <= 0 {
+	if !ev.Status.IsTerminal() || ev.ReporterUserID == nil || *ev.ReporterUserID <= 0 {
 		return nil
 	}
 
@@ -42,8 +41,4 @@ func (h *notificationHandlers) onTokenPriceUpdated(ctx context.Context, ev event
 		OldPriceToman: ev.OldPriceToman,
 		UpdatedAt:     ev.OccurredAt(),
 	})
-}
-
-func isTerminalReportStatus(status enum.ReportStatus) bool {
-	return status == enum.ReportStatusResolved || status == enum.ReportStatusRejected || status == enum.ReportStatusDismissed
 }

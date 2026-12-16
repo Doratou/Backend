@@ -14,6 +14,7 @@ type AdminReport struct {
 	ReportedUserID   *int64            `gorm:"column:reported_user_id" json:"reported_user_id,omitempty"`
 	ReportedUser     *User             `gorm:"foreignKey:ReportedUserID;constraint:OnUpdate:CASCADE,OnDelete:SET NULL;" json:"reported_user,omitempty"`
 	ReportedGroupID  *int64            `gorm:"column:reported_group_id" json:"reported_group_id,omitempty"`
+	ReportedGroup    *Group            `gorm:"foreignKey:ReportedGroupID;constraint:OnUpdate:CASCADE,OnDelete:SET NULL;" json:"reported_group,omitempty"`
 	Reason           enum.ReportReason `gorm:"column:reason;type:report_reason;not null" json:"reason"`
 	Description      string            `gorm:"column:description" json:"description"`
 	Status           enum.ReportStatus `gorm:"column:status;type:varchar(20);not null;default:'PENDING'" json:"status"`

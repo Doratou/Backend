@@ -15,10 +15,6 @@ params:query {
   limit: 20
 }
 
-headers {
-  Content-Type: application/json
-}
-
 auth:bearer {
   token: {{token}}
 }
@@ -43,8 +39,8 @@ docs {
   ### Query Parameters
   | Field | Type | Required | Description |
   | --- | --- | --- | --- |
-  | `page` | `integer` | No | Page number (default: 1) |
-  | `limit` | `integer` | No | Items per page (default: 20, max: 100) |
+  | `page` | `integer` | No | Page number (min: `1`, default: `1`) |
+  | `limit` | `integer` | No | Items per page (`1 - 100`, default: `20`) |
 
   ## Response
   **`200 OK`**
@@ -62,6 +58,7 @@ docs {
   ```
   ## Errors
 
-  * `400 Bad Request` — Invalid pagination parameters
+  * `400 Bad Request` — Invalid pagination parameters (`page < 1`, `limit < 1`, `limit > 100`, or non-integer)
   * `401 Unauthorized` — Missing or invalid token
+  * `403 Forbidden` — User account is deactivated (`USER_INACTIVE`)
 }

@@ -10,21 +10,24 @@ import (
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/event"
+	"github.com/Doratou/Backend/internal/domain/exception"
 	domainDB "github.com/Doratou/Backend/internal/domain/repository/DB"
 )
 
 type mockAdminReportRepo struct {
 	domainDB.AdminReportRepository
-	notSolved bool
 	updateErr error
 	report    *entity.AdminReport
 }
 
-func (m *mockAdminReportRepo) NotSolvedByID(_ context.Context, _ int64) (bool, error) {
-	return m.notSolved, nil
+func (m *mockAdminReportRepo) FindByID(_ context.Context, id int64) (*entity.AdminReport, error) {
+	if m.report != nil && m.report.ID == id {
+		return m.report, nil
+	}
+	return nil, exception.ErrReportNotFound
 }
 
-func (m *mockAdminReportRepo) UpdateReview(_ context.Context, _ int64, status enum.ReportStatus, reviewerID int64, response string, resolvedAt time.Time) error {
+func (m *mockAdminReportRepo) UpdateReview(_ context.Context, _ int64, status enum.ReportStatus, reviewerID int64, response string, resolvedAt *time.Time) error {
 	if m.updateErr != nil {
 		return m.updateErr
 	}
@@ -32,8 +35,10 @@ func (m *mockAdminReportRepo) UpdateReview(_ context.Context, _ int64, status en
 	m.report.ReviewedByUserID = &reviewerID
 	m.report.ReviewedByUser = &entity.User{BaseEntity: entity.BaseEntity{ID: reviewerID}, Name: "Mod"}
 	m.report.Response = &response
-	if !resolvedAt.IsZero() {
-		m.report.ResolvedAt = &resolvedAt
+	if resolvedAt != nil && !resolvedAt.IsZero() {
+		m.report.ResolvedAt = resolvedAt
+	} else {
+		m.report.ResolvedAt = nil
 	}
 	return nil
 }
@@ -46,7 +51,6 @@ func TestAdminReportService_ReviewReport_Publishes(t *testing.T) {
 	ctx := context.Background()
 	reporterID := int64(5)
 	repo := &mockAdminReportRepo{
-		notSolved: true,
 		report: &entity.AdminReport{
 			BaseEntity:     entity.BaseEntity{ID: 701},
 			ReporterUserID: &reporterID,
@@ -56,7 +60,7 @@ func TestAdminReportService_ReviewReport_Publishes(t *testing.T) {
 	}
 	bus := newSyncBus()
 	var captured []capturedPubEvent
-	svc := NewAdminReportService(repo, &pubTestUserRepo{}, bus)
+	svc := NewAdminReportService(repo, &pubTestUserRepo{}, nil, bus)
 	subscribeCaptured[event.AdminReportReviewed](t, bus, nil, &captured)
 	if err := bus.Validate(); err != nil {
 		t.Fatalf("validate failed: %v", err)
