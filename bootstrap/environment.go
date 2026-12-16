@@ -34,6 +34,7 @@ type Environment struct {
 	WS           WSConfig           `mapstructure:",squash"`
 	Wallet       WalletConfig       `mapstructure:",squash"`
 	EventBus     EventBusConfig     `mapstructure:",squash"`
+	Telegram     TelegramConfig     `mapstructure:",squash"`
 }
 
 type EventBusConfig struct {
@@ -42,6 +43,19 @@ type EventBusConfig struct {
 	QueueSize       int           `mapstructure:"EVENT_BUS_QUEUE_SIZE"`
 	HandlerTimeout  time.Duration `mapstructure:"EVENT_BUS_HANDLER_TIMEOUT"`
 	ShutdownTimeout time.Duration `mapstructure:"EVENT_BUS_SHUTDOWN_TIMEOUT"`
+}
+
+type TelegramConfig struct {
+	Enabled            *bool         `mapstructure:"TELEGRAM_ENABLED"`
+	BotToken           string        `mapstructure:"TELEGRAM_BOT_TOKEN" json:"-"`
+	UpdateMode         string        `mapstructure:"TELEGRAM_UPDATE_MODE"`
+	PollTimeout        time.Duration `mapstructure:"TELEGRAM_POLL_TIMEOUT"`
+	BotWorkers         int           `mapstructure:"TELEGRAM_BOT_WORKERS"`
+	WebhookURL         string        `mapstructure:"TELEGRAM_WEBHOOK_URL"`
+	WebhookListenAddr  string        `mapstructure:"TELEGRAM_WEBHOOK_LISTEN_ADDR"`
+	WebhookPath        string        `mapstructure:"TELEGRAM_WEBHOOK_PATH"`
+	WebhookSecretToken string        `mapstructure:"TELEGRAM_WEBHOOK_SECRET_TOKEN" json:"-"`
+	WebhookSetOnStart  *bool         `mapstructure:"TELEGRAM_WEBHOOK_SET_ON_START"`
 }
 
 type WalletConfig struct {
@@ -89,6 +103,11 @@ type WorkerConfig struct {
 	SMSPrefetch    int           `mapstructure:"SMS_WORKER_PREFETCH"`
 	SMSMaxRetries  int           `mapstructure:"SMS_WORKER_MAX_RETRIES"`
 	SMSRetryDelay  time.Duration `mapstructure:"SMS_WORKER_RETRY_DELAY"`
+
+	TelegramConcurrency int           `mapstructure:"TELEGRAM_WORKER_CONCURRENCY"`
+	TelegramPrefetch    int           `mapstructure:"TELEGRAM_WORKER_PREFETCH"`
+	TelegramMaxRetries  int           `mapstructure:"TELEGRAM_WORKER_MAX_RETRIES"`
+	TelegramRetryDelay  time.Duration `mapstructure:"TELEGRAM_WORKER_RETRY_DELAY"`
 }
 type OAuthConfig struct {
 	Protcol string `mapstructure:"OAUTH_PROTCOL"`
@@ -238,6 +257,17 @@ func NewEnvironment() (*Environment, error) {
 	v.SetDefault("TOKENROUTER_BASE_URL", "https://api.tokenrouter.com/v1")
 	v.SetDefault("TOKENROUTER_MODEL", "deepseek/deepseek-v4.1-flash-1017-free")
 	v.SetDefault("TELEGRAM_QUEUE_TTL", 24*time.Hour)
+	v.SetDefault("TELEGRAM_ENABLED", false)
+	v.SetDefault("TELEGRAM_UPDATE_MODE", "polling")
+	v.SetDefault("TELEGRAM_POLL_TIMEOUT", 30*time.Second)
+	v.SetDefault("TELEGRAM_BOT_WORKERS", 4)
+	v.SetDefault("TELEGRAM_WEBHOOK_LISTEN_ADDR", "0.0.0.0:8090")
+	v.SetDefault("TELEGRAM_WEBHOOK_PATH", "/telegram/webhook")
+	v.SetDefault("TELEGRAM_WEBHOOK_SET_ON_START", true)
+	v.SetDefault("TELEGRAM_WORKER_CONCURRENCY", 2)
+	v.SetDefault("TELEGRAM_WORKER_PREFETCH", 10)
+	v.SetDefault("TELEGRAM_WORKER_MAX_RETRIES", 3)
+	v.SetDefault("TELEGRAM_WORKER_RETRY_DELAY", 10*time.Second)
 
 	for _, key := range EnvKeys {
 		if err := v.BindEnv(key); err != nil {
