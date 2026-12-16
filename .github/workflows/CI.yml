@@ -160,6 +160,8 @@ jobs:
             dockerfile: Dockerfile.worker-sms
           # - worker: ws
           #   dockerfile: Dockerfile.worker-ws
+          - worker: hamyar
+            dockerfile: Dockerfile.worker-hamyar
 
     permissions:
       contents: read
