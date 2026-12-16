@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -101,6 +102,7 @@ func setupNotificationBus(t *testing.T, notif adapter.NotificationService, group
 		event.AdminReportReviewed{},
 		event.TokenPriceUpdated{},
 		event.GroupMemberLeft{},
+		event.GroupAnnouncementCreated{},
 		event.GroupInviteSent{},
 		event.GroupMemberJoined{},
 		event.PollCreated{},
@@ -564,5 +566,54 @@ func TestNotificationSubscriber_FriendshipAndSettlement(t *testing.T) {
 	settled := notif.calls[3].data.(payload.SettlementPaidData)
 	if notif.calls[3].event != payload.NotificationEventSettlementPaid || notif.calls[3].recipientID != 2 || settled.GroupName != "Yazd Roadtrip" || settled.DebtorID != "1" || settled.CreditorID != "2" || settled.AmountToman != 250000 {
 		t.Errorf("unexpected SettlementPaid: call=%+v data=%+v", notif.calls[3], settled)
+	}
+}
+
+func TestNotificationSubscriber_GroupAnnouncementCreated(t *testing.T) {
+	ctx := context.Background()
+	users := &mockUserRepo{users: map[int64]*entity.User{
+		1: {Name: "Ali Owner"},
+	}}
+	groups := &mockGroupRepo{groups: map[int64]*entity.Group{
+		15: {Title: "Yazd Roadtrip"},
+	}}
+	notif := &mockNotifService{}
+	bus := setupNotificationBus(t, notif, groups, users)
+	now := time.Now().UTC()
+
+	if err := bus.Publish(ctx,
+		event.GroupAnnouncementCreated{
+			BaseEvent:        event.BaseEvent{At: now},
+			GroupID:          15,
+			OwnerUserID:      1,
+			RecipientUserIDs: []int64{2, 3},
+			Title:            "Departure Time",
+			Message:          "Meet at 7am",
+		},
+		event.GroupAnnouncementCreated{
+			BaseEvent:   event.BaseEvent{At: now},
+			GroupID:     15,
+			OwnerUserID: 1,
+		},
+	); err != nil {
+		t.Fatalf("unexpected publish error: %v", err)
+	}
+
+	if len(notif.calls) != 1 {
+		t.Fatalf("expected 1 group announcement dispatch (empty recipients ignored), got %d", len(notif.calls))
+	}
+	call := notif.calls[0]
+	data, ok := call.data.(payload.GroupAnnouncementData)
+	if !ok {
+		t.Fatalf("expected GroupAnnouncementData payload, got %T", call.data)
+	}
+	if call.kind != "group" || call.groupID == nil || *call.groupID != 15 || call.actorID == nil || *call.actorID != 1 {
+		t.Fatalf("unexpected group/actor dispatch target: %+v", call)
+	}
+	if !reflect.DeepEqual(call.recipientUserIDs, []int64{2, 3}) {
+		t.Fatalf("expected non-owner recipient IDs [2 3], got %v", call.recipientUserIDs)
+	}
+	if call.event != payload.NotificationEventGroupAnnouncement || data.GroupName != "Yazd Roadtrip" || data.SenderName != "Ali Owner" || data.Title != "Departure Time" || data.Message != "Meet at 7am" {
+		t.Fatalf("unexpected GroupAnnouncementData: %+v", data)
 	}
 }

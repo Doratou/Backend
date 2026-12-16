@@ -76,3 +76,19 @@ func (h *notificationHandler) OnGroupMemberLeft(ctx context.Context, ev event.Gr
 
 	return errGroup
 }
+
+func (h *notificationHandler) OnGroupAnnouncementCreated(ctx context.Context, ev event.GroupAnnouncementCreated) error {
+	if len(ev.RecipientUserIDs) == 0 {
+		return nil
+	}
+
+	ownerID := ev.OwnerUserID
+	return h.notifSvc.DispatchToGroup(
+		ctx,
+		ev.GroupID,
+		&ownerID,
+		ev.RecipientUserIDs,
+		payload.NotificationEventGroupAnnouncement,
+		h.resolver.resolveGroupAnnouncementData(ctx, ev),
+	)
+}

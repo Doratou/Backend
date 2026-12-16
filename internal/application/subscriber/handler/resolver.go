@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strconv"
 
+	"github.com/Doratou/Backend/internal/domain/broker/payload"
 	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/event"
 	domain_db "github.com/Doratou/Backend/internal/domain/repository/DB"
@@ -13,6 +14,30 @@ import (
 type targetResolver struct {
 	groupRepo domain_db.GroupRepository
 	userRepo  domain_db.UserRepository
+}
+
+func (r targetResolver) resolveGroupAnnouncementData(ctx context.Context, ev event.GroupAnnouncementCreated) payload.GroupAnnouncementData {
+	groupTitle := ev.GroupTitle
+	if groupTitle == "" {
+		groupTitle = r.resolveGroupTitle(ctx, ev.GroupID)
+	}
+	senderName := ev.OwnerName
+	if senderName == "" {
+		senderName, _ = r.resolveUserProfile(ctx, ev.OwnerUserID)
+	}
+	if senderName == "" {
+		senderName = "Group Owner"
+	}
+
+	return payload.GroupAnnouncementData{
+		GroupID:    ev.GroupID,
+		GroupName:  groupTitle,
+		SenderID:   strconv.FormatInt(ev.OwnerUserID, 10),
+		SenderName: senderName,
+		Title:      ev.Title,
+		Message:    ev.Message,
+		SentAt:     ev.OccurredAt(),
+	}
 }
 
 func (r targetResolver) resolveGroupTitle(ctx context.Context, groupID int64) string {

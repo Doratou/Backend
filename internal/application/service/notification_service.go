@@ -358,71 +358,32 @@ func (s *notificationService) CreateGroupAnnouncement(ctx context.Context, owner
 		return nil, exception.Wrap(exception.ErrInternal, err)
 	}
 
-	// Filter out the owner so the owner does not receive duplicate/self notifications
-	announcementData := payload.GroupAnnouncementData{
-		GroupID:    groupID,
-		GroupName:  group.Title,
-		SenderID:   fmt.Sprintf("%d", ownerUserID),
-		SenderName: "Group Owner",
-		Title:      req.Title,
-		Message:    req.Message,
-		SentAt:     time.Now(),
-	}
-	dataBytes, err := json.Marshal(announcementData)
-	if err != nil {
-		return nil, exception.Wrap(exception.ErrInternal, err)
-	}
-
 	recipientIDs := make([]int64, 0, len(members))
-	notifs := make([]*entity.Notification, 0, len(members))
 	for _, m := range members {
 		if m.UserID == ownerUserID {
 			continue // Exclude owner
 		}
 		recipientIDs = append(recipientIDs, m.UserID)
-		notif := &entity.Notification{
-			RecipientID: m.UserID,
-			ActorID:     &ownerUserID,
-			GroupID:     &groupID,
-			Event:       payload.NotificationEventGroupAnnouncement,
-			Data:        dataBytes,
-		}
-		notifs = append(notifs, notif)
 	}
 
-	if len(notifs) > 0 {
-		if err := s.repo.CreateBatch(ctx, notifs); err != nil {
-			return nil, err
-		}
-
-		// Dispatch real-time WebSocket event directly via Pub/Sub to active group members.
-		s.publishWS(ctx, domain_ws.RelayMessage{
-			Event:      string(payload.NotificationEventGroupAnnouncement),
-			TargetType: domain_ws.RelayTargetUsers,
-			TargetIDs:  recipientIDs,
-			Channel:    fmt.Sprintf("group:%d", groupID),
-			SenderID:   ownerUserID,
-		}, announcementData)
-
-		// Raise domain event for other decoupled subscribers (e.g. Telegram notifications).
-		if len(recipientIDs) > 0 {
-			if err := event.Publish(ctx, s.eventPub, event.GroupAnnouncementCreated{
-				BaseEvent:        event.BaseEvent{At: announcementData.SentAt},
-				GroupID:          groupID,
-				GroupTitle:       group.Title,
-				OwnerUserID:      ownerUserID,
-				OwnerName:        announcementData.SenderName,
-				RecipientUserIDs: recipientIDs,
-				Title:            req.Title,
-				Message:          req.Message,
-			}); err != nil {
-				log.Printf("[EVENTBUS WARNING] failed to publish GroupAnnouncementCreated for group %d: %v", groupID, err)
-			}
+	// Raise domain event so decoupled subscribers (DB+WS and Telegram) handle delivery uniformly.
+	if len(recipientIDs) > 0 {
+		if err := event.Publish(ctx, s.eventPub, event.GroupAnnouncementCreated{
+			BaseEvent:        event.BaseEvent{At: time.Now()},
+			GroupID:          groupID,
+			GroupTitle:       group.Title,
+			OwnerUserID:      ownerUserID,
+			OwnerName:        "Group Owner",
+			RecipientUserIDs: recipientIDs,
+			Title:            req.Title,
+			Message:          req.Message,
+		}); err != nil {
+			log.Printf("[EVENTBUS WARNING] failed to publish GroupAnnouncementCreated for group %d: %v", groupID, err)
 		}
 	}
 
 	return &dto.GroupAnnouncementResponse{
-		DispatchedCount: len(notifs),
+		DispatchedCount: len(recipientIDs),
 		GroupID:         groupID,
 	}, nil
 }

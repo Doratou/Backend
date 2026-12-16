@@ -51,25 +51,15 @@ func (h *telegramHandler) OnGroupAnnouncementCreated(ctx context.Context, ev eve
 		return nil
 	}
 
-	groupTitle := ev.GroupTitle
-	if groupTitle == "" {
-		groupTitle = h.resolver.resolveGroupTitle(ctx, ev.GroupID)
-	}
-	senderName := ev.OwnerName
-	if senderName == "" {
-		senderName = "Group Owner"
-	}
-
 	ownerID := ev.OwnerUserID
-	h.sendToGroup(ctx, ev.GroupID, &ownerID, ev.RecipientUserIDs, payload.NotificationEventGroupAnnouncement, payload.GroupAnnouncementData{
-		GroupID:    ev.GroupID,
-		GroupName:  groupTitle,
-		SenderID:   strconv.FormatInt(ev.OwnerUserID, 10),
-		SenderName: senderName,
-		Title:      ev.Title,
-		Message:    ev.Message,
-		SentAt:     ev.OccurredAt(),
-	})
+	h.sendToGroup(
+		ctx,
+		ev.GroupID,
+		&ownerID,
+		ev.RecipientUserIDs,
+		payload.NotificationEventGroupAnnouncement,
+		h.resolver.resolveGroupAnnouncementData(ctx, ev),
+	)
 	return nil
 }
 

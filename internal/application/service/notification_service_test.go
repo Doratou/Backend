@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/Doratou/Backend/internal/application/dto"
+	"github.com/Doratou/Backend/internal/application/subscriber"
+	"github.com/Doratou/Backend/internal/domain/broker/payload"
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/event"
@@ -88,6 +90,9 @@ func TestNotificationService_CreateGroupAnnouncementPublishesDomainEvent(t *test
 	if resp.DispatchedCount != 2 {
 		t.Fatalf("expected 2 non-owner recipients, got %d", resp.DispatchedCount)
 	}
+	if len(notifRepo.batched) != 0 {
+		t.Fatalf("expected CreateGroupAnnouncement not to bypass EventBus for DB persistence, got %d direct inserts", len(notifRepo.batched))
+	}
 	if len(evPub.published) != 1 {
 		t.Fatalf("expected 1 published GroupAnnouncementCreated event, got %d", len(evPub.published))
 	}
@@ -100,12 +105,61 @@ func TestNotificationService_CreateGroupAnnouncementPublishesDomainEvent(t *test
 		t.Fatalf("unexpected GroupAnnouncementCreated payload: %+v", ev)
 	}
 
-	// EventBus error must not fail the HTTP announcement operation after DB write.
+	// EventBus error must not fail the HTTP announcement operation.
 	evPub.err = errors.New("event bus error")
 	if _, err := svc.CreateGroupAnnouncement(ctx, 1, 77, dto.GroupAnnouncementRequest{
 		Title:   "Reminder",
 		Message: "Don't be late",
 	}); err != nil {
 		t.Fatalf("expected announcement to succeed when EventBus publish fails, got %v", err)
+	}
+}
+
+func TestNotificationService_CreateGroupAnnouncementPersistsViaEventBusSubscriber(t *testing.T) {
+	ctx := context.Background()
+	groupRepo := &stubAnnouncementGroupRepo{
+		group: &entity.Group{
+			BaseEntity:      entity.BaseEntity{ID: 77},
+			Title:           "Ramsar Trip",
+			CreatedByUserID: 1,
+			Status:          enum.GroupStatusActive,
+		},
+		members: []entity.GroupMember{
+			{UserID: 1},
+			{UserID: 2},
+			{UserID: 3},
+		},
+	}
+
+	notifRepo := &stubNotifRepo{}
+	bus := newSyncBus()
+	svc := NewNotificationService(notifRepo, groupRepo, nil, nil, NotificationServiceConfig{
+		EventPublisher: bus,
+	})
+	if _, err := subscriber.RegisterNotificationSubscribers(bus, svc, groupRepo, nil); err != nil {
+		t.Fatalf("RegisterNotificationSubscribers() unexpected error: %v", err)
+	}
+
+	resp, err := svc.CreateGroupAnnouncement(ctx, 1, 77, dto.GroupAnnouncementRequest{
+		Title:   "Pack bags",
+		Message: "Bus leaves at 8am",
+	})
+	if err != nil {
+		t.Fatalf("CreateGroupAnnouncement() unexpected error: %v", err)
+	}
+	if resp.DispatchedCount != 2 {
+		t.Fatalf("expected 2 dispatched notifications, got %d", resp.DispatchedCount)
+	}
+	if len(notifRepo.batched) != 2 {
+		t.Fatalf("expected EventBus subscriber to persist 2 notifications, got %d", len(notifRepo.batched))
+	}
+	for i, wantRecipient := range []int64{2, 3} {
+		n := notifRepo.batched[i]
+		if n.RecipientID != wantRecipient || n.Event != payload.NotificationEventGroupAnnouncement {
+			t.Fatalf("unexpected notification[%d]: %+v", i, n)
+		}
+		if n.GroupID == nil || *n.GroupID != 77 || n.ActorID == nil || *n.ActorID != 1 {
+			t.Fatalf("unexpected notification[%d] group/actor: %+v", i, n)
+		}
 	}
 }

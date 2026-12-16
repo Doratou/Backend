@@ -33,6 +33,7 @@ func RegisterNotificationSubscribers(
 		batch.add(event.Subscribe(sub, h.OnGroupInviteSent)),
 		batch.add(event.Subscribe(sub, h.OnGroupMemberJoined)),
 		batch.add(event.Subscribe(sub, h.OnGroupMemberLeft)),
+		batch.add(event.Subscribe(sub, h.OnGroupAnnouncementCreated)),
 		batch.add(event.Subscribe(sub, h.OnSettlementCreated)),
 		batch.add(event.Subscribe(sub, h.OnSettlementDebtReminderDue)),
 		batch.add(event.Subscribe(sub, h.OnSettlementReviewReminderDue)),
