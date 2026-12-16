@@ -2,7 +2,9 @@ package seed
 
 import (
 	"context"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/Doratou/Backend/bootstrap"
 	"github.com/Doratou/Backend/internal/domain/entity"
@@ -83,5 +85,49 @@ func TestSeedMatinAdminTelegram_NilDB(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("expected nil-DB call to be a no-op, got %v", err)
+	}
+}
+
+func TestBuildManualTestGroupFixtures_MatinAdminGroups(t *testing.T) {
+	actors := manualSeedGroupActors{
+		primaryUserID: 1,
+		adminUserID:   2,
+		matinID:       40,
+		sarahAdminID:  45,
+		aliceID:       41,
+		bobID:         42,
+		charlieID:     43,
+		davidID:       44,
+		saraID:        46,
+		rezaID:        47,
+		nimaID:        48,
+		mahsaID:       49,
+		sinaID:        50,
+	}
+	fixtures := buildManualTestGroupFixtures(actors, time.Now())
+
+	var ownedMultiMember, activeNonOwnerMultiMember int
+	for _, f := range fixtures {
+		if f.settling {
+			continue
+		}
+		if f.owner == actors.matinID && len(f.active) >= 2 {
+			ownedMultiMember++
+		}
+		if f.owner != actors.matinID && slices.Contains(f.active, actors.matinID) && len(f.active) >= 2 {
+			activeNonOwnerMultiMember++
+		}
+	}
+
+	if ownedMultiMember < 1 {
+		t.Fatalf("expected at least 1 active multi-member group owned by Matin Admin, got %d", ownedMultiMember)
+	}
+	if activeNonOwnerMultiMember < 1 {
+		t.Fatalf("expected at least 1 active multi-member group where Matin Admin is a non-owner member, got %d", activeNonOwnerMultiMember)
+	}
+
+	gotIDs := uniqueMemberIDs(40, 0, -5, 42, 40, 41)
+	if !slices.Equal(gotIDs, []int64{40, 41, 42}) {
+		t.Fatalf("uniqueMemberIDs mismatch: got %v, want [40 41 42]", gotIDs)
 	}
 }
