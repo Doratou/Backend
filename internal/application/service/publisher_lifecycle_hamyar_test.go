@@ -30,7 +30,7 @@ func TestPublishers_AllRegistrationsValidateWithNotificationSubscribers(t *testi
 	_ = NewPollService(nil, nil, nil, appBus)
 	_ = NewLuckyDrawService(nil, nil, nil, nil, appBus)
 	_ = NewChecklistService(nil, nil, nil, nil, appBus)
-	_ = NewAdminReportService(nil, nil, appBus)
+	_ = NewAdminReportService(nil, nil, nil, appBus)
 	_ = NewGroupService(nil, nil, nil, nil, nil, appBus)
 	_ = NewInviteService(nil, nil, nil, nil, mockHasher{}, "", 0, appBus)
 	_ = NewTokenPriceService(nil, appBus)

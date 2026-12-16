@@ -2,7 +2,6 @@ package handler
 
 import (
 	"net/http"
-	"strconv"
 
 	"github.com/Doratou/Backend/internal/application/adapter"
 	"github.com/Doratou/Backend/internal/application/dto"
@@ -57,8 +56,11 @@ func (h *AdminReportHandler) ListMyReports(c *gin.Context) {
 		return
 	}
 
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
+	page, limit, _, err := parsePagination(c)
+	if err != nil {
+		fail(c, err)
+		return
+	}
 
 	res, err := h.reportService.ListMyReports(c.Request.Context(), userID, page, limit)
 	if err != nil {

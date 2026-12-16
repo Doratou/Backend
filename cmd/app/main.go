@@ -292,6 +292,7 @@ func main() {
 	adminReportService := service.NewAdminReportService(
 		adminReportRepo,
 		userRepo,
+		groupRepo,
 		eventBus,
 	)
 	tokenPriceService := service.NewTokenPriceService(tokenPriceRepo, eventBus)
