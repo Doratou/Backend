@@ -155,7 +155,12 @@ docs {
   2. Set `TELEGRAM_ENABLED=true`, `TELEGRAM_BOT_TOKEN=<your-bot-token>`, and `TELEGRAM_UPDATE_MODE=polling` in `.env`.
   3. Run:
      ```bash
-     go run ./cmd/telegram
+     # Using OS scripts / Make:
+     make telegram
+     # Or directly:
+     ./scripts/linux/telegram.sh        # Linux/macOS
+     .\scripts\windows\telegram.ps1     # Windows PowerShell
+     go run ./cmd/telegram              # Direct Go run
      ```
   4. Send `/start`, `/help`, `/ping`, or `/me` to your bot, or inspect `q.telegram.classic` in RabbitMQ Management UI.
 }

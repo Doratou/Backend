@@ -123,6 +123,7 @@ curl -i http://127.0.0.1:8080/health
 | `make stop` | توقف برنامه و workerهایی که با اسکریپت‌های پروژه اجرا شده‌اند. |
 | `make down` | توقف و حذف کانتینرهای Compose با حفظ volumeها. |
 | `make workers` | ساخت و اجرای workerهای ایمیل و SMS در ترمینال جداگانه. برای SMTP صف‌شده worker ایمیل باید فعال باشد. worker پیامک در این نسخه ارسال را شبیه‌سازی و در ترمینال ثبت می‌کند. |
+| `make telegram` | ساخت و اجرای موتور مستقل تلگرام (`cmd/telegram`) در ترمینال جداگانه (`scripts/linux/telegram.sh` یا `scripts/windows/telegram.ps1`). |
 | `make fmt` | اجرای `gofmt` روی فایل‌های Go. |
 | `make migrate-down STEPS=1` | بازگرداندن آخرین مایگریشن. به Goose CLI نیاز دارد و ممکن است داده‌های مربوط به همان مایگریشن حذف شوند. |
 | `make db-reset` | حذف اسکیمای `public` در دیتابیس و اجرای دوبارهٔ مایگریشن‌ها. فقط برای دیتابیس محلی قابل‌حذف است و به Goose CLI نیاز دارد. |
