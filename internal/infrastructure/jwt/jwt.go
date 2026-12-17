@@ -1,6 +1,7 @@
 package jwt
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"time"
@@ -23,31 +24,34 @@ const (
 )
 
 type TokenMaker interface {
-	CreateToken(userID int64, role enum.UserRole, tokenType TokenType, duration time.Duration) (string, *Claims, error)
-	VerifyToken(tokenString string) (*Claims, error)
+	CreateToken(userID int64, role enum.UserRole, tokenType TokenType, duration time.Duration, authVersion int64) (string, *Claims, error)
+	VerifyToken(ctx context.Context, tokenString string) (*Claims, error)
 }
 
 type Claims struct {
-	UserID    int64         `json:"user_id"`
-	Role      enum.UserRole `json:"role"`
-	TokenType TokenType     `json:"token_type"`
+	AuthVersion int64         `json:"account_version,omitempty"`
+	UserID      int64         `json:"user_id"`
+	Role        enum.UserRole `json:"role"`
+	TokenType   TokenType     `json:"token_type"`
 	jwt.RegisteredClaims
 }
 
 type JWTMaker struct {
 	secretKey []byte
+	accounts  AccountSessionChecker
 }
 
-func NewJWTMaker(secretKey string) (TokenMaker, error) {
+func NewJWTMaker(secretKey string, accounts AccountSessionChecker) (TokenMaker, error) {
 	if len(secretKey) < 32 {
 		return nil, ErrInvalidSecretKey
 	}
 	return &JWTMaker{
 		secretKey: []byte(secretKey),
+		accounts:  accounts,
 	}, nil
 }
 
-func (maker *JWTMaker) CreateToken(userID int64, role enum.UserRole, tokenType TokenType, duration time.Duration) (string, *Claims, error) {
+func (maker *JWTMaker) CreateToken(userID int64, role enum.UserRole, tokenType TokenType, duration time.Duration, authVersion int64) (string, *Claims, error) {
 	tokenID, err := uuid.NewRandom()
 	if err != nil {
 		return "", nil, exception.Wrap(exception.ErrInternal, err)
@@ -55,9 +59,10 @@ func (maker *JWTMaker) CreateToken(userID int64, role enum.UserRole, tokenType T
 
 	now := time.Now()
 	claims := &Claims{
-		UserID:    userID,
-		Role:      role,
-		TokenType: tokenType,
+		UserID:      userID,
+		AuthVersion: authVersion,
+		Role:        role,
+		TokenType:   tokenType,
 		RegisteredClaims: jwt.RegisteredClaims{
 			ID:        tokenID.String(),
 			Subject:   fmt.Sprintf("%d", userID),
@@ -75,7 +80,7 @@ func (maker *JWTMaker) CreateToken(userID int64, role enum.UserRole, tokenType T
 	return tokenString, claims, nil
 }
 
-func (maker *JWTMaker) VerifyToken(tokenString string) (*Claims, error) {
+func (maker *JWTMaker) VerifyToken(ctx context.Context, tokenString string) (*Claims, error) {
 	keyFunc := func(token *jwt.Token) (any, error) {
 		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
 			return nil, exception.ErrTokenInvalid
@@ -96,5 +101,8 @@ func (maker *JWTMaker) VerifyToken(tokenString string) (*Claims, error) {
 		return nil, exception.ErrTokenInvalid
 	}
 
+	if err := maker.CheckAccountSession(ctx, claims.UserID, claims.AuthVersion); err != nil {
+		return nil, err
+	}
 	return claims, nil
 }

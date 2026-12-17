@@ -23,10 +23,11 @@ type wsClient struct {
 	connectedAt    time.Time
 	lastActivityNs atomic.Int64
 
-	conn           *websocket.Conn
-	hub            *InMemoryHub
-	cfg            Config
-	inboundHandler domain_ws.InboundHandler
+	conn            *websocket.Conn
+	hub             *InMemoryHub
+	cfg             Config
+	inboundHandler  domain_ws.InboundHandler
+	validateAccount func(context.Context) error
 
 	sendMu     sync.RWMutex
 	sendCh     chan domain_ws.Envelope
@@ -233,6 +234,9 @@ func (c *wsClient) readPump(ctx context.Context) {
 			c.hub.messagesReceived.Add(1)
 		}
 
+		if !c.accountAllowed(ctx) {
+			return
+		}
 		if c.cfg.EnableControlEvents && c.handleControlEvent(ctx, env) {
 			continue
 		}
@@ -317,6 +321,9 @@ func (c *wsClient) writePump(ctx context.Context) {
 			if !ok {
 				return
 			}
+			if !c.accountAllowed(ctx) {
+				return
+			}
 			writeCtx, cancel := context.WithTimeout(ctx, c.cfg.WriteTimeout)
 			err := wsjson.Write(writeCtx, c.conn, env)
 			cancel()
@@ -333,6 +340,20 @@ func (c *wsClient) writePump(ctx context.Context) {
 			}
 		}
 	}
+}
+
+func (c *wsClient) accountAllowed(ctx context.Context) bool {
+	if c.validateAccount == nil {
+		return true
+	}
+	checkCtx, cancel := context.WithTimeout(ctx, c.cfg.WriteTimeout)
+	err := c.validateAccount(checkCtx)
+	cancel()
+	if err != nil {
+		_ = c.Close(int(websocket.StatusPolicyViolation), "account session unavailable")
+		return false
+	}
+	return true
 }
 
 func (c *wsClient) heartbeatLoop(ctx context.Context) {

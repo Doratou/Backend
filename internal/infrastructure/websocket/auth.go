@@ -45,10 +45,11 @@ func (a *JWTAuthenticator) Authenticate(ctx context.Context, r *http.Request) (*
 		return nil, exception.ErrMissingToken
 	}
 
-	claims, err := a.tokenMaker.VerifyToken(tokenString)
+	claims, err := a.tokenMaker.VerifyToken(ctx, tokenString)
 	if err != nil {
-		if errors.Is(err, exception.ErrTokenExpired) {
-			return nil, exception.ErrTokenExpired
+		var appErr *exception.AppError
+		if errors.As(err, &appErr) {
+			return nil, appErr
 		}
 		return nil, exception.ErrTokenInvalid
 	}
@@ -68,10 +69,18 @@ func (a *JWTAuthenticator) Authenticate(ctx context.Context, r *http.Request) (*
 	}
 
 	return &domain_ws.Identity{
-		UserID:  claims.UserID,
-		Role:    string(claims.Role),
-		TokenID: claims.ID,
+		UserID:      claims.UserID,
+		Role:        string(claims.Role),
+		TokenID:     claims.ID,
+		AuthVersion: claims.AuthVersion,
 	}, nil
+}
+
+func (a *JWTAuthenticator) checkAccount(ctx context.Context, identity *domain_ws.Identity) error {
+	if checker, ok := a.tokenMaker.(jwt.AccountSessionChecker); ok {
+		return checker.CheckAccountSession(ctx, identity.UserID, identity.AuthVersion)
+	}
+	return nil
 }
 
 func extractBearerToken(r *http.Request) string {

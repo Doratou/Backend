@@ -8,10 +8,11 @@ import (
 
 // Identity carries the authenticated subject resolved during the WebSocket handshake.
 type Identity struct {
-	UserID  int64
-	Role    string
-	TokenID string
-	Meta    map[string]any
+	UserID      int64
+	Role        string
+	TokenID     string
+	AuthVersion int64
+	Meta        map[string]any
 }
 
 // Client represents a single active WebSocket connection managed by a Hub.

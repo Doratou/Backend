@@ -1,6 +1,7 @@
 package websocket
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log"
@@ -95,6 +96,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	conn.SetReadLimit(s.cfg.ReadLimit)
 
 	client := newWSClient(r.Context(), conn, s.hub, identity, r.RemoteAddr, s.cfg, s.inboundHandler)
+	if auth, ok := s.auth.(*JWTAuthenticator); ok && identity != nil {
+		client.validateAccount = func(ctx context.Context) error { return auth.checkAccount(ctx, identity) }
+	}
 	if err := s.hub.Register(client); err != nil {
 		code := websocket.StatusInternalError
 		if errors.Is(err, domain_ws.ErrTooManyConnections) {

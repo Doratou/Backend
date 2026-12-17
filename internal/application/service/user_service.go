@@ -205,6 +205,7 @@ func (s *userService) DeleteAccount(ctx context.Context, userID int64, tokenStri
 		return err
 	}
 
+	claims, tokenErr := s.jwtMaker.VerifyToken(ctx, tokenString)
 	_ = s.userRepo.UpdateStatus(ctx, userID, enum.UserStatusInactive)
 
 	if err := s.userRepo.DeleteByID(ctx, userID); err != nil {
@@ -214,8 +215,7 @@ func (s *userService) DeleteAccount(ctx context.Context, userID int64, tokenStri
 	userIDStr := strconv.FormatInt(userID, 10)
 	_ = s.tokenRepo.DeleteUserRefreshSessions(ctx, userIDStr)
 
-	claims, err := s.jwtMaker.VerifyToken(tokenString)
-	if err == nil && claims != nil {
+	if tokenErr == nil && claims != nil {
 		remaining := time.Until(claims.ExpiresAt.Time)
 		if remaining > 0 {
 			_ = s.tokenRepo.BlacklistAccessToken(ctx, claims.ID, remaining)

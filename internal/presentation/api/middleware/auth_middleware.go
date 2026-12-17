@@ -32,13 +32,13 @@ func Auth(tokenMaker jwt.TokenMaker, tokenRepo cache.AuthnTokenRepository, authe
 		}
 
 		tokenString := fields[1]
-		claims, err := tokenMaker.VerifyToken(tokenString)
+		claims, err := tokenMaker.VerifyToken(c.Request.Context(), tokenString)
 		if err != nil {
-			if errors.Is(err, exception.ErrTokenExpired) {
-				respondError(c, exception.ErrTokenExpired)
-				return
+			var appErr *exception.AppError
+			if !errors.As(err, &appErr) {
+				appErr = exception.ErrTokenInvalid
 			}
-			respondError(c, exception.ErrTokenInvalid)
+			respondError(c, appErr)
 			return
 		}
 
@@ -85,7 +85,7 @@ func OptionalAuth(tokenMaker jwt.TokenMaker, tokenRepo cache.AuthnTokenRepositor
 		}
 
 		tokenString := fields[1]
-		claims, err := tokenMaker.VerifyToken(tokenString)
+		claims, err := tokenMaker.VerifyToken(c.Request.Context(), tokenString)
 		if err != nil || claims.TokenType != jwt.TokenTypeAccess {
 			c.Next()
 			return

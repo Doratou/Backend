@@ -170,7 +170,7 @@ func main() {
 	// 6. Crypto & Security Utilities
 	passwordHasher := hasher.NewBcryptHasher()
 	captchaMan := captcha.NewDigitCaptcha(nil)
-	jwtMaker, err := jwt.NewJWTMaker(cfg.Environment.JWT.SecretKey)
+	jwtMaker, err := jwt.NewJWTMaker(cfg.Environment.JWT.SecretKey, userRepo)
 	if err != nil {
 		log.Fatalf("failed to initialize JWT maker: %v", err)
 	}
