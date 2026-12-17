@@ -1,0 +1,155 @@
+meta {
+  name: 12. Admin - Block Account (Protected)
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{baseUrl}}/api/v1/admin/users/status/block/:id
+  body: none
+  auth: bearer
+}
+
+params:path {
+  id: 7
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  # Block Account
+
+  - **Method** `POST`
+  - **Endpoint** `/api/v1/admin/users/status/block/:id`
+  - **Auth** Bearer access token with system role `ADMIN`
+
+  ## Description
+
+  Blocks the target account and returns its updated account details. The account moves to `INACTIVE`. Its existing access and refresh sessions are revoked. The caller must be an active system `ADMIN` and must select a different account.
+
+  Repeating the request on an already blocked account returns `200 OK` and preserves the timestamp of that block. To allow the user to sign in again, use `POST /api/v1/admin/users/status/activate/:id`. The user then signs in for new tokens. Their old tokens remain revoked.
+
+  ## Enum values
+
+  | Field or source | Values | Meaning |
+  | --- | --- | --- |
+  | `status` | `INACTIVE` | The target account status after this request. |
+  | `system_role` | `USER`, `ADMIN` | The target?s existing system role. |
+  | `card_visibility` | `FULL_PRIVATE`, `PRIVATE`, `PUBLIC` | The target?s saved preference for sharing their card number. |
+
+  ## Request
+
+  ### Headers
+
+  | Field | Type | Required | Description |
+  | --- | --- | --- | --- |
+  | `Authorization` | `string` | Yes | Bearer access token (`Bearer <token>`). Bruno uses `{{token}}`. |
+
+  ### Path parameters
+
+  | Field | Type | Required | Description |
+  | --- | --- | --- | --- |
+  | `id` | `integer` | Yes | Positive signed 64-bit user ID from the admin user list. In Bruno, set the path parameter in Params. |
+
+  ### Query parameters
+
+  None.
+
+  ### Body
+
+  Send an empty body.
+
+  ### Example
+
+  ```http
+  POST /api/v1/admin/users/status/block/7
+  Authorization: Bearer <access-token>
+  ```
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "id": 7,
+      "name": "Reza Mousavi",
+      "friend_code": "DR-7K9M2",
+      "email": "reza@example.invalid",
+      "phone": "+989120000000",
+      "is_email_verified": true,
+      "is_phone_verified": true,
+      "card_number": "6037997512345670",
+      "card_visibility": "PRIVATE",
+      "avatar_attachment_id": null,
+      "system_role": "USER",
+      "status": "INACTIVE",
+      "wallet": 25,
+      "telegram_chat_id": 70000001,
+      "telegram_user_id": 70000001,
+      "created_at": "2026-11-12T10:00:00Z",
+      "blocked_at": "2026-12-17T20:30:00Z"
+    }
+  }
+  ```
+
+  ### Response fields
+
+  | Field | Type | Meaning |
+  | --- | --- | --- |
+  | `success` | `boolean` | True for a successful block. |
+  | `data` | `object` | The updated target account. The fields below are relative to this object. |
+
+  | Field | Type | Meaning |
+  | --- | --- | --- |
+  | `id` | `integer` | Target account?s user ID. |
+  | `name` | `string` | Saved display name. |
+  | `friend_code` | `string` | Shareable friend code assigned to the account. |
+  | `email` | `string` | Saved email address. Omitted when unset. |
+  | `phone` | `string` | Saved phone number. Omitted when unset. |
+  | `is_email_verified` | `boolean` | Whether the account?s email address has been verified. |
+  | `is_phone_verified` | `boolean` | Whether the account?s phone number has been verified. |
+  | `card_number` | `string` | Stored bank card number in this admin response. Omitted when unset. |
+  | `card_visibility` | `string` | Saved bank card visibility preference. See enum values above. |
+  | `avatar_attachment_id` | `integer \| null` | Profile image attachment ID. Null when the account has no avatar. |
+  | `system_role` | `string` | Existing system role of the target account. |
+  | `status` | `string` | Always `INACTIVE` in a successful response. |
+  | `wallet` | `integer` | Current wallet balance in tokens. |
+  | `telegram_chat_id` | `integer` | Saved Telegram chat ID. Omitted when unset. |
+  | `telegram_user_id` | `integer` | Saved Telegram user ID. Omitted when unset. |
+  | `created_at` | `RFC 3339 timestamp` | Original account creation time. |
+  | `blocked_at` | `RFC 3339 timestamp` | Server time of the current block. Repeating the block returns the same time. |
+
+  ### Frontend flow
+
+  After success, update the row by `data.id` and show its `INACTIVE` state. The existing user list can be filtered with `status=INACTIVE`. This block action supplies the timestamp. The Overview dashboard count refreshes on its own cache schedule.
+
+  ## Errors
+
+  | HTTP | code | error | When it happens |
+  | --- | --- | --- | --- |
+  | 400 | `BAD_REQUEST` | bad request payload or parameters | The target ID is invalid, non-positive or outside the signed 64-bit range. |
+  | 401 | `MISSING_TOKEN` | authorization token is missing | The Authorization header is absent or does not use a valid Bearer format. |
+  | 401 | `TOKEN_INVALID` | authorization token is invalid | The JWT is invalid or a refresh token was passed as an access token. |
+  | 401 | `TOKEN_EXPIRED` | authorization token has expired | The access token has expired. Refresh the session or sign in again. |
+  | 401 | `TOKEN_REVOKED` | authorization token has been revoked | The session was revoked, the token predates a block, or the caller account was deleted. |
+  | 403 | `USER_INACTIVE` | user account is deactivated | The caller account is inactive. |
+  | 403 | `FORBIDDEN_ROLE` | you do not have permission to access this resource | The caller lacks the system ADMIN role. |
+  | 403 | `CANNOT_BLOCK_OWN_ACCOUNT` | administrators cannot block their own account | The caller and the target are the same user. |
+  | 404 | `USER_NOT_FOUND` | user not found | The target account does not exist or has been deleted. |
+  | 500 | `INTERNAL_SERVER_ERROR` | an internal server error occurred | An authentication dependency failed or the database could not update the target account. |
+
+  ### `403 CANNOT_BLOCK_OWN_ACCOUNT` example
+
+  ```json
+  {
+    "success": false,
+    "code": "CANNOT_BLOCK_OWN_ACCOUNT",
+    "error": "administrators cannot block their own account"
+  }
+  ```
+}

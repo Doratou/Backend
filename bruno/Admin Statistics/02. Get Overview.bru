@@ -1,0 +1,225 @@
+meta {
+  name: 02. Get Overview
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/v1/admin/statistics/overview
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  # Get Overview
+
+  - **Method** `GET`
+  - **Endpoint** `/api/v1/admin/statistics/overview`
+  - **Auth** Bearer access token with system role `ADMIN`
+
+  ## Description
+
+  Returns the current dashboard totals and averages for users, groups, tool usage, wallets and support reports. Load it independently of the dashboard time selector. Demo accounts, groups and transactions follow the same counting rules as other records.
+
+  ## Enum values used in calculations
+
+  | Field or source | Values | Meaning |
+  | --- | --- | --- |
+  | Group status | `ACTIVE`, `SETTLING`, `CLOSED` | Feeds the active, settling and archived counts respectively. |
+  | Group plan | `is_premium: true`, `is_premium: false` | Feeds premium and regular counts respectively. Plan and lifecycle are separate categories. |
+  | User status | `INACTIVE` | A user is counted as blocked if the account is inactive and has a stored block timestamp. |
+  | Report status | `PENDING`, `UNDER_REVIEW` | Counts towards open reports. |
+  | Report status | `RESOLVED`, `REJECTED`, `DISMISSED` | Eligible for response-time averages if a valid resolution time exists. |
+  | Wallet transaction status | `SUCCEEDED` | Used for token buyers, package sales and initial premium purchase averages. |
+
+  ## Request
+
+  ### Headers
+
+  | Field | Type | Required | Description |
+  | --- | --- | --- | --- |
+  | `Authorization` | `string` | Yes | Bearer access token (`Bearer <token>`). Bruno uses `{{token}}`. |
+
+  ### Path parameters
+
+  None.
+
+  ### Query parameters
+
+  None.
+
+  ### Body
+
+  Send an empty body.
+
+  ### Example
+
+  ```http
+  GET /api/v1/admin/statistics/overview
+  Authorization: Bearer <access-token>
+  ```
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "calculated_at": "2026-12-17T20:30:00Z",
+      "statistics": {
+        "users": {
+          "total": 38,
+          "logged_in_last_30_days": 6,
+          "token_buyers": 3,
+          "without_group": 4,
+          "blocked": 1,
+          "complete_profiles": 2
+        },
+        "groups": {
+          "total": 8,
+          "active": 6,
+          "settling": 1,
+          "archived": 1,
+          "premium": 2,
+          "regular": 6,
+          "average_members": 6.375,
+          "average_lifetime_days": 9.5,
+          "average_expense_toman": 4200000,
+          "average_storage_bytes": 48234496,
+          "inactive_last_seven_days": 1
+        },
+        "tools": {
+          "average_expenses": 12.25,
+          "average_receipts": 4.125,
+          "average_polls": 2.625,
+          "average_lucky_draws": 1.375
+        },
+        "wallets": {
+          "remaining_tokens": 250,
+          "best_selling_package": {
+            "package_id": "TOKEN_50",
+            "token_amount": 50,
+            "sales": 6
+          },
+          "average_premium_members": 8,
+          "average_premium_days": 5,
+          "average_premium_storage_bytes": 209715200
+        },
+        "reports": {
+          "open": 7,
+          "average_response_hours": 5.25
+        }
+      }
+    }
+  }
+  ```
+
+  ### Response fields
+
+  | Field | Type | Meaning |
+  | --- | --- | --- |
+  | `success` | `boolean` | True for a successful response. |
+  | `data` | `object` | The snapshot envelope. |
+  | `data.calculated_at` | `RFC 3339 timestamp` | UTC snapshot time. Cached responses retain this timestamp. |
+  | `data.statistics` | `object` | The metrics for this request. All field paths below are relative to this object. |
+
+  #### Users
+
+  | Field | Type | Meaning |
+  | --- | --- | --- |
+  | `users` | `object` | User counts across existing, non-deleted accounts. |
+  | `users.total` | `integer` | Total non-deleted accounts. |
+  | `users.logged_in_last_30_days` | `integer` | Distinct accounts whose last successful password, OTP or Google login occurred in the preceding 30 days. Login tracking starts when this version is deployed. |
+  | `users.token_buyers` | `integer` | Distinct non-deleted accounts with at least one successful token purchase over their lifetime. |
+  | `users.without_group` | `integer` | Accounts with zero active memberships in non-deleted groups. An active membership must have no departure timestamp. |
+  | `users.blocked` | `integer` | Non-deleted, inactive accounts with a recorded block timestamp. |
+  | `users.complete_profiles` | `integer` | Accounts with all six steps completed. The steps are full name, profile photo, verified email, verified phone, connected Telegram and bank card number. |
+
+  #### Groups
+
+  | Field | Type | Meaning |
+  | --- | --- | --- |
+  | `groups` | `object` | Group counts and averages across non-deleted groups. |
+  | `groups.total` | `integer` | Total non-deleted groups across all lifecycle states and plans. |
+  | `groups.active` | `integer` | Groups in `ACTIVE` status. |
+  | `groups.settling` | `integer` | Groups in `SETTLING` status. |
+  | `groups.archived` | `integer` | Groups in `CLOSED` status. |
+  | `groups.premium` | `integer` | Groups marked premium in the database, across all lifecycle states. |
+  | `groups.regular` | `integer` | Groups marked regular in the database, across all lifecycle states. |
+  | `groups.average_members` | `number` | Average number of active memberships without a departure timestamp. Groups with zero active members are included. |
+  | `groups.average_lifetime_days` | `number \| null` | Average days from creation to archive for closed groups with a valid closure timestamp. Supports fractional days. Null if no closure qualifies. |
+  | `groups.average_expense_toman` | `number` | Average of the total regular expenses per group. Only groups with at least one non-deleted regular expense are included. Zero if none qualify. |
+  | `groups.average_storage_bytes` | `number` | Average bytes of non-deleted attachments linked to each group. Includes groups using zero bytes. |
+  | `groups.inactive_last_seven_days` | `integer` | Active groups created at least seven days before calculation with no qualifying activity during the last seven days. |
+
+  Qualifying activity includes recorded changes to expenses, payment receipts, polls, poll votes, checklist items, lucky draws and gallery images. The most recent update or deletion timestamp of those records is used.
+
+  #### Tools
+
+  | Field | Type | Meaning |
+  | --- | --- | --- |
+  | `tools` | `object` | Average number of each tool?s records per non-deleted group. The denominator includes groups with zero records. |
+  | `tools.average_expenses` | `number` | Average count of non-deleted `NORMAL` expenses per group. |
+  | `tools.average_receipts` | `number` | Average count of non-deleted settlement receipts per group, across all receipt statuses. |
+  | `tools.average_polls` | `number` | Average count of non-deleted polls per group. |
+  | `tools.average_lucky_draws` | `number` | Average count of non-deleted lucky draws per group. |
+
+  #### Wallets and premium
+
+  | Field | Type | Meaning |
+  | --- | --- | --- |
+  | `wallets` | `object` | Wallet balances, package sales and initial premium purchase averages. |
+  | `wallets.remaining_tokens` | `integer` | Sum of current wallet balances of non-deleted accounts, in tokens. |
+  | `wallets.best_selling_package` | `object \| null` | Fixed package with the greatest number of successful purchases. Package ID breaks a tie in ascending order. Null when there are no successful fixed-package purchases. |
+  | `wallets.best_selling_package.package_id` | `string` | Stored package identifier, such as `TOKEN_50`. |
+  | `wallets.best_selling_package.token_amount` | `integer` | Token quantity sold for the package. If quantities differ across purchases sharing a package ID, the highest recorded quantity is returned. |
+  | `wallets.best_selling_package.sales` | `integer` | Number of successfully completed purchases for the package. |
+  | `wallets.average_premium_members` | `number \| null` | Average member capacity bought in successful first premium purchases. Null if no such purchase exists. |
+  | `wallets.average_premium_days` | `number \| null` | Average number of days bought in successful first premium purchases. Null if no such purchase exists. |
+  | `wallets.average_premium_storage_bytes` | `number \| null` | Average additional storage bytes bought in successful first premium purchases. Null if no such purchase exists. |
+
+  #### Support reports
+
+  | Field | Type | Meaning |
+  | --- | --- | --- |
+  | `reports` | `object` | Current figures for non-deleted support reports. |
+  | `reports.open` | `integer` | Reports currently in `PENDING` or `UNDER_REVIEW`. |
+  | `reports.average_response_hours` | `number \| null` | Average elapsed hours from creation to final resolution for reports with valid timestamps. Final statuses are listed above. Null when no report qualifies. |
+
+  ### Frontend display and empty results
+
+  Use `users.total` when displaying percentages of users. Use `groups.total` for lifecycle and plan percentages and `groups.active` for the inactivity percentage. Show zero or an empty chart if the denominator is zero. Format storage in the unit shown in the UI and preserve fractional days, hours and averages until display. Empty populations return zero counts and zero-valued group and tool averages. Display missing nullable values as unavailable.
+
+  ### Cache and retries
+
+  Responses served by the handler include `Cache-Control: no-store`. The server reuses a Redis snapshot for five minutes. It can return a cached result up to 30 minutes old during a concurrent refresh or if a refresh fails. Read `data.calculated_at` for the result?s age. If the server cannot provide a snapshot, it returns `503` with `Retry-After: 5`.
+
+  ## Errors
+
+  | HTTP | code | error | When it happens |
+  | --- | --- | --- | --- |
+  | 401 | `MISSING_TOKEN` | authorization token is missing | The Authorization header is absent or does not use a valid Bearer format. |
+  | 401 | `TOKEN_INVALID` | authorization token is invalid | The JWT is invalid or a refresh token was passed as an access token. |
+  | 401 | `TOKEN_EXPIRED` | authorization token has expired | The access token has expired. Refresh the session or sign in again. |
+  | 401 | `TOKEN_REVOKED` | authorization token has been revoked | The session was revoked, the token predates a block, or the caller account was deleted. |
+  | 403 | `USER_INACTIVE` | user account is deactivated | The caller account is inactive. |
+  | 403 | `FORBIDDEN_ROLE` | you do not have permission to access this resource | The caller lacks the system ADMIN role. |
+  | 500 | `INTERNAL_SERVER_ERROR` | an internal server error occurred | Account or token verification could not complete because an authentication dependency failed. |
+  | 503 | `ADMIN_STATISTICS_UNAVAILABLE` | statistics are temporarily unavailable, please retry | The backend could not serve a usable snapshot. This can happen during a concurrent first calculation or when Redis or the statistics query fails. |
+
+  ### `403 FORBIDDEN_ROLE` example
+
+  ```json
+  {
+    "success": false,
+    "code": "FORBIDDEN_ROLE",
+    "error": "you do not have permission to access this resource"
+  }
+  ```
+}
