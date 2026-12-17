@@ -1,7 +1,7 @@
 -- +goose Up
 CREATE TYPE notification_platform AS ENUM (
-    'websocket',
-    'telegram'
+    'WEBSOCKET',
+    'TELEGRAM'
 );
 
 CREATE TABLE user_notification_preferences (

@@ -4,8 +4,8 @@ package enum
 type NotificationPlatform string
 
 const (
-	NotificationPlatformWebSocket NotificationPlatform = "websocket"
-	NotificationPlatformTelegram  NotificationPlatform = "telegram"
+	NotificationPlatformWebSocket NotificationPlatform = "WEBSOCKET"
+	NotificationPlatformTelegram  NotificationPlatform = "TELEGRAM"
 )
 
 // IsValid reports whether the platform is a supported notification delivery channel.
