@@ -12,9 +12,12 @@ var (
 	ErrDomainUserPhoneAlreadyExists = errors.New("user phone already exists")
 	ErrDomainUserInactive           = errors.New("user account is inactive")
 
-	ErrDomainFriendCodeInvalid      = errors.New("friend code is invalid")
-	ErrDomainAdminSelfRoleForbidden = errors.New("administrators cannot change their own role")
-	ErrDomainUserCardNumberInvalid  = errors.New("card number is invalid")
+	ErrDomainFriendCodeInvalid          = errors.New("friend code is invalid")
+	ErrDomainAdminSelfRoleForbidden     = errors.New("administrators cannot change their own role")
+	ErrDomainUserCardNumberInvalid      = errors.New("card number is invalid")
+	ErrDomainTelegramLinkCodeInvalid    = errors.New("telegram link code is invalid or expired")
+	ErrDomainTelegramAlreadyLinkedOther = errors.New("telegram account is already linked to another user")
+	ErrDomainUserAlreadyLinkedOtherTG   = errors.New("user is already linked to another telegram account")
 )
 
 // User
@@ -40,3 +43,24 @@ var ErrAdminSelfRoleChange = &AppError{
 	HTTPStatus: http.StatusForbidden,
 	Err:        ErrDomainAdminSelfRoleForbidden,
 }
+
+var (
+	ErrTelegramLinkCodeInvalid = &AppError{
+		Code:       "TELEGRAM_LINK_CODE_INVALID",
+		Message:    "telegram link code is invalid or expired",
+		HTTPStatus: http.StatusBadRequest,
+		Err:        ErrDomainTelegramLinkCodeInvalid,
+	}
+	ErrTelegramAlreadyLinkedToOtherUser = &AppError{
+		Code:       "TELEGRAM_ALREADY_LINKED_TO_OTHER_USER",
+		Message:    "this telegram account is already linked to another user",
+		HTTPStatus: http.StatusConflict,
+		Err:        ErrDomainTelegramAlreadyLinkedOther,
+	}
+	ErrUserAlreadyLinkedToOtherTelegram = &AppError{
+		Code:       "USER_ALREADY_LINKED_TO_OTHER_TELEGRAM",
+		Message:    "your account is already linked to another telegram account; unlink it first",
+		HTTPStatus: http.StatusConflict,
+		Err:        ErrDomainUserAlreadyLinkedOtherTG,
+	}
+)

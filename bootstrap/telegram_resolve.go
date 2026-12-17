@@ -17,6 +17,8 @@ const (
 type ResolvedTelegram struct {
 	Enabled            bool
 	BotToken           string `json:"-"`
+	BotUsername        string
+	LinkCodeTTL        time.Duration
 	UpdateMode         string
 	PollTimeout        time.Duration
 	BotWorkers         int
@@ -93,6 +95,8 @@ func (c *Config) ResolveTelegram() (ResolvedTelegram, error) {
 	return ResolvedTelegram{
 		Enabled:            enabled,
 		BotToken:           botToken,
+		BotUsername:        strings.TrimPrefix(strings.TrimSpace(env.BotUsername), "@"),
+		LinkCodeTTL:        pickPositive(env.LinkCodeTTL, pickPositive(def.DefaultLinkCodeTTL, 5*time.Minute)),
 		UpdateMode:         mode,
 		PollTimeout:        pickPositive(env.PollTimeout, pickPositive(def.DefaultPollTimeout, 30*time.Second)),
 		BotWorkers:         pickPositive(env.BotWorkers, pickPositive(def.DefaultBotWorkers, 4)),

@@ -85,6 +85,12 @@ type UserRepository interface {
 	// UpdateWallet adds delta (positive or negative) to user's wallet atomically.
 	UpdateWallet(ctx context.Context, userID int64, delta int64) error
 
+	// UpdateTelegramIDs sets telegram_user_id and telegram_chat_id for a user.
+	UpdateTelegramIDs(ctx context.Context, userID, telegramUserID, telegramChatID int64) error
+
+	// ClearTelegramIDs removes telegram_user_id and telegram_chat_id from a user.
+	ClearTelegramIDs(ctx context.Context, userID int64) error
+
 	// DeleteByID performs a soft delete on a user record.
 	DeleteByID(ctx context.Context, id int64) error
 
