@@ -102,8 +102,8 @@ func TestTelegramSubscriber_AllowlistAndNonFatalDispatch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RegisterTelegramSubscribers() unexpected error: %v", err)
 	}
-	if len(subs) != 8 {
-		t.Fatalf("expected 8 Telegram subscriptions, got %d", len(subs))
+	if len(subs) != 9 {
+		t.Fatalf("expected 9 Telegram subscriptions, got %d", len(subs))
 	}
 	if err := bus.Validate(); err != nil {
 		t.Fatalf("bus.Validate() unexpected error: %v", err)
@@ -114,9 +114,10 @@ func TestTelegramSubscriber_AllowlistAndNonFatalDispatch(t *testing.T) {
 	reporterID := int64(55)
 
 	if err := bus.Publish(ctx,
-		// Enabled Telegram events (8 total): 1, 2, 6, 7, 8, 9, 10, 16
+		// Enabled Telegram events (9 total): 1, 2, 6, 7, 8, 9, 10, 11, 16
 		event.FriendRequestSent{BaseEvent: event.BaseEvent{At: now}, RequestID: 1, RequesterUserID: 1, ReceiverUserID: 2},
 		event.FriendRequestResponded{BaseEvent: event.BaseEvent{At: now}, RequestID: 1, RequesterUserID: 1, ResponderUserID: 2, Status: enum.FriendshipStatusAccepted},
+		event.GroupInviteSent{BaseEvent: event.BaseEvent{At: now}, InviteID: 11, GroupID: 10, SenderUserID: 1, RecipientUserID: 2},
 		event.GroupAnnouncementCreated{BaseEvent: event.BaseEvent{At: now}, GroupID: 10, GroupTitle: "Shiraz Trip", OwnerUserID: 1, OwnerName: "Group Owner", RecipientUserIDs: []int64{2, 3}, Title: "Notice", Message: "Pack warm clothes"},
 		event.SettlementCreated{BaseEvent: event.BaseEvent{At: now}, SettlementID: 9, GroupID: 10, FromUserID: 1, ToUserID: 2, AmountToman: 50000},
 		event.SettlementDebtReminderDue{BaseEvent: event.BaseEvent{At: now}, GroupID: 10, GroupTitle: "Shiraz Trip", DebtorUserID: 1, AmountToman: 50000, DeadlineAt: &deadline},
@@ -125,7 +126,6 @@ func TestTelegramSubscriber_AllowlistAndNonFatalDispatch(t *testing.T) {
 		event.AdminReportReviewed{BaseEvent: event.BaseEvent{At: now}, ReportID: 4, ReporterUserID: &reporterID, ReviewerUserID: 99, Status: enum.ReportStatusResolved, Reason: enum.ReportReasonSpam, Response: "Handled"},
 
 		// Unselected events (must NOT trigger Telegram)
-		event.GroupInviteSent{BaseEvent: event.BaseEvent{At: now}, InviteID: 11, GroupID: 10, SenderUserID: 1, RecipientUserID: 2},
 		event.GroupMemberJoined{BaseEvent: event.BaseEvent{At: now}, GroupID: 10, UserID: 2},
 		event.GroupMemberLeft{BaseEvent: event.BaseEvent{At: now}, GroupID: 10, ActorUserID: 1, TargetUserID: 2, Reason: "left"},
 		event.PollClosed{BaseEvent: event.BaseEvent{At: now}, PollID: 3, GroupID: 10, ClosedByUserID: 1, TotalVotes: 1},
@@ -141,6 +141,7 @@ func TestTelegramSubscriber_AllowlistAndNonFatalDispatch(t *testing.T) {
 	wantEvents := map[payload.NotificationEvent]bool{
 		payload.NotificationEventFriendRequestReceived:    false,
 		payload.NotificationEventFriendRequestResponded:   false,
+		payload.NotificationEventGroupInviteReceived:      false,
 		payload.NotificationEventGroupAnnouncement:        false,
 		payload.NotificationEventSettlementPaid:           false,
 		payload.NotificationEventSettlementDebtReminder:   false,
@@ -155,6 +156,12 @@ func TestTelegramSubscriber_AllowlistAndNonFatalDispatch(t *testing.T) {
 	for _, call := range tgNotif.calls {
 		if _, allowed := wantEvents[call.event]; !allowed {
 			t.Fatalf("unexpected non-selected event forwarded to Telegram: %s", call.event)
+		}
+		if call.event == payload.NotificationEventGroupInviteReceived {
+			d, ok := call.data.(payload.GroupInviteReceivedData)
+			if !ok || d.InviteID != 11 || d.GroupName != "Shiraz Trip" || d.SenderName != "Ali" {
+				t.Fatalf("unexpected GroupInviteReceivedData: %+v", call.data)
+			}
 		}
 		if call.event == payload.NotificationEventGroupAnnouncement && !reflect.DeepEqual(call.recipientUserIDs, []int64{2, 3}) {
 			t.Fatalf("expected GroupAnnouncement to preserve non-owner recipients [2 3], got %v", call.recipientUserIDs)

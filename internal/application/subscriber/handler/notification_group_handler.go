@@ -10,23 +10,16 @@ import (
 )
 
 func (h *notificationHandler) OnGroupInviteSent(ctx context.Context, ev event.GroupInviteSent) error {
-	groupTitle := ev.GroupTitle
-	if groupTitle == "" {
-		groupTitle = h.resolver.resolveGroupTitle(ctx, ev.GroupID)
-	}
-	senderName, senderAvatarID := h.resolver.resolveUserProfile(ctx, ev.SenderUserID)
-
 	groupID := ev.GroupID
 	senderID := ev.SenderUserID
-	return h.notifSvc.DispatchToUser(ctx, ev.RecipientUserID, &senderID, &groupID, payload.NotificationEventGroupInviteReceived, payload.GroupInviteReceivedData{
-		InviteID:       ev.InviteID,
-		GroupID:        ev.GroupID,
-		GroupName:      groupTitle,
-		SenderID:       strconv.FormatInt(ev.SenderUserID, 10),
-		SenderName:     senderName,
-		SenderAvatarID: senderAvatarID,
-		InvitedAt:      ev.OccurredAt(),
-	})
+	return h.notifSvc.DispatchToUser(
+		ctx,
+		ev.RecipientUserID,
+		&senderID,
+		&groupID,
+		payload.NotificationEventGroupInviteReceived,
+		h.resolver.resolveGroupInviteReceivedData(ctx, ev),
+	)
 }
 
 func (h *notificationHandler) OnGroupMemberJoined(ctx context.Context, ev event.GroupMemberJoined) error {
