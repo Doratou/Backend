@@ -1,0 +1,13 @@
+👤 <b>پروفایل حساب دوراتو</b>
+
+• نام: <b>{{orDefault .Name "کاربر دوراتو"}}</b>
+{{- if .Username}}
+• نام کاربری: <code>@{{.Username}}</code>
+{{- end}}
+{{- if .Email}}
+• ایمیل: <code>{{.Email}}</code>
+{{- end}}
+• وضعیت اتصال تلگرام: <b>متصل ✅</b>
+{{- if .LinkedAt}}
+• تاریخ اتصال: <code>{{.LinkedAt}}</code>
+{{- end}}

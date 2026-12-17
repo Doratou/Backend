@@ -56,21 +56,77 @@ func TestResolveTelegram_Validation(t *testing.T) {
 		{
 			name: "enabled polling with token succeeds",
 			env: TelegramConfig{
-				Enabled:    boolPtr(true),
-				BotToken:   "dummy-bot-token",
-				UpdateMode: "POLLING",
+				Enabled:         boolPtr(true),
+				BotToken:        "dummy-bot-token",
+				UpdateMode:      "POLLING",
+				SupportUsername: "@NOT_SET_IN_ENV",
+				SupportEmail:    "not-set@example.com",
+				MaramURL:        "https://www.varzesh3.com",
+				WebBaseURL:      "http://localhost:3000/",
 			},
 			wantErr: false,
 			check: func(t *testing.T, r ResolvedTelegram) {
 				if r.UpdateMode != TelegramUpdateModePolling {
 					t.Errorf("expected normalized polling mode, got %q", r.UpdateMode)
 				}
+				if r.WebBaseURL != "http://localhost:3000" {
+					t.Errorf("expected trimmed WebBaseURL, got %q", r.WebBaseURL)
+				}
 			},
 		},
 		{
 			name: "enabled without token fails",
 			env: TelegramConfig{
-				Enabled: boolPtr(true),
+				Enabled:         boolPtr(true),
+				SupportUsername: "@NOT_SET_IN_ENV",
+				SupportEmail:    "not-set@example.com",
+				MaramURL:        "https://www.varzesh3.com",
+				WebBaseURL:      "http://localhost:3000",
+			},
+			wantErr: true,
+		},
+		{
+			name: "enabled without support username fails",
+			env: TelegramConfig{
+				Enabled:      boolPtr(true),
+				BotToken:     "dummy-bot-token",
+				SupportEmail: "not-set@example.com",
+				MaramURL:     "https://www.varzesh3.com",
+				WebBaseURL:   "http://localhost:3000",
+			},
+			wantErr: true,
+		},
+		{
+			name: "enabled without support email fails",
+			env: TelegramConfig{
+				Enabled:         boolPtr(true),
+				BotToken:        "dummy-bot-token",
+				SupportUsername: "@NOT_SET_IN_ENV",
+				MaramURL:        "https://www.varzesh3.com",
+				WebBaseURL:      "http://localhost:3000",
+			},
+			wantErr: true,
+		},
+		{
+			name: "enabled with invalid maram url fails",
+			env: TelegramConfig{
+				Enabled:         boolPtr(true),
+				BotToken:        "dummy-bot-token",
+				SupportUsername: "@NOT_SET_IN_ENV",
+				SupportEmail:    "not-set@example.com",
+				MaramURL:        "not-a-url",
+				WebBaseURL:      "http://localhost:3000",
+			},
+			wantErr: true,
+		},
+		{
+			name: "enabled without web base url fails",
+			env: TelegramConfig{
+				Enabled:         boolPtr(true),
+				BotToken:        "dummy-bot-token",
+				SupportUsername: "@NOT_SET_IN_ENV",
+				SupportEmail:    "not-set@example.com",
+				MaramURL:        "https://www.varzesh3.com",
 			},
 			wantErr: true,
 		},
@@ -90,6 +146,10 @@ func TestResolveTelegram_Validation(t *testing.T) {
 				WebhookURL:        "https://bot.example.com/telegram/webhook",
 				WebhookPath:       "telegram/webhook",
 				WebhookSetOnStart: boolPtr(true),
+				SupportUsername:   "@NOT_SET_IN_ENV",
+				SupportEmail:      "not-set@example.com",
+				MaramURL:          "https://www.varzesh3.com",
+				WebBaseURL:        "http://localhost:3000",
 			},
 			wantErr: false,
 			check: func(t *testing.T, r ResolvedTelegram) {
@@ -106,6 +166,10 @@ func TestResolveTelegram_Validation(t *testing.T) {
 				UpdateMode:        "webhook",
 				WebhookURL:        "http://bot.example.com/telegram/webhook",
 				WebhookSetOnStart: boolPtr(true),
+				SupportUsername:   "@NOT_SET_IN_ENV",
+				SupportEmail:      "not-set@example.com",
+				MaramURL:          "https://www.varzesh3.com",
+				WebBaseURL:        "http://localhost:3000",
 			},
 			wantErr: true,
 		},
@@ -116,6 +180,10 @@ func TestResolveTelegram_Validation(t *testing.T) {
 				BotToken:          "dummy-bot-token",
 				UpdateMode:        "webhook",
 				WebhookSetOnStart: boolPtr(false),
+				SupportUsername:   "@NOT_SET_IN_ENV",
+				SupportEmail:      "not-set@example.com",
+				MaramURL:          "https://www.varzesh3.com",
+				WebBaseURL:        "http://localhost:3000",
 			},
 			wantErr: false,
 		},

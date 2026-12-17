@@ -59,6 +59,10 @@ type TelegramConfig struct {
 	WebhookPath        string        `mapstructure:"TELEGRAM_WEBHOOK_PATH"`
 	WebhookSecretToken string        `mapstructure:"TELEGRAM_WEBHOOK_SECRET_TOKEN" json:"-"`
 	WebhookSetOnStart  *bool         `mapstructure:"TELEGRAM_WEBHOOK_SET_ON_START"`
+	SupportUsername    string        `mapstructure:"TELEGRAM_SUPPORT_USERNAME"`
+	SupportEmail       string        `mapstructure:"TELEGRAM_SUPPORT_EMAIL"`
+	MaramURL           string        `mapstructure:"TELEGRAM_MARAM_URL"`
+	WebBaseURL         string        `mapstructure:"TELEGRAM_WEB_BASE_URL"`
 }
 
 type WalletConfig struct {
