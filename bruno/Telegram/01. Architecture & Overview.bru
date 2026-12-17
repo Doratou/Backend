@@ -123,17 +123,25 @@ docs {
 
   ---
 
-  ## 5. Initial v1 Bot Commands (Baseline)
+  ## 5. v1 Bot Commands, Persistent Menu & Interactive Callbacks
 
-  Inbound updates are routed through `internal/presentation/telegram/` (`middleware` + `v1/handler` + `v1/router`):
+  Inbound updates are routed through `internal/presentation/telegram/` (`middleware` + `v1/handler` + `v1/router`), with all Persian HTML messages rendered from embedded templates (`internal/infrastructure/telegram/templates/`):
 
-  | Command / Callback | Behavior |
+  | Command / Menu / Callback | Behavior |
   | --- | --- |
-  | `/start` | Greets the user, or consumes `<otp_code>` from deep links (`/start <otp_code>`) to link `telegram_user_id` and `telegram_chat_id`. |
+  | `/start` | Greets linked/unlinked users with a visual welcome, attaches the persistent bottom Reply Keyboard, or consumes `<otp_code>` from deep links (`/start <otp_code>`). |
   | `/link <otp_code>` | Manual fallback command (also supports `/link<otp_code>` without space) to link an account using a one-time code. |
-  | `/help` | Lists available v1 bot commands. |
-  | `/ping` | Reports active `TELEGRAM_UPDATE_MODE` and live PostgreSQL / Redis connectivity. |
-  | `/me` | Looks up the user by `telegram_user_id` and displays linked status and minimal account details if linked. |
+  | `/profile` (`/me`, `👤 پروفایل من`) | Displays linked Doratou profile details (name, `@username`, email). |
+  | `/settings` (`🔔 تنظیمات اعلان‌ها`) | Shows the 5 toggleable Telegram notification events as colored green/red inline buttons (`cfg:toggle:<event>`) that toggle and edit the message in place. |
+  | `/unlink` (`🔌 قطع اتصال`) | Prompts two-step inline confirmation (`unlink:confirm` / `unlink:cancel`) to unlink Telegram from the Doratou account. |
+  | `/support` (`🛟 پشتیبانی`) | Displays support Telegram `@username` and email configured via `TELEGRAM_SUPPORT_USERNAME` and `TELEGRAM_SUPPORT_EMAIL`. |
+  | `/maram` (`☕ مرام و معرفت`) | Displays appreciation message and support link configured via `TELEGRAM_MARAM_URL`. |
+  | `/help` (`❓ راهنما`) | Lists available v1 bot commands. |
+  | `/ping` | Reports simple bot health status (`همه‌چی روبه‌راهه ✅`). |
+  | `fr:accept:<id>` / `fr:reject:<id>` | One-click colored Accept/Reject buttons under `friend_request.received` notifications; updates the message in place and publishes `FriendRequestResponded`. |
+  | `gi:accept:<id>` / `gi:reject:<id>` | One-click colored Accept/Reject buttons under `group.invite_received` notifications; updates the message in place and publishes `GroupMemberJoined`. |
+
+  > On every startup, `cmd/telegram` calls `SetMyCommands` so Telegram's `/` command menu stays synced automatically. Also, when `TELEGRAM_ENABLED=true`, `.env` must provide `TELEGRAM_SUPPORT_USERNAME`, `TELEGRAM_SUPPORT_EMAIL`, `TELEGRAM_MARAM_URL`, and `TELEGRAM_WEB_BASE_URL` (no code-level defaults).
 
   ---
 
