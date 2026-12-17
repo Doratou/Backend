@@ -13,69 +13,126 @@ func TestRenderer_CommandTemplates(t *testing.T) {
 
 	cases := []struct {
 		name     string
-		template string
-		data     any
+		data     CommandTemplateData
 		contains []string
 	}{
 		{
-			name:     "start_linked escapes HTML",
-			template: "start_linked.html",
-			data: map[string]any{
-				"DisplayName": "Matin <Admin>",
-				"WebBaseURL":  "https://doratou.ir",
+			name: "start_linked escapes HTML",
+			data: StartLinkedData{
+				DisplayName: "Matin <Admin>",
+				WebBaseURL:  "https://doratou.ir",
 			},
 			contains: []string{"Matin &lt;Admin&gt;", "https://doratou.ir"},
 		},
 		{
 			name:     "start_unlinked",
-			template: "start_unlinked.html",
-			data:     map[string]any{"WebBaseURL": "http://localhost:3000"},
+			data:     StartUnlinkedData{WebBaseURL: "http://localhost:3000"},
 			contains: []string{"/link 123456", "http://localhost:3000"},
 		},
 		{
-			name:     "support",
-			template: "support.html",
-			data: map[string]any{
-				"SupportUsername": "@NOT_SET_IN_ENV",
-				"SupportEmail":    "not-set@example.com",
+			name:     "link_prompt",
+			data:     LinkPromptData{},
+			contains: []string{"/link 123456"},
+		},
+		{
+			name:     "link_success",
+			data:     LinkSuccessData{DisplayName: "Matin"},
+			contains: []string{"Matin", "/settings"},
+		},
+		{
+			name:     "link_error",
+			data:     LinkErrorData{Message: "کد منقضی شده"},
+			contains: []string{"کد منقضی شده"},
+		},
+		{
+			name: "profile_linked",
+			data: ProfileLinkedData{
+				Name:     "Matin",
+				Username: "matin",
+				Email:    "m@example.com",
+				LinkedAt: "2026-12-17",
+			},
+			contains: []string{"Matin", "@matin", "m@example.com", "2026-12-17"},
+		},
+		{
+			name:     "profile_unlinked",
+			data:     ProfileUnlinkedData{},
+			contains: []string{"متصل نیست"},
+		},
+		{
+			name:     "settings",
+			data:     SettingsData{},
+			contains: []string{"تنظیمات اعلان‌های تلگرام"},
+		},
+		{
+			name:     "unlink_confirm",
+			data:     UnlinkConfirmData{},
+			contains: []string{"قطع اتصال"},
+		},
+		{
+			name:     "unlink_success",
+			data:     UnlinkSuccessData{},
+			contains: []string{"قطع شد"},
+		},
+		{
+			name:     "unlink_cancelled",
+			data:     UnlinkCancelledData{},
+			contains: []string{"لغو شد"},
+		},
+		{
+			name: "support",
+			data: SupportData{
+				SupportUsername: "@NOT_SET_IN_ENV",
+				SupportEmail:    "not-set@example.com",
 			},
 			contains: []string{"@NOT_SET_IN_ENV", "not-set@example.com"},
 		},
 		{
 			name:     "maram",
-			template: "maram.html",
-			data:     map[string]any{"MaramURL": "https://www.varzesh3.com"},
+			data:     MaramData{MaramURL: "https://www.varzesh3.com"},
 			contains: []string{"مرام و معرفت", "https://www.varzesh3.com"},
 		},
 		{
+			name:     "help",
+			data:     HelpData{},
+			contains: []string{"/settings", "/maram"},
+		},
+		{
 			name:     "ping",
-			template: "ping.html",
-			data:     nil,
+			data:     PingData{},
 			contains: []string{"همه‌چی روبه‌راهه"},
 		},
 		{
+			name:     "fallback_private",
+			data:     FallbackPrivateData{},
+			contains: []string{"/help"},
+		},
+		{
 			name:     "action_friend_result accepted",
-			template: "action_friend_result.html",
-			data:     map[string]any{"Accepted": true, "SenderName": "Sara"},
+			data:     FriendActionResultData{Accepted: true, SenderName: "Sara"},
 			contains: []string{"پذیرفته شد", "Sara"},
 		},
 		{
 			name:     "action_invite_result rejected",
-			template: "action_invite_result.html",
-			data:     map[string]any{"Accepted": false, "GroupName": "شمال"},
+			data:     InviteActionResultData{Accepted: false, GroupName: "شمال"},
 			contains: []string{"رد شد", "شمال"},
+		},
+		{
+			name:     "action_error",
+			data:     ActionErrorData{Message: "درخواست یافت نشد"},
+			contains: []string{"درخواست یافت نشد"},
 		},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			out, err := r.RenderCommand(tc.template, tc.data)
+			out, err := r.RenderCommand(tc.data)
 			if err != nil {
-				t.Fatalf("RenderCommand(%q) error: %v", tc.template, err)
+				t.Fatalf("RenderCommand(%q) error: %v", tc.name, err)
 			}
 			for _, want := range tc.contains {
 				if !strings.Contains(out, want) {
-					t.Errorf("RenderCommand(%q) = %q, want substring %q", tc.template, out, want)
+					t.Errorf("RenderCommand(%q) = %q, want substring %q", tc.name, out, want)
 				}
 			}
 		})

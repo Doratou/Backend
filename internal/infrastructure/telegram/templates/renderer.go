@@ -55,11 +55,16 @@ func MustNewRenderer() *Renderer {
 	return r
 }
 
-// RenderCommand renders a template from commands/<name> and truncates safely to Telegram's rune limit.
-func (r *Renderer) RenderCommand(name string, data any) (string, error) {
+// RenderCommand renders a typed CommandTemplateData using its embedded commands/<name> template
+// and truncates safely to Telegram's rune limit.
+func (r *Renderer) RenderCommand(data CommandTemplateData) (string, error) {
 	if r == nil || r.commands == nil {
 		return "", fmt.Errorf("telegram templates: command renderer is not initialized")
 	}
+	if data == nil {
+		return "", fmt.Errorf("telegram templates: command template data is nil")
+	}
+	name := data.TemplateName()
 	var buf bytes.Buffer
 	if err := r.commands.ExecuteTemplate(&buf, name, data); err != nil {
 		return "", fmt.Errorf("telegram templates: execute command %q: %w", name, err)
