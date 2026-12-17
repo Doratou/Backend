@@ -357,6 +357,8 @@ func main() {
 
 	telegramNotificationService := service.NewTelegramNotificationService(rmqPublisher)
 
+	notificationPreferenceRepo := postgresRepo.NewNotificationPreferenceRepository(postgresDB)
+
 	notificationService := service.NewNotificationService(
 		notificationRepo,
 		groupRepo,
@@ -367,6 +369,7 @@ func main() {
 			StandardTTL:    cfg.Environment.Notification.StandardTTL,
 			NormalTTL:      cfg.Environment.Notification.NormalTTL,
 			EventPublisher: eventBus,
+			PreferenceRepo: notificationPreferenceRepo,
 		},
 	)
 

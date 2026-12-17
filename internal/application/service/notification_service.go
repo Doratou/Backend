@@ -24,10 +24,12 @@ type NotificationServiceConfig struct {
 	StandardTTL    time.Duration
 	NormalTTL      time.Duration
 	EventPublisher event.Publisher
+	PreferenceRepo domain_repo.NotificationPreferenceRepository
 }
 
 type notificationService struct {
 	repo      domain_repo.NotificationRepository
+	prefRepo  domain_repo.NotificationPreferenceRepository
 	groupRepo domain_repo.GroupRepository
 	dbTrx     database.TrxManager
 	wsPub     domain_ws.Publisher
@@ -55,6 +57,7 @@ func NewNotificationService(
 	event.Register(cfg.EventPublisher, event.GroupAnnouncementCreated{})
 	return &notificationService{
 		repo:      repo,
+		prefRepo:  cfg.PreferenceRepo,
 		groupRepo: groupRepo,
 		dbTrx:     dbTrx,
 		wsPub:     wsPub,
