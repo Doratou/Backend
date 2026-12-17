@@ -90,7 +90,7 @@ func (r *notificationPreferenceRepository) ListByUser(
 		return nil, exception.ErrBadRequest
 	}
 
-	q := r.getDB(ctx).Where("user_id = ?", userID)
+	q := r.getDB(ctx).Unscoped().Where("user_id = ?", userID)
 	if platform != nil {
 		q = q.Where("platform = ?", *platform)
 	}
@@ -161,6 +161,7 @@ func (r *notificationPreferenceRepository) DeleteByUserPlatformEvent(
 		return exception.ErrBadRequest
 	}
 	res := r.getDB(ctx).
+		Unscoped().
 		Where("user_id = ? AND platform = ? AND event = ?", userID, platform, event).
 		Delete(&entity.UserNotificationPreference{})
 	if res.Error != nil {
@@ -184,7 +185,7 @@ func (r *notificationPreferenceRepository) DeleteByUser(
 		return exception.ErrBadRequest
 	}
 
-	q := r.getDB(ctx).Where("user_id = ?", userID)
+	q := r.getDB(ctx).Unscoped().Where("user_id = ?", userID)
 	if platform != nil {
 		q = q.Where("platform = ?", *platform)
 	}
