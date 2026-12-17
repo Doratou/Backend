@@ -1,0 +1,76 @@
+meta {
+  name: 10. Create Notification Preference
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/api/v1/notifications/preferences
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "platform": "{{prefPlatform}}",
+    "event": "{{prefEvent}}",
+    "enabled": false
+  }
+}
+
+vars:pre-request {
+  prefPlatform: TELEGRAM
+  prefEvent: group.invite_received
+}
+
+docs {
+  # Create Notification Preference
+
+  **Method:** `POST`
+  **Endpoint:** `/api/v1/notifications/preferences`
+  **Auth:** Required
+
+  ## Description
+
+  Creates an explicit per-user delivery preference override for a toggleable `(platform, event)` pair.
+  Toggleable events default to `enabled: true` when no row exists; creating an override fails with `409 Conflict` if one already exists for the same `(user_id, platform, event)`.
+
+  Use the **Vars** tab (`prefPlatform`, `prefEvent`) to switch target platform/event easily.
+
+  ## Configurable `platform` & `event` Values
+
+  - **`WEBSOCKET` toggleable (12):**
+    `friend_request.received`, `friend_request.responded`, `poll.created`, `poll.closed`, `draw.created`, `draw.result`, `checklist.updated`, `admin_report.answered`, `group.member_joined`, `group.member_left`, `group.invite_received`, `hamyar.trip_suggestion_ready`
+  - **`TELEGRAM` toggleable (5):**
+    `friend_request.received`, `friend_request.responded`, `poll.created`, `admin_report.answered`, `group.invite_received`
+  - **Mandatory (cannot be modified — returns `400`):**
+    `settlement.paid`, `settlement.debt_reminder`, `settlement.review_reminder`, `group.announcement`, `token.price_updated` (WebSocket only)
+
+  ## Response
+
+  **`201 Created`**
+  ```json
+  {
+    "success": true,
+    "data": {
+      "id": 1,
+      "platform": "TELEGRAM",
+      "event": "group.invite_received",
+      "enabled": false,
+      "toggleable": true,
+      "mandatory": false,
+      "is_default": false,
+      "updated_at": "2026-12-17T16:50:00Z"
+    }
+  }
+  ```
+
+  ## Errors
+
+  - `400 Bad Request` — Invalid enum/event, unsupported event on `platform`, or mandatory event (`NOTIFICATION_PREFERENCE_UNSUPPORTED` / `NOTIFICATION_PREFERENCE_MANDATORY`)
+  - `409 Conflict` — Override already exists (`NOTIFICATION_PREFERENCE_ALREADY_EXISTS`)
+}

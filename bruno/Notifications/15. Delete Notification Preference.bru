@@ -1,0 +1,56 @@
+meta {
+  name: 15. Delete Notification Preference
+  type: http
+  seq: 15
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/notifications/preferences/:prefPlatform/:prefEvent
+  body: none
+  auth: bearer
+}
+
+params:path {
+  prefPlatform: {{prefPlatform}}
+  prefEvent: {{prefEvent}}
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+vars:pre-request {
+  prefPlatform: TELEGRAM
+  prefEvent: group.invite_received
+}
+
+docs {
+  # Delete Notification Preference
+  
+  **Method:** `DELETE`
+  **Endpoint:** `/api/v1/notifications/preferences/:platform/:event`
+  **Auth:** Required
+  
+  ## Description
+  
+  Deletes a stored preference override for `(platform, event)`, restoring the default (`enabled: true`). Returns `404 Not Found` if no custom override exists for that key, or `400 Bad Request` if the event is mandatory or unsupported.
+  
+  Use the **Vars** tab (`prefPlatform`, `prefEvent`) to select which `(platform, event)` override to delete.
+  
+  ## Toggleable Events
+  
+  - **`WEBSOCKET` (12):** `friend_request.received`, `friend_request.responded`, `poll.created`, `poll.closed`, `draw.created`, `draw.result`, `checklist.updated`, `admin_report.answered`, `group.member_joined`, `group.member_left`, `group.invite_received`, `hamyar.trip_suggestion_ready`
+  - **`TELEGRAM` (5):** `friend_request.received`, `friend_request.responded`, `poll.created`, `admin_report.answered`, `group.invite_received`
+  
+  ## Response
+  
+  **`200 OK`**
+  ```json
+  {
+    "success": true,
+    "data": {
+      "deleted": true
+    }
+  }
+  ```
+}

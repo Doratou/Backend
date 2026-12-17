@@ -40,6 +40,24 @@ func (r targetResolver) resolveGroupAnnouncementData(ctx context.Context, ev eve
 	}
 }
 
+func (r targetResolver) resolveGroupInviteReceivedData(ctx context.Context, ev event.GroupInviteSent) payload.GroupInviteReceivedData {
+	groupTitle := ev.GroupTitle
+	if groupTitle == "" {
+		groupTitle = r.resolveGroupTitle(ctx, ev.GroupID)
+	}
+	senderName, senderAvatarID := r.resolveUserProfile(ctx, ev.SenderUserID)
+
+	return payload.GroupInviteReceivedData{
+		InviteID:       ev.InviteID,
+		GroupID:        ev.GroupID,
+		GroupName:      groupTitle,
+		SenderID:       strconv.FormatInt(ev.SenderUserID, 10),
+		SenderName:     senderName,
+		SenderAvatarID: senderAvatarID,
+		InvitedAt:      ev.OccurredAt(),
+	}
+}
+
 func (r targetResolver) resolveGroupTitle(ctx context.Context, groupID int64) string {
 	if r.groupRepo == nil || groupID <= 0 {
 		return ""

@@ -8,18 +8,28 @@ import (
 	"github.com/Doratou/Backend/internal/application/adapter"
 	domain_broker "github.com/Doratou/Backend/internal/domain/broker"
 	"github.com/Doratou/Backend/internal/domain/broker/payload"
+	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/exception"
+	domain_repo "github.com/Doratou/Backend/internal/domain/repository/DB"
 )
 
 type telegramNotificationService struct {
 	brokerPub domain_broker.Publisher
+	userRepo  domain_repo.UserRepository
+	prefRepo  domain_repo.NotificationPreferenceRepository
 }
 
-// NewTelegramNotificationService creates a publisher service for sending Telegram notification events
-// onto RabbitMQ (ex.notifications.direct / rk.telegram).
-func NewTelegramNotificationService(brokerPub domain_broker.Publisher) adapter.TelegramNotificationService {
+// NewTelegramNotificationService creates a publisher service that resolves eligible Telegram recipients
+// and preferences up front before enqueuing messages onto RabbitMQ (ex.notifications.direct / rk.telegram).
+func NewTelegramNotificationService(
+	brokerPub domain_broker.Publisher,
+	userRepo domain_repo.UserRepository,
+	prefRepo domain_repo.NotificationPreferenceRepository,
+) adapter.TelegramNotificationService {
 	return &telegramNotificationService{
 		brokerPub: brokerPub,
+		userRepo:  userRepo,
+		prefRepo:  prefRepo,
 	}
 }
 
@@ -34,7 +44,7 @@ func (s *telegramNotificationService) DispatchToUser(
 	if recipientID <= 0 {
 		return exception.ErrBadRequest
 	}
-	return s.publish(ctx, payload.TargetUsers, []int64{recipientID}, actorID, event, data, opts...)
+	return s.DispatchToUsers(ctx, []int64{recipientID}, actorID, event, data, opts...)
 }
 
 func (s *telegramNotificationService) DispatchToUsers(
@@ -54,7 +64,15 @@ func (s *telegramNotificationService) DispatchToUsers(
 		return exception.ErrBadRequest
 	}
 
-	return s.publish(ctx, payload.TargetUsers, uniqueIDs, actorID, event, data, opts...)
+	if err := s.requireDependencies(); err != nil {
+		return err
+	}
+
+	rawTargets, err := s.userRepo.FindTelegramTargetsByIDs(ctx, uniqueIDs)
+	if err != nil {
+		return err
+	}
+	return s.filterAndPublishTargets(ctx, rawTargets, actorID, event, data, opts...)
 }
 
 func (s *telegramNotificationService) DispatchToGroup(
@@ -69,16 +87,30 @@ func (s *telegramNotificationService) DispatchToGroup(
 	if groupID <= 0 {
 		return exception.ErrBadRequest
 	}
+	if err := s.requireDependencies(); err != nil {
+		return err
+	}
 
+	var rawTargets []domain_repo.UserTelegramTarget
 	if len(recipientUserIDs) > 0 {
 		uniqueIDs, ok := uniquePositiveTargetIDs(recipientUserIDs)
 		if !ok {
 			return exception.ErrBadRequest
 		}
-		return s.publish(ctx, payload.TargetUsers, uniqueIDs, actorID, event, data, opts...)
+		var err error
+		rawTargets, err = s.userRepo.FindTelegramTargetsByIDs(ctx, uniqueIDs)
+		if err != nil {
+			return err
+		}
+	} else {
+		var err error
+		rawTargets, err = s.userRepo.FindTelegramTargetsByGroupIDs(ctx, []int64{groupID})
+		if err != nil {
+			return err
+		}
 	}
 
-	return s.publish(ctx, payload.TargetGroups, []int64{groupID}, actorID, event, data, opts...)
+	return s.filterAndPublishTargets(ctx, rawTargets, actorID, event, data, opts...)
 }
 
 func (s *telegramNotificationService) Broadcast(
@@ -88,13 +120,85 @@ func (s *telegramNotificationService) Broadcast(
 	data any,
 	opts ...domain_broker.PublishOption,
 ) error {
-	return s.publish(ctx, payload.TargetBroadcast, nil, actorID, event, data, opts...)
+	return s.publish(ctx, payload.TargetBroadcast, nil, nil, actorID, event, data, opts...)
+}
+
+func (s *telegramNotificationService) requireDependencies() error {
+	if s.brokerPub == nil {
+		return exception.Wrap(exception.ErrInternal, errors.New("telegram notification broker publisher is not configured"))
+	}
+	if s.userRepo == nil {
+		return exception.Wrap(exception.ErrInternal, errors.New("telegram notification user repository is not configured"))
+	}
+	if s.prefRepo == nil {
+		return exception.Wrap(exception.ErrInternal, errors.New("telegram notification preference repository is not configured"))
+	}
+	return nil
+}
+
+func (s *telegramNotificationService) filterAndPublishTargets(
+	ctx context.Context,
+	rawTargets []domain_repo.UserTelegramTarget,
+	actorID *int64,
+	event payload.NotificationEvent,
+	data any,
+	opts ...domain_broker.PublishOption,
+) error {
+	linked := make([]payload.TelegramRecipientTarget, 0, len(rawTargets))
+	candidateIDs := make([]int64, 0, len(rawTargets))
+	seen := make(map[int64]struct{}, len(rawTargets))
+
+	for _, t := range rawTargets {
+		if t.UserID <= 0 || t.TelegramChatID == nil || *t.TelegramChatID == 0 {
+			continue
+		}
+		if _, exists := seen[t.UserID]; exists {
+			continue
+		}
+		seen[t.UserID] = struct{}{}
+		linked = append(linked, payload.TelegramRecipientTarget{
+			UserID: t.UserID,
+			ChatID: *t.TelegramChatID,
+		})
+		candidateIDs = append(candidateIDs, t.UserID)
+	}
+
+	if len(linked) == 0 {
+		return nil
+	}
+
+	if payload.IsEventToggleableOnPlatform(enum.NotificationPlatformTelegram, event) {
+		disabled, err := s.prefRepo.FindDisabledUserIDs(ctx, candidateIDs, enum.NotificationPlatformTelegram, event)
+		if err != nil {
+			return err
+		}
+		if len(disabled) > 0 {
+			filtered := make([]payload.TelegramRecipientTarget, 0, len(linked))
+			filteredIDs := make([]int64, 0, len(linked))
+			for _, t := range linked {
+				if disabled[t.UserID] {
+					continue
+				}
+				filtered = append(filtered, t)
+				filteredIDs = append(filteredIDs, t.UserID)
+			}
+			linked = filtered
+			candidateIDs = filteredIDs
+		}
+	}
+
+	if len(linked) == 0 {
+		return nil
+	}
+
+	return s.publish(ctx, payload.TargetUsers, candidateIDs, linked, actorID, event, data, opts...)
 }
 
 func (s *telegramNotificationService) publish(
 	ctx context.Context,
 	targetType payload.TargetType,
 	targetIDs []int64,
+	targets []payload.TelegramRecipientTarget,
 	actorID *int64,
 	event payload.NotificationEvent,
 	data any,
@@ -118,6 +222,7 @@ func (s *telegramNotificationService) publish(
 		Event:      event,
 		TargetType: targetType,
 		TargetIDs:  targetIDs,
+		Targets:    targets,
 		Data:       rawData,
 		SenderID:   senderID,
 		Timestamp:  time.Now().UTC(),

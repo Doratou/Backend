@@ -7,6 +7,7 @@ import (
 	"github.com/Doratou/Backend/internal/application/dto"
 	domain_broker "github.com/Doratou/Backend/internal/domain/broker"
 	"github.com/Doratou/Backend/internal/domain/broker/payload"
+	"github.com/Doratou/Backend/internal/domain/enum"
 )
 
 // DispatchOptions holds caller overrides for WS notification delivery.
@@ -74,4 +75,25 @@ type NotificationService interface {
 
 	// Broadcast publishes a system-wide broadcast event.
 	Broadcast(ctx context.Context, actorID *int64, event payload.NotificationEvent, data any, opts ...DispatchOption) error
+
+	// CreateNotificationPreference creates an explicit preference override for a toggleable (platform, event) pair.
+	CreateNotificationPreference(ctx context.Context, userID int64, req dto.CreateNotificationPreferenceRequest) (*dto.NotificationPreferenceItemResponse, error)
+
+	// GetNotificationPreferences lists all supported notification preferences (merged with stored overrides) grouped by platform.
+	GetNotificationPreferences(ctx context.Context, userID int64, platform *enum.NotificationPlatform) (*dto.NotificationPreferencesResponse, error)
+
+	// GetNotificationPreference returns the effective preference for a single (platform, event) pair.
+	GetNotificationPreference(ctx context.Context, userID int64, platform enum.NotificationPlatform, event payload.NotificationEvent) (*dto.NotificationPreferenceItemResponse, error)
+
+	// UpdateNotificationPreference updates (or upserts) a toggleable preference override.
+	UpdateNotificationPreference(ctx context.Context, userID int64, platform enum.NotificationPlatform, event payload.NotificationEvent, req dto.UpdateNotificationPreferenceRequest) (*dto.NotificationPreferenceItemResponse, error)
+
+	// UpdateNotificationPreferencesBatch atomically updates multiple toggleable notification preferences.
+	UpdateNotificationPreferencesBatch(ctx context.Context, userID int64, req dto.UpdateNotificationPreferencesBatchRequest) (*dto.NotificationPreferencesResponse, error)
+
+	// DeleteNotificationPreference removes an explicit preference override, restoring the default enabled state.
+	DeleteNotificationPreference(ctx context.Context, userID int64, platform enum.NotificationPlatform, event payload.NotificationEvent) error
+
+	// ResetNotificationPreferences removes all preference overrides for a user (optionally scoped to one platform).
+	ResetNotificationPreferences(ctx context.Context, userID int64, platform *enum.NotificationPlatform) error
 }

@@ -70,10 +70,9 @@ docs {
      * Domain notification identifiers use channel-agnostic `NotificationEvent` and `TargetType` (`users`, `groups`, `broadcast`) contracts in `internal/domain/broker/payload/notification.go`, shared across persisted notifications, WebSocket (`WSPayload`), and Telegram (`TelegramNotificationPayload`).
      * Producers publish structured JSON event envelopes without pre-rendered text or Telegram UI; HTML formatting (`internal/infrastructure/telegram/formatter`) stays inside Telegram Engine.
 
-  4. **Shared Targets & Delivery Reliability:**
-     * Recipient resolution queries active `users` via lightweight projections (`id`, `telegram_user_id`, `telegram_chat_id`).
-     * Permanent per-recipient errors (no linked `telegram_chat_id`, blocked bot / forbidden, or chat not found) are skipped without failing the remaining batch.
-     * On transient or rate-limit retries, Redis tracks per-message delivery with `doratou:tg:notif:sent:{message_id}:{user_id}` so already-notified recipients are skipped.
+  4. **Pre-Queue Target & Preference Resolution:**
+     * `TelegramNotificationService` resolves eligible `(user_id, chat_id)` targets and checks `user_notification_preferences` (`TELEGRAM`) **before** publishing to `q.telegram.classic` (skipping unlinked or opted-out users before enqueueing).
+     * `TelegramDispatchService` delivers pre-resolved `targets` statelessly without querying PostgreSQL, while still enforcing Redis `SetNX` idempotency (`doratou:tg:notif:sent:{message_id}:{user_id}`).
 
   ---
 
@@ -139,10 +138,10 @@ docs {
 
   ## 6. Enabled Events & Upcoming Frontend Features
 
-  **No Web Engine HTTP endpoints are added specifically for Telegram yet.** Existing Web Engine business flows publish these **8 notification events** to `q.telegram.classic` in addition to in-app notifications / WebSocket:
+  **User notification preference CRUD endpoints are live under `/api/v1/notifications/preferences`.** Existing Web Engine business flows publish these **9 notification events** to `q.telegram.classic` in addition to in-app notifications / WebSocket:
 
   * `friend_request.received`, `friend_request.responded`
-  * `group.announcement`
+  * `group.invite_received`, `group.announcement`
   * `settlement.paid`, `settlement.debt_reminder`, `settlement.review_reminder`
   * `poll.created`
   * `admin_report.answered`

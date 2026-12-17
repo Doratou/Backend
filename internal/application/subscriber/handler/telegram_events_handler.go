@@ -46,6 +46,18 @@ func (h *telegramHandler) OnFriendRequestResponded(ctx context.Context, ev event
 	return nil
 }
 
+func (h *telegramHandler) OnGroupInviteSent(ctx context.Context, ev event.GroupInviteSent) error {
+	senderID := ev.SenderUserID
+	h.sendToUser(
+		ctx,
+		ev.RecipientUserID,
+		&senderID,
+		payload.NotificationEventGroupInviteReceived,
+		h.resolver.resolveGroupInviteReceivedData(ctx, ev),
+	)
+	return nil
+}
+
 func (h *telegramHandler) OnGroupAnnouncementCreated(ctx context.Context, ev event.GroupAnnouncementCreated) error {
 	if len(ev.RecipientUserIDs) == 0 {
 		return nil

@@ -13,6 +13,7 @@ import (
 // Enabled events:
 //   - friend_request.received (FriendRequestSent)
 //   - friend_request.responded (FriendRequestResponded)
+//   - group.invite_received (GroupInviteSent)
 //   - group.announcement (GroupAnnouncementCreated)
 //   - settlement.paid (SettlementCreated)
 //   - settlement.debt_reminder (SettlementDebtReminderDue)
@@ -38,6 +39,7 @@ func RegisterTelegramSubscribers(
 	steps := []error{
 		batch.add(event.Subscribe(sub, h.OnFriendRequestSent)),
 		batch.add(event.Subscribe(sub, h.OnFriendRequestResponded)),
+		batch.add(event.Subscribe(sub, h.OnGroupInviteSent)),
 		batch.add(event.Subscribe(sub, h.OnGroupAnnouncementCreated)),
 		batch.add(event.Subscribe(sub, h.OnSettlementCreated)),
 		batch.add(event.Subscribe(sub, h.OnSettlementDebtReminderDue)),

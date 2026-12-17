@@ -80,6 +80,7 @@ func main() {
 		groupPlanRepo := postgresRepo.NewGroupPlanRepository(postgresDB)
 		tripSuggestionRepo := postgresRepo.NewTripSuggestionRepository(postgresDB)
 		notificationRepo := postgresRepo.NewNotificationRepository(postgresDB)
+		notificationPreferenceRepo := postgresRepo.NewNotificationPreferenceRepository(postgresDB)
 
 		ebCfg := cfg.ResolveEventBus()
 		eventBus := inmemoryEventBus.NewInMemoryBus(inmemoryEventBus.Config{
@@ -108,9 +109,10 @@ func main() {
 			dbTrxManager,
 			wsPub,
 			service.NotificationServiceConfig{
-				RealtimeTTL: cfg.Environment.Notification.RealtimeTTL,
-				StandardTTL: cfg.Environment.Notification.StandardTTL,
-				NormalTTL:   cfg.Environment.Notification.NormalTTL,
+				RealtimeTTL:    cfg.Environment.Notification.RealtimeTTL,
+				StandardTTL:    cfg.Environment.Notification.StandardTTL,
+				NormalTTL:      cfg.Environment.Notification.NormalTTL,
+				PreferenceRepo: notificationPreferenceRepo,
 			},
 		)
 

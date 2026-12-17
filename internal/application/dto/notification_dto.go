@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/Doratou/Backend/internal/domain/broker/payload"
+	"github.com/Doratou/Backend/internal/domain/enum"
 )
 
 // GetNotificationsQuery defines query parameters for fetching paginated notifications.
@@ -80,4 +81,51 @@ type GroupAnnouncementRequest struct {
 type GroupAnnouncementResponse struct {
 	DispatchedCount int   `json:"dispatched_count"`
 	GroupID         int64 `json:"group_id"`
+}
+
+// NotificationPreferenceItemResponse represents a single resolved notification preference entry.
+type NotificationPreferenceItemResponse struct {
+	ID         *int64                    `json:"id,omitempty"`
+	Platform   enum.NotificationPlatform `json:"platform"`
+	Event      payload.NotificationEvent `json:"event"`
+	Enabled    bool                      `json:"enabled"`
+	Toggleable bool                      `json:"toggleable"`
+	Mandatory  bool                      `json:"mandatory"`
+	IsDefault  bool                      `json:"is_default"`
+	UpdatedAt  *time.Time                `json:"updated_at,omitempty"`
+}
+
+// PlatformNotificationPreferencesResponse groups preferences under a single platform.
+type PlatformNotificationPreferencesResponse struct {
+	Platform enum.NotificationPlatform            `json:"platform"`
+	Events   []NotificationPreferenceItemResponse `json:"events"`
+}
+
+// NotificationPreferencesResponse returns all supported notification preferences grouped by platform.
+type NotificationPreferencesResponse struct {
+	Platforms []PlatformNotificationPreferencesResponse `json:"platforms"`
+}
+
+// CreateNotificationPreferenceRequest creates an explicit preference override for a toggleable (platform, event) pair.
+type CreateNotificationPreferenceRequest struct {
+	Platform enum.NotificationPlatform `json:"platform" binding:"required"`
+	Event    payload.NotificationEvent `json:"event" binding:"required"`
+	Enabled  *bool                     `json:"enabled" binding:"required"`
+}
+
+// UpdateNotificationPreferenceRequest updates the enabled state of a toggleable preference.
+type UpdateNotificationPreferenceRequest struct {
+	Enabled *bool `json:"enabled" binding:"required"`
+}
+
+// UpdateNotificationPreferencesBatchItem represents one entry in a batch preference update.
+type UpdateNotificationPreferencesBatchItem struct {
+	Platform enum.NotificationPlatform `json:"platform" binding:"required"`
+	Event    payload.NotificationEvent `json:"event" binding:"required"`
+	Enabled  *bool                     `json:"enabled" binding:"required"`
+}
+
+// UpdateNotificationPreferencesBatchRequest updates multiple toggleable notification preferences atomically.
+type UpdateNotificationPreferencesBatchRequest struct {
+	Items []UpdateNotificationPreferencesBatchItem `json:"items" binding:"required,min=1,dive"`
 }

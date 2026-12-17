@@ -135,6 +135,7 @@ func TestNotificationService_CreateGroupAnnouncementPersistsViaEventBusSubscribe
 	bus := newSyncBus()
 	svc := NewNotificationService(notifRepo, groupRepo, nil, nil, NotificationServiceConfig{
 		EventPublisher: bus,
+		PreferenceRepo: newStubPrefRepo(),
 	})
 	if _, err := subscriber.RegisterNotificationSubscribers(bus, svc, groupRepo, nil); err != nil {
 		t.Fatalf("RegisterNotificationSubscribers() unexpected error: %v", err)

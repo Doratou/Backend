@@ -77,6 +77,39 @@ func TestTelegramDispatchService_ValidationAndReject(t *testing.T) {
 	}
 }
 
+func TestTelegramDispatchService_StatelessPreResolvedTargets(t *testing.T) {
+	ctx := context.Background()
+	var sentChats []int64
+	b := newMockTelegramBot(t, func(chatID int64) (int, string) {
+		sentChats = append(sentChats, chatID)
+		return 200, `{"ok":true,"result":{"message_id":1}}`
+	})
+
+	// Notice userRepo is nil: stateless dispatch must succeed without querying PostgreSQL.
+	svc := NewTelegramDispatchService(
+		b,
+		nil,
+		newStubTelegramDeliveryRepo(),
+		formatter.NewNotificationFormatter(formatter.Options{}),
+		time.Hour,
+		nil,
+	)
+
+	err := svc.DispatchNotification(ctx, "msg-stateless-1", payload.TelegramNotificationPayload{
+		Event:      payload.NotificationEventGroupInviteReceived,
+		TargetType: payload.TargetUsers,
+		Targets:    []payload.TelegramRecipientTarget{{UserID: 40, ChatID: 5591589863}},
+		Data:       json.RawMessage(`{"invite_id":1,"group_id":10,"group_name":"Weekend trip","sender_id":"1","sender_name":"Ali"}`),
+		Timestamp:  time.Now().UTC(),
+	})
+	if err != nil {
+		t.Fatalf("DispatchNotification(stateless) unexpected error: %v", err)
+	}
+	if len(sentChats) != 1 || sentChats[0] != 5591589863 {
+		t.Fatalf("expected stateless send to chat 5591589863, got %v", sentChats)
+	}
+}
+
 func TestTelegramDispatchService_IdempotencyAndErrorClassification(t *testing.T) {
 	ctx := context.Background()
 	var mu sync.Mutex

@@ -1,0 +1,63 @@
+package payload
+
+import (
+	"testing"
+
+	"github.com/Doratou/Backend/internal/domain/enum"
+)
+
+func TestNotificationEventPolicyMatrix(t *testing.T) {
+	wsSpecs := SupportedEventsForPlatform(enum.NotificationPlatformWebSocket)
+	if len(wsSpecs) != 17 {
+		t.Fatalf("expected 17 websocket events, got %d", len(wsSpecs))
+	}
+
+	tgSpecs := SupportedEventsForPlatform(enum.NotificationPlatformTelegram)
+	if len(tgSpecs) != 9 {
+		t.Fatalf("expected 9 telegram events, got %d", len(tgSpecs))
+	}
+
+	var wsToggleable, wsMandatory int
+	for _, s := range wsSpecs {
+		if s.Toggleable {
+			wsToggleable++
+		} else {
+			wsMandatory++
+		}
+	}
+	if wsToggleable != 12 || wsMandatory != 5 {
+		t.Fatalf("unexpected websocket policy counts: toggleable=%d mandatory=%d", wsToggleable, wsMandatory)
+	}
+
+	var tgToggleable, tgMandatory int
+	for _, s := range tgSpecs {
+		if s.Toggleable {
+			tgToggleable++
+		} else {
+			tgMandatory++
+		}
+	}
+	if tgToggleable != 5 || tgMandatory != 4 {
+		t.Fatalf("unexpected telegram policy counts: toggleable=%d mandatory=%d", tgToggleable, tgMandatory)
+	}
+
+	// Spot-check group.invite_received (toggleable on both) and group.announcement (mandatory on both).
+	if !IsEventToggleableOnPlatform(enum.NotificationPlatformTelegram, NotificationEventGroupInviteReceived) {
+		t.Fatal("expected group.invite_received to be toggleable on telegram")
+	}
+	if !IsEventToggleableOnPlatform(enum.NotificationPlatformWebSocket, NotificationEventGroupInviteReceived) {
+		t.Fatal("expected group.invite_received to be toggleable on websocket")
+	}
+	if IsEventToggleableOnPlatform(enum.NotificationPlatformTelegram, NotificationEventGroupAnnouncement) {
+		t.Fatal("expected group.announcement to be mandatory (non-toggleable) on telegram")
+	}
+	if IsEventToggleableOnPlatform(enum.NotificationPlatformWebSocket, NotificationEventGroupAnnouncement) {
+		t.Fatal("expected group.announcement to be mandatory (non-toggleable) on websocket")
+	}
+	if IsEventSupportedOnPlatform(enum.NotificationPlatformTelegram, NotificationEventPollClosed) {
+		t.Fatal("expected poll.closed to be unsupported on telegram")
+	}
+	if IsEventSupportedOnPlatform(enum.NotificationPlatform("sms"), NotificationEventPollCreated) {
+		t.Fatal("expected unknown platform to be unsupported")
+	}
+}

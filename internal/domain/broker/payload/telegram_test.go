@@ -28,6 +28,26 @@ func TestTelegramNotificationPayload_Validate(t *testing.T) {
 			wantErr: false,
 		},
 		{
+			name: "valid pre-resolved targets without target ids",
+			payload: TelegramNotificationPayload{
+				Event:      NotificationEventGroupInviteReceived,
+				TargetType: TargetUsers,
+				Targets:    []TelegramRecipientTarget{{UserID: 42, ChatID: 5591589863}},
+				Data:       validData,
+				Timestamp:  now,
+			},
+			wantErr: false,
+		},
+		{
+			name: "invalid pre-resolved target with zero chat id",
+			payload: TelegramNotificationPayload{
+				Event:      NotificationEventGroupInviteReceived,
+				TargetType: TargetUsers,
+				Targets:    []TelegramRecipientTarget{{UserID: 42, ChatID: 0}},
+			},
+			wantErr: true,
+		},
+		{
 			name: "valid groups target",
 			payload: TelegramNotificationPayload{
 				Event:      NotificationEventPollCreated,
