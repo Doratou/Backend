@@ -1,0 +1,6 @@
+🛡️ <b>پاسخ پشتیبانی به گزارش #{{.ReportID}}</b>
+
+{{- if .Subject}}
+موضوع: <b>{{.Subject}}</b>
+{{- end}}
+پاسخ: {{orDefault .Answer "ثبت شد."}}

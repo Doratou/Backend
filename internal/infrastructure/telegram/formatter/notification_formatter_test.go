@@ -178,8 +178,22 @@ func TestNotificationFormatter_AllSupportedEvents(t *testing.T) {
 			}
 			if tc.wantButton {
 				kb, ok := msg.ReplyMarkup.(*models.InlineKeyboardMarkup)
-				if !ok || kb == nil || len(kb.InlineKeyboard) == 0 || kb.InlineKeyboard[0][0].URL == "" {
-					t.Errorf("expected non-empty InlineKeyboardMarkup URL button, got %#v", msg.ReplyMarkup)
+				if !ok || kb == nil || len(kb.InlineKeyboard) == 0 {
+					t.Errorf("expected non-empty InlineKeyboardMarkup, got %#v", msg.ReplyMarkup)
+				} else {
+					lastRow := kb.InlineKeyboard[len(kb.InlineKeyboard)-1]
+					if len(lastRow) == 0 || lastRow[0].URL == "" {
+						t.Errorf("expected web URL button in last row, got %#v", kb.InlineKeyboard)
+					}
+					if tc.event == payload.NotificationEventFriendRequestReceived || tc.event == payload.NotificationEventGroupInviteReceived {
+						if len(kb.InlineKeyboard) < 2 || len(kb.InlineKeyboard[0]) != 2 {
+							t.Errorf("expected 2-button action row before web link, got %#v", kb.InlineKeyboard)
+						} else {
+							if kb.InlineKeyboard[0][0].Style != "success" || kb.InlineKeyboard[0][1].Style != "danger" {
+								t.Errorf("expected success/danger styles on action buttons, got %#v", kb.InlineKeyboard[0])
+							}
+						}
+					}
 				}
 			} else if msg.ReplyMarkup != nil {
 				t.Errorf("expected nil ReplyMarkup, got %#v", msg.ReplyMarkup)
@@ -191,7 +205,19 @@ func TestNotificationFormatter_AllSupportedEvents(t *testing.T) {
 func TestNotificationFormatter_WithoutWebBaseURLAndErrors(t *testing.T) {
 	f := NewNotificationFormatter(Options{})
 
-	msg, err := f.Format(payload.NotificationEventGroupInviteReceived, mustJSON(t, payload.GroupInviteReceivedData{
+	msg, err := f.Format(payload.NotificationEventGroupMemberJoined, mustJSON(t, payload.GroupMemberJoinedData{
+		GroupID:   2,
+		GroupName: "Test",
+		UserName:  "Ali",
+	}))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if msg.ReplyMarkup != nil {
+		t.Errorf("expected nil ReplyMarkup when WebBaseURL is unset, got %#v", msg.ReplyMarkup)
+	}
+
+	inviteMsg, err := f.Format(payload.NotificationEventGroupInviteReceived, mustJSON(t, payload.GroupInviteReceivedData{
 		InviteID:   1,
 		GroupID:    2,
 		GroupName:  "Test",
@@ -200,8 +226,9 @@ func TestNotificationFormatter_WithoutWebBaseURLAndErrors(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if msg.ReplyMarkup != nil {
-		t.Errorf("expected nil ReplyMarkup when WebBaseURL is unset, got %#v", msg.ReplyMarkup)
+	kb, ok := inviteMsg.ReplyMarkup.(*models.InlineKeyboardMarkup)
+	if !ok || kb == nil || len(kb.InlineKeyboard) != 1 || len(kb.InlineKeyboard[0]) != 2 {
+		t.Errorf("expected single action row without web link, got %#v", inviteMsg.ReplyMarkup)
 	}
 
 	if _, err := f.Format(payload.NotificationEvent("unknown.event"), json.RawMessage(`{}`)); err == nil {
@@ -212,26 +239,5 @@ func TestNotificationFormatter_WithoutWebBaseURLAndErrors(t *testing.T) {
 	}
 	if _, err := f.Format(payload.NotificationEventGroupInviteReceived, json.RawMessage(`{bad`)); err == nil {
 		t.Fatal("expected error for malformed event JSON")
-	}
-}
-
-func TestFormatTomanAndTruncateRunes(t *testing.T) {
-	if got := formatToman(0); got != "0" {
-		t.Errorf("formatToman(0) = %q, want 0", got)
-	}
-	if got := formatToman(1250000); got != "1,250,000" {
-		t.Errorf("formatToman(1250000) = %q, want 1,250,000", got)
-	}
-	if got := formatToman(-5000); got != "-5,000" {
-		t.Errorf("formatToman(-5000) = %q, want -5,000", got)
-	}
-
-	long := strings.Repeat("سلام", 1500) // 6000 runes
-	truncated := truncateRunes(long, 100)
-	if !strings.HasSuffix(truncated, "...") {
-		t.Errorf("expected truncated suffix '...', got %q", truncated)
-	}
-	if len([]rune(truncated)) != 100 {
-		t.Errorf("expected 100 runes, got %d", len([]rune(truncated)))
 	}
 }

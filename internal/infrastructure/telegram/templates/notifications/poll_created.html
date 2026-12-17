@@ -1,0 +1,17 @@
+📊 <b>نظرسنجی جدید در {{orDefault .GroupName "اکیپ"}}</b>
+
+پرسش: <b>{{orDefault .Question "نظرسنجی"}}</b>
+{{- if .CreatorName}}
+ایجادکننده: {{.CreatorName}}
+{{- end}}
+{{- if .Options}}
+
+گزینه‌ها:
+{{- range $i, $opt := .Options}}
+{{- if lt $i 10}}
+• {{$opt}}
+{{- else if eq $i 10}}
+• ... و {{sub (len $.Options) 10}} گزینهٔ دیگر
+{{- end}}
+{{- end}}
+{{- end}}

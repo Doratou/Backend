@@ -1,0 +1,13 @@
+{{- if eq .Status "accepted" -}}
+✅ <b>پاسخ به درخواست دوستی</b>
+
+<b>{{orDefault .ResponderName "کاربر"}}</b> درخواست دوستی شما را پذیرفت.
+{{- else if eq .Status "rejected" -}}
+❌ <b>پاسخ به درخواست دوستی</b>
+
+<b>{{orDefault .ResponderName "کاربر"}}</b> درخواست دوستی شما را رد کرد.
+{{- else -}}
+🔔 <b>به‌روزرسانی درخواست دوستی</b>
+
+وضعیت درخواست دوستی با <b>{{orDefault .ResponderName "کاربر"}}</b> تغییر کرد.
+{{- end -}}

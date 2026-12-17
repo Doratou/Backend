@@ -12,7 +12,7 @@ import (
 
 const maxTelegramMessageRunes = 4000
 
-//go:embed commands/*.html
+//go:embed commands/*.html notifications/*.html
 var templateFS embed.FS
 
 // Renderer renders embedded Telegram HTML templates for bot commands and notifications.
@@ -35,8 +35,14 @@ func NewRenderer() (*Renderer, error) {
 		return nil, fmt.Errorf("telegram templates: parse commands: %w", err)
 	}
 
+	notifTmpl, err := template.New("notifications").Funcs(funcs).ParseFS(templateFS, "notifications/*.html")
+	if err != nil {
+		return nil, fmt.Errorf("telegram templates: parse notifications: %w", err)
+	}
+
 	return &Renderer{
-		commands: cmdTmpl,
+		commands:      cmdTmpl,
+		notifications: notifTmpl,
 	}, nil
 }
 
