@@ -24,7 +24,7 @@ const (
 	defaultTelegramSendCallTimeout = 10 * time.Second
 )
 
-type telegramDispatchService struct {
+type telegramDeliveryWorkerService struct {
 	bot            *bot.Bot
 	userRepo       domain_repo.UserRepository
 	deliveryRepo   domain_cache.TelegramDeliveryRepository
@@ -33,20 +33,20 @@ type telegramDispatchService struct {
 	logger         *tellogger.Logger
 }
 
-// NewTelegramDispatchService creates a dispatch service that resolves notification targets,
+// NewTelegramDeliveryWorkerService creates a dispatch service that resolves notification targets,
 // formats structured events, enforces per-recipient delivery idempotency, and sends via the shared bot client.
-func NewTelegramDispatchService(
+func NewTelegramDeliveryWorkerService(
 	tgBot *bot.Bot,
 	userRepo domain_repo.UserRepository,
 	deliveryRepo domain_cache.TelegramDeliveryRepository,
 	formatter adapter.TelegramNotificationFormatter,
 	idempotencyTTL time.Duration,
 	logger *tellogger.Logger,
-) adapter.TelegramDispatchService {
+) adapter.TelegramDeliveryWorkerService {
 	if idempotencyTTL <= 0 {
 		idempotencyTTL = defaultTelegramIdempotencyTTL
 	}
-	return &telegramDispatchService{
+	return &telegramDeliveryWorkerService{
 		bot:            tgBot,
 		userRepo:       userRepo,
 		deliveryRepo:   deliveryRepo,
@@ -56,7 +56,7 @@ func NewTelegramDispatchService(
 	}
 }
 
-func (s *telegramDispatchService) DispatchNotification(ctx context.Context, messageID string, p payload.TelegramNotificationPayload) error {
+func (s *telegramDeliveryWorkerService) DispatchNotification(ctx context.Context, messageID string, p payload.TelegramNotificationPayload) error {
 	if err := p.Validate(); err != nil {
 		return fmt.Errorf("%w: %v", domain_broker.ErrReject, err)
 	}
@@ -112,7 +112,7 @@ func (s *telegramDispatchService) DispatchNotification(ctx context.Context, mess
 	}
 }
 
-func (s *telegramDispatchService) dispatchBroadcast(ctx context.Context, messageID string, formatted adapter.TelegramFormattedMessage) error {
+func (s *telegramDeliveryWorkerService) dispatchBroadcast(ctx context.Context, messageID string, formatted adapter.TelegramFormattedMessage) error {
 	var afterUserID int64
 	var firstTransientErr error
 
@@ -144,7 +144,7 @@ func (s *telegramDispatchService) dispatchBroadcast(ctx context.Context, message
 	return firstTransientErr
 }
 
-func (s *telegramDispatchService) deliverTargets(
+func (s *telegramDeliveryWorkerService) deliverTargets(
 	ctx context.Context,
 	messageID string,
 	formatted adapter.TelegramFormattedMessage,
@@ -226,7 +226,7 @@ func (s *telegramDispatchService) deliverTargets(
 	return firstTransientErr
 }
 
-func (s *telegramDispatchService) releaseClaim(ctx context.Context, messageID string, userID int64) {
+func (s *telegramDeliveryWorkerService) releaseClaim(ctx context.Context, messageID string, userID int64) {
 	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), defaultTelegramReleaseTimeout)
 	defer cancel()
 	if err := s.deliveryRepo.ReleaseDelivery(releaseCtx, messageID, userID); err != nil {

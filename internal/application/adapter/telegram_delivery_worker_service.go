@@ -6,8 +6,8 @@ import (
 	"github.com/Doratou/Backend/internal/domain/broker/payload"
 )
 
-// TelegramDispatchService processes notification payloads consumed from q.telegram.classic
+// TelegramDeliveryWorkerService processes notification payloads consumed from q.telegram.classic
 // and dispatches rendered messages via the shared Telegram bot client.
-type TelegramDispatchService interface {
+type TelegramDeliveryWorkerService interface {
 	DispatchNotification(ctx context.Context, messageID string, p payload.TelegramNotificationPayload) error
 }

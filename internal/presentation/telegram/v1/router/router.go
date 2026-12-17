@@ -17,7 +17,7 @@ func GlobalMiddlewares(logger *tellogger.Logger) []bot.Middleware {
 }
 
 // Register binds all Telegram Bot v1 command and callback routes onto the shared *bot.Bot instance.
-func Register(b *bot.Bot, cmdHandler *handler.CommandHandler) {
+func Register(b *bot.Bot, cmdHandler *handler.BotCommandHandler) {
 	if b == nil || cmdHandler == nil {
 		return
 	}

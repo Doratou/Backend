@@ -15,21 +15,21 @@ import (
 	domain_cache "github.com/Doratou/Backend/internal/domain/repository/cache"
 )
 
-type telegramBotService struct {
+type telegramBotCommandService struct {
 	userRepo     domain_repo.UserRepository
 	deliveryRepo domain_cache.TelegramDeliveryRepository
 	linkRepo     domain_cache.TelegramLinkRepository
 	dbPing       func(context.Context) error
 }
 
-// NewTelegramBotService initializes the application service handling Telegram bot commands and callbacks.
-func NewTelegramBotService(
+// NewTelegramBotCommandService initializes the application service handling Telegram bot commands and callbacks.
+func NewTelegramBotCommandService(
 	userRepo domain_repo.UserRepository,
 	deliveryRepo domain_cache.TelegramDeliveryRepository,
 	linkRepo domain_cache.TelegramLinkRepository,
 	dbPing func(context.Context) error,
-) adapter.TelegramBotService {
-	return &telegramBotService{
+) adapter.TelegramBotCommandService {
+	return &telegramBotCommandService{
 		userRepo:     userRepo,
 		deliveryRepo: deliveryRepo,
 		linkRepo:     linkRepo,
@@ -37,7 +37,7 @@ func NewTelegramBotService(
 	}
 }
 
-func (s *telegramBotService) GetStart(ctx context.Context, actor dto.TelegramIncomingActor, args string) (*dto.TelegramStartResponse, error) {
+func (s *telegramBotCommandService) GetStart(ctx context.Context, actor dto.TelegramIncomingActor, args string) (*dto.TelegramStartResponse, error) {
 	if code := strings.TrimSpace(args); code != "" {
 		return s.LinkByCode(ctx, actor, code)
 	}
@@ -58,7 +58,7 @@ func (s *telegramBotService) GetStart(ctx context.Context, actor dto.TelegramInc
 	}, nil
 }
 
-func (s *telegramBotService) LinkByCode(ctx context.Context, actor dto.TelegramIncomingActor, rawCode string) (*dto.TelegramStartResponse, error) {
+func (s *telegramBotCommandService) LinkByCode(ctx context.Context, actor dto.TelegramIncomingActor, rawCode string) (*dto.TelegramStartResponse, error) {
 	code := strings.TrimSpace(rawCode)
 	if code == "" {
 		return nil, exception.ErrTelegramLinkCodeInvalid
@@ -103,7 +103,7 @@ func (s *telegramBotService) LinkByCode(ctx context.Context, actor dto.TelegramI
 	}, nil
 }
 
-func (s *telegramBotService) GetPing(ctx context.Context, updateMode string) (*dto.TelegramPingResponse, error) {
+func (s *telegramBotCommandService) GetPing(ctx context.Context, updateMode string) (*dto.TelegramPingResponse, error) {
 	dbOK := false
 	if s.dbPing != nil {
 		dbOK = s.dbPing(ctx) == nil
@@ -125,7 +125,7 @@ func (s *telegramBotService) GetPing(ctx context.Context, updateMode string) (*d
 	}, nil
 }
 
-func (s *telegramBotService) GetProfile(ctx context.Context, actor dto.TelegramIncomingActor) (*dto.TelegramProfileResponse, error) {
+func (s *telegramBotCommandService) GetProfile(ctx context.Context, actor dto.TelegramIncomingActor) (*dto.TelegramProfileResponse, error) {
 	user, err := s.findLinkedUser(ctx, actor)
 	if err != nil {
 		return nil, err
@@ -144,7 +144,7 @@ func (s *telegramBotService) GetProfile(ctx context.Context, actor dto.TelegramI
 	}, nil
 }
 
-func (s *telegramBotService) HandleTestCallback(ctx context.Context, actor dto.TelegramIncomingActor, data string) (*dto.TelegramCallbackAckResponse, error) {
+func (s *telegramBotCommandService) HandleTestCallback(ctx context.Context, actor dto.TelegramIncomingActor, data string) (*dto.TelegramCallbackAckResponse, error) {
 	action := strings.TrimPrefix(strings.TrimSpace(data), "test:")
 	switch action {
 	case "ping":
@@ -175,7 +175,7 @@ func (s *telegramBotService) HandleTestCallback(ctx context.Context, actor dto.T
 	}
 }
 
-func (s *telegramBotService) findLinkedUser(ctx context.Context, actor dto.TelegramIncomingActor) (*entity.User, error) {
+func (s *telegramBotCommandService) findLinkedUser(ctx context.Context, actor dto.TelegramIncomingActor) (*entity.User, error) {
 	if s.userRepo == nil {
 		return nil, exception.Wrap(exception.ErrInternal, errors.New("telegram bot service: user repository is nil"))
 	}

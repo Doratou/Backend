@@ -157,8 +157,8 @@ func run() error {
 		}
 		return sqlDB.PingContext(pingCtx)
 	}
-	tgBotService := service.NewTelegramBotService(userRepo, deliveryRepo, linkRepo, dbPing)
-	cmdHandler := tgHandler.NewCommandHandler(tgBotService, tgCfg.UpdateMode, tgLogger)
+	tgBotService := service.NewTelegramBotCommandService(userRepo, deliveryRepo, linkRepo, dbPing)
+	cmdHandler := tgHandler.NewBotCommandHandler(tgBotService, tgCfg.UpdateMode, tgLogger)
 
 	// 5. Single Shared Telegram Bot Client (used by both update receiver and queue workers)
 	tgClient, err := tgInfra.NewClient(
@@ -171,7 +171,7 @@ func run() error {
 	}
 	tgRouter.Register(tgClient.Bot(), cmdHandler)
 
-	dispatchSvc := service.NewTelegramDispatchService(
+	dispatchSvc := service.NewTelegramDeliveryWorkerService(
 		tgClient.Bot(),
 		userRepo,
 		deliveryRepo,
@@ -281,7 +281,7 @@ func buildTelegramClientConfig(tgCfg bootstrap.ResolvedTelegram, logger *tellogg
 	}
 }
 
-func makeQueueHandler(dispatchSvc adapter.TelegramDispatchService, logger *tellogger.Logger) domain_broker.HandlerFunc {
+func makeQueueHandler(dispatchSvc adapter.TelegramDeliveryWorkerService, logger *tellogger.Logger) domain_broker.HandlerFunc {
 	return func(msgCtx context.Context, d domain_broker.Delivery) error {
 		msg := d.Message()
 		var p payload.TelegramNotificationPayload

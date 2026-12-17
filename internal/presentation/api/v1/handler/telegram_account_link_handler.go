@@ -9,17 +9,17 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// TelegramLinkHandler exposes authenticated HTTP endpoints for linking and unlinking Telegram accounts.
-type TelegramLinkHandler struct {
-	service adapter.TelegramLinkService
+// TelegramAccountLinkHandler exposes authenticated HTTP endpoints for linking and unlinking Telegram accounts.
+type TelegramAccountLinkHandler struct {
+	service adapter.TelegramAccountLinkService
 }
 
-// NewTelegramLinkHandler constructs a TelegramLinkHandler backed by TelegramLinkService.
-func NewTelegramLinkHandler(service adapter.TelegramLinkService) *TelegramLinkHandler {
-	return &TelegramLinkHandler{service: service}
+// NewTelegramAccountLinkHandler constructs a TelegramAccountLinkHandler backed by TelegramAccountLinkService.
+func NewTelegramAccountLinkHandler(service adapter.TelegramAccountLinkService) *TelegramAccountLinkHandler {
+	return &TelegramAccountLinkHandler{service: service}
 }
 
-func (h *TelegramLinkHandler) GetLinkStatus(c *gin.Context) {
+func (h *TelegramAccountLinkHandler) GetLinkStatus(c *gin.Context) {
 	userID, ok := tokencontext.GetUserID(c)
 	if !ok || userID <= 0 {
 		fail(c, exception.ErrMissingToken)
@@ -34,7 +34,7 @@ func (h *TelegramLinkHandler) GetLinkStatus(c *gin.Context) {
 	success(c, http.StatusOK, res)
 }
 
-func (h *TelegramLinkHandler) CreateLinkToken(c *gin.Context) {
+func (h *TelegramAccountLinkHandler) CreateLinkToken(c *gin.Context) {
 	userID, ok := tokencontext.GetUserID(c)
 	if !ok || userID <= 0 {
 		fail(c, exception.ErrMissingToken)
@@ -49,7 +49,7 @@ func (h *TelegramLinkHandler) CreateLinkToken(c *gin.Context) {
 	success(c, http.StatusCreated, res)
 }
 
-func (h *TelegramLinkHandler) UnlinkTelegram(c *gin.Context) {
+func (h *TelegramAccountLinkHandler) UnlinkTelegram(c *gin.Context) {
 	userID, ok := tokencontext.GetUserID(c)
 	if !ok || userID <= 0 {
 		fail(c, exception.ErrMissingToken)

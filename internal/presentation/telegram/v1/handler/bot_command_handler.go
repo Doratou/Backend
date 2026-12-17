@@ -18,16 +18,16 @@ import (
 
 const defaultReplyTimeout = 10 * time.Second
 
-// CommandHandler handles inbound Telegram v1 bot commands, callback queries, and fallback messages.
-type CommandHandler struct {
-	botSvc     adapter.TelegramBotService
+// BotCommandHandler handles inbound Telegram v1 bot commands, callback queries, and fallback messages.
+type BotCommandHandler struct {
+	botSvc     adapter.TelegramBotCommandService
 	updateMode string
 	logger     *tellogger.Logger
 }
 
-// NewCommandHandler constructs a CommandHandler backed by TelegramBotService.
-func NewCommandHandler(botSvc adapter.TelegramBotService, updateMode string, logger *tellogger.Logger) *CommandHandler {
-	return &CommandHandler{
+// NewBotCommandHandler constructs a BotCommandHandler backed by TelegramBotCommandService.
+func NewBotCommandHandler(botSvc adapter.TelegramBotCommandService, updateMode string, logger *tellogger.Logger) *BotCommandHandler {
+	return &BotCommandHandler{
 		botSvc:     botSvc,
 		updateMode: strings.TrimSpace(updateMode),
 		logger:     logger,
@@ -35,7 +35,7 @@ func NewCommandHandler(botSvc adapter.TelegramBotService, updateMode string, log
 }
 
 // Start handles the /start command (including deep-link /start <otp>) and displays an interactive test keyboard.
-func (h *CommandHandler) Start(ctx context.Context, b *bot.Bot, update *models.Update) {
+func (h *BotCommandHandler) Start(ctx context.Context, b *bot.Bot, update *models.Update) {
 	if update == nil || update.Message == nil {
 		return
 	}
@@ -79,7 +79,7 @@ func (h *CommandHandler) Start(ctx context.Context, b *bot.Bot, update *models.U
 }
 
 // Link handles /link <otp> and /link<otp> as a fallback when deep links are unavailable.
-func (h *CommandHandler) Link(ctx context.Context, b *bot.Bot, update *models.Update) {
+func (h *BotCommandHandler) Link(ctx context.Context, b *bot.Bot, update *models.Update) {
 	if update == nil || update.Message == nil {
 		return
 	}
@@ -107,7 +107,7 @@ func (h *CommandHandler) Link(ctx context.Context, b *bot.Bot, update *models.Up
 }
 
 // Help handles the /help command.
-func (h *CommandHandler) Help(ctx context.Context, b *bot.Bot, update *models.Update) {
+func (h *BotCommandHandler) Help(ctx context.Context, b *bot.Bot, update *models.Update) {
 	if update == nil || update.Message == nil {
 		return
 	}
@@ -126,7 +126,7 @@ func (h *CommandHandler) Help(ctx context.Context, b *bot.Bot, update *models.Up
 }
 
 // Ping handles the /ping command and reports active engine mode plus DB/Redis health.
-func (h *CommandHandler) Ping(ctx context.Context, b *bot.Bot, update *models.Update) {
+func (h *BotCommandHandler) Ping(ctx context.Context, b *bot.Bot, update *models.Update) {
 	if update == nil || update.Message == nil {
 		return
 	}
@@ -153,7 +153,7 @@ func (h *CommandHandler) Ping(ctx context.Context, b *bot.Bot, update *models.Up
 }
 
 // Me handles the /me command by looking up the linked Doratou account in PostgreSQL.
-func (h *CommandHandler) Me(ctx context.Context, b *bot.Bot, update *models.Update) {
+func (h *BotCommandHandler) Me(ctx context.Context, b *bot.Bot, update *models.Update) {
 	if update == nil || update.Message == nil {
 		return
 	}
@@ -189,7 +189,7 @@ func (h *CommandHandler) Me(ctx context.Context, b *bot.Bot, update *models.Upda
 }
 
 // TestCallback handles inline test button callbacks prefixed with "test:".
-func (h *CommandHandler) TestCallback(ctx context.Context, b *bot.Bot, update *models.Update) {
+func (h *BotCommandHandler) TestCallback(ctx context.Context, b *bot.Bot, update *models.Update) {
 	if update == nil || update.CallbackQuery == nil {
 		return
 	}
@@ -206,7 +206,7 @@ func (h *CommandHandler) TestCallback(ctx context.Context, b *bot.Bot, update *m
 }
 
 // DefaultFallback handles unrecognized private messages and unhandled callback queries gracefully.
-func (h *CommandHandler) DefaultFallback(ctx context.Context, b *bot.Bot, update *models.Update) {
+func (h *BotCommandHandler) DefaultFallback(ctx context.Context, b *bot.Bot, update *models.Update) {
 	if update == nil {
 		return
 	}
@@ -221,7 +221,7 @@ func (h *CommandHandler) DefaultFallback(ctx context.Context, b *bot.Bot, update
 	}
 }
 
-func (h *CommandHandler) sendHTMLReply(ctx context.Context, b *bot.Bot, chatID int64, text string, markup models.ReplyMarkup) {
+func (h *BotCommandHandler) sendHTMLReply(ctx context.Context, b *bot.Bot, chatID int64, text string, markup models.ReplyMarkup) {
 	if b == nil || chatID == 0 {
 		return
 	}
@@ -238,7 +238,7 @@ func (h *CommandHandler) sendHTMLReply(ctx context.Context, b *bot.Bot, chatID i
 	}
 }
 
-func (h *CommandHandler) answerCallback(ctx context.Context, b *bot.Bot, callbackQueryID, text string, showAlert bool) {
+func (h *BotCommandHandler) answerCallback(ctx context.Context, b *bot.Bot, callbackQueryID, text string, showAlert bool) {
 	if b == nil || callbackQueryID == "" {
 		return
 	}

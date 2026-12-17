@@ -103,8 +103,8 @@ func TestTelegramLinkService_EndToEndWithBot(t *testing.T) {
 	}
 	linkRepo := newStubTelegramLinkRepo()
 
-	linkSvc := NewTelegramLinkService(userRepo, linkRepo, "@dorato_app_bot", 5*time.Minute)
-	botSvc := NewTelegramBotService(userRepo, newStubTelegramDeliveryRepo(), linkRepo, nil)
+	linkSvc := NewTelegramAccountLinkService(userRepo, linkRepo, "@dorato_app_bot", 5*time.Minute)
+	botSvc := NewTelegramBotCommandService(userRepo, newStubTelegramDeliveryRepo(), linkRepo, nil)
 
 	// 1. Initial status is unlinked
 	st, err := linkSvc.GetLinkStatus(ctx, 10)

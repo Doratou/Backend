@@ -114,7 +114,7 @@ func TestCommandHandler_StartHelpPingMe(t *testing.T) {
 		},
 	}
 
-	h := NewCommandHandler(svc, "polling", nil)
+	h := NewBotCommandHandler(svc, "polling", nil)
 	msgUpdate := func(text string) *models.Update {
 		return &models.Update{
 			ID: 1,
@@ -167,7 +167,7 @@ func TestCommandHandler_CallbacksAndFallback(t *testing.T) {
 			ShowAlert: true,
 		},
 	}
-	h := NewCommandHandler(svc, "webhook", nil)
+	h := NewBotCommandHandler(svc, "webhook", nil)
 
 	// Known test callback
 	h.TestCallback(ctx, b, &models.Update{
@@ -229,7 +229,7 @@ func TestCommandHandler_LinkFormatsAndErrors(t *testing.T) {
 		startResp: &dto.TelegramStartResponse{IsLinked: true, JustLinked: true, UserID: 40, UserName: "Matin"},
 	}
 	b, calls, mu := newRecordingBot(t)
-	h := NewCommandHandler(svc, "polling", nil)
+	h := NewBotCommandHandler(svc, "polling", nil)
 
 	// 1. /link <code> (with space)
 	h.Link(ctx, b, &models.Update{

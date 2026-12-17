@@ -356,7 +356,7 @@ func main() {
 	}
 
 	notificationPreferenceRepo := postgresRepo.NewNotificationPreferenceRepository(postgresDB)
-	telegramNotificationService := service.NewTelegramNotificationService(rmqPublisher, userRepo, notificationPreferenceRepo)
+	telegramNotificationPublisher := service.NewTelegramNotificationPublisher(rmqPublisher, userRepo, notificationPreferenceRepo)
 
 	notificationService := service.NewNotificationService(
 		notificationRepo,
@@ -379,7 +379,7 @@ func main() {
 	if _, err := subscriber.RegisterNotificationSubscribers(eventBus, notificationService, groupRepo, userRepo); err != nil {
 		panic(err)
 	}
-	if _, err := subscriber.RegisterTelegramSubscribers(eventBus, telegramNotificationService, groupRepo, userRepo); err != nil {
+	if _, err := subscriber.RegisterTelegramSubscribers(eventBus, telegramNotificationPublisher, groupRepo, userRepo); err != nil {
 		panic(err)
 	}
 	if err := eventBus.Validate(); err != nil {
@@ -436,8 +436,8 @@ func main() {
 	walletHandler := handler.NewWalletHandler(walletService)
 	tgResolved, _ := cfg.ResolveTelegram()
 	telegramLinkRepo := redisRepo.NewTelegramLinkRepository(redisCache)
-	telegramLinkService := service.NewTelegramLinkService(userRepo, telegramLinkRepo, tgResolved.BotUsername, tgResolved.LinkCodeTTL)
-	telegramLinkHandler := handler.NewTelegramLinkHandler(telegramLinkService)
+	telegramAccountLinkService := service.NewTelegramAccountLinkService(userRepo, telegramLinkRepo, tgResolved.BotUsername, tgResolved.LinkCodeTTL)
+	telegramLinkHandler := handler.NewTelegramAccountLinkHandler(telegramAccountLinkService)
 	var wsHandler *handler.WSHandler
 	if wsRuntime != nil {
 		wsHandler = handler.NewWSHandler(wsRuntime.HTTPHandler(), wsRuntime.Monitor())
@@ -453,7 +453,7 @@ func main() {
 		TokenPriceHandler:      tokenPriceHandler,
 		WalletHandler:          walletHandler,
 		WSHandler:              wsHandler,
-		TelegramLinkHandler:    telegramLinkHandler,
+		TelegramAccountLinkHandler:    telegramLinkHandler,
 		GroupHandler:           groupHandler,
 		GroupPlanHandler:       handler.NewGroupPlanHandler(groupPlanService),
 		InviteHandler:          inviteHandler,

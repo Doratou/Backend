@@ -79,7 +79,7 @@ func TestRouter_CommandAndCallbackDispatchAndPanicRecovery(t *testing.T) {
 	defer mockTG.Close()
 
 	svc := &fakeBotService{panicOnStart: true}
-	cmdHandler := handler.NewCommandHandler(svc, "webhook", nil)
+	cmdHandler := handler.NewBotCommandHandler(svc, "webhook", nil)
 
 	opts := []bot.Option{
 		bot.WithServerURL(mockTG.URL),

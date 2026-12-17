@@ -40,11 +40,11 @@ docs {
   +--------------------------------------------------------------+
   |              Telegram Engine (cmd/telegram)                  |
   |                                                              |
-  |  Queue Consumer (TelegramDispatchService)                    |
+  |  Queue Consumer (TelegramDeliveryWorkerService)                    |
   |    -> Notification Formatter (HTML + Inline Buttons)         |
   |    -> Single Shared *bot.Bot (go-telegram/bot)               |
   |  Update Receiver (polling OR standalone webhook HTTP server) |
-  |    -> v1 Router / CommandHandler / TelegramBotService        |
+  |    -> v1 Router / BotCommandHandler / TelegramBotCommandService        |
   +------------------------------+-------------------------------+
                                  |
                                  | HTTPS Bot API
@@ -60,7 +60,7 @@ docs {
 
   1. **Process Isolation (`cmd/telegram`):**
      * API scaling and deployments in `cmd/app` do not interrupt active Telegram polling or webhook listeners.
-     * `cmd/app` never initializes a Telegram bot poller or webhook endpoint; it only publishes events via `TelegramNotificationService`.
+     * `cmd/app` never initializes a Telegram bot poller or webhook endpoint; it only publishes events via `TelegramNotificationPublisher`.
 
   2. **Single Shared Bot Client:**
      * Inside `cmd/telegram`, one `*bot.Bot` (`github.com/go-telegram/bot`) instance is shared between concurrent RabbitMQ queue workers (outbound messages) and the inbound update loop.
@@ -71,8 +71,8 @@ docs {
      * Producers publish structured JSON event envelopes without pre-rendered text or Telegram UI; HTML formatting (`internal/infrastructure/telegram/formatter`) stays inside Telegram Engine.
 
   4. **Pre-Queue Target & Preference Resolution:**
-     * `TelegramNotificationService` resolves eligible `(user_id, chat_id)` targets and checks `user_notification_preferences` (`TELEGRAM`) **before** publishing to `q.telegram.classic` (skipping unlinked or opted-out users before enqueueing).
-     * `TelegramDispatchService` delivers pre-resolved `targets` statelessly without querying PostgreSQL, while still enforcing Redis `SetNX` idempotency (`doratou:tg:notif:sent:{message_id}:{user_id}`).
+     * `TelegramNotificationPublisher` resolves eligible `(user_id, chat_id)` targets and checks `user_notification_preferences` (`TELEGRAM`) **before** publishing to `q.telegram.classic` (skipping unlinked or opted-out users before enqueueing).
+     * `TelegramDeliveryWorkerService` delivers pre-resolved `targets` statelessly without querying PostgreSQL, while still enforcing Redis `SetNX` idempotency (`doratou:tg:notif:sent:{message_id}:{user_id}`).
 
   ---
 

@@ -39,7 +39,7 @@ func (s *stubTelegramLinkService) UnlinkTelegram(_ context.Context, userID int64
 	return nil
 }
 
-func setupTelegramLinkTestRouter(callerID int64, svc adapter.TelegramLinkService) *gin.Engine {
+func setupTelegramLinkTestRouter(callerID int64, svc adapter.TelegramAccountLinkService) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(func(c *gin.Context) {
@@ -50,7 +50,7 @@ func setupTelegramLinkTestRouter(callerID int64, svc adapter.TelegramLinkService
 	})
 
 	tg := r.Group("/api/v1/users/me/telegram")
-	h := handler.NewTelegramLinkHandler(svc)
+	h := handler.NewTelegramAccountLinkHandler(svc)
 	tg.GET("", h.GetLinkStatus)
 	tg.POST("/link-token", h.CreateLinkToken)
 	tg.DELETE("", h.UnlinkTelegram)

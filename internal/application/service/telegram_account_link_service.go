@@ -22,24 +22,24 @@ const (
 	telegramLinkCodeCharset = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 )
 
-type telegramLinkService struct {
+type telegramAccountLinkService struct {
 	userRepo    domain_repo.UserRepository
 	linkRepo    domain_cache.TelegramLinkRepository
 	botUsername string
 	linkCodeTTL time.Duration
 }
 
-// NewTelegramLinkService creates a service managing Telegram link status, OTP token generation, and unlinking.
-func NewTelegramLinkService(
+// NewTelegramAccountLinkService creates a service managing Telegram link status, OTP token generation, and unlinking.
+func NewTelegramAccountLinkService(
 	userRepo domain_repo.UserRepository,
 	linkRepo domain_cache.TelegramLinkRepository,
 	botUsername string,
 	linkCodeTTL time.Duration,
-) adapter.TelegramLinkService {
+) adapter.TelegramAccountLinkService {
 	if linkCodeTTL <= 0 {
 		linkCodeTTL = defaultLinkCodeTTL
 	}
-	return &telegramLinkService{
+	return &telegramAccountLinkService{
 		userRepo:    userRepo,
 		linkRepo:    linkRepo,
 		botUsername: strings.TrimPrefix(strings.TrimSpace(botUsername), "@"),
@@ -47,7 +47,7 @@ func NewTelegramLinkService(
 	}
 }
 
-func (s *telegramLinkService) GetLinkStatus(ctx context.Context, userID int64) (*dto.TelegramLinkStatusResponse, error) {
+func (s *telegramAccountLinkService) GetLinkStatus(ctx context.Context, userID int64) (*dto.TelegramLinkStatusResponse, error) {
 	if userID <= 0 {
 		return nil, exception.ErrBadRequest
 	}
@@ -69,7 +69,7 @@ func (s *telegramLinkService) GetLinkStatus(ctx context.Context, userID int64) (
 	}, nil
 }
 
-func (s *telegramLinkService) CreateLinkToken(ctx context.Context, userID int64) (*dto.CreateTelegramLinkTokenResponse, error) {
+func (s *telegramAccountLinkService) CreateLinkToken(ctx context.Context, userID int64) (*dto.CreateTelegramLinkTokenResponse, error) {
 	if userID <= 0 {
 		return nil, exception.ErrBadRequest
 	}
@@ -109,7 +109,7 @@ func (s *telegramLinkService) CreateLinkToken(ctx context.Context, userID int64)
 	}, nil
 }
 
-func (s *telegramLinkService) UnlinkTelegram(ctx context.Context, userID int64) error {
+func (s *telegramAccountLinkService) UnlinkTelegram(ctx context.Context, userID int64) error {
 	if userID <= 0 {
 		return exception.ErrBadRequest
 	}

@@ -7,9 +7,9 @@ import (
 	"github.com/Doratou/Backend/internal/domain/broker/payload"
 )
 
-// TelegramNotificationService publishes structured notification events from the Web Engine
+// TelegramNotificationPublisher publishes structured notification events from the Web Engine
 // onto the Telegram RabbitMQ channel for asynchronous delivery by the Telegram Engine.
-type TelegramNotificationService interface {
+type TelegramNotificationPublisher interface {
 	// DispatchToUser publishes a Telegram notification event targeted to a single recipient.
 	DispatchToUser(ctx context.Context, recipientID int64, actorID *int64, event payload.NotificationEvent, data any, opts ...domain_broker.PublishOption) error
 
