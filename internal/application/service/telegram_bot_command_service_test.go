@@ -27,10 +27,10 @@ type stubTelegramUserRepo struct {
 	groupTgt   []domainDB.UserTelegramTarget
 	allPages   [][]domainDB.UserTelegramTarget
 	allCalls   int
-	findErr      error
-	countVal     int64
-	countErr     error
-	clearedIDs   []int64
+	findErr    error
+	countVal   int64
+	countErr   error
+	clearedIDs []int64
 }
 
 func (r *stubTelegramUserRepo) FindByTelegramUserID(_ context.Context, telegramUserID int64) (*entity.User, error) {
