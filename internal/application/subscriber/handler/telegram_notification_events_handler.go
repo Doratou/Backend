@@ -9,7 +9,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/event"
 )
 
-func (h *telegramHandler) OnFriendRequestSent(ctx context.Context, ev event.FriendRequestSent) error {
+func (h *telegramNotificationHandler) OnFriendRequestSent(ctx context.Context, ev event.FriendRequestSent) error {
 	senderName, senderAvatarID := h.resolver.resolveUserProfile(ctx, ev.RequesterUserID)
 	senderID := ev.RequesterUserID
 	h.sendToUser(ctx, ev.ReceiverUserID, &senderID, payload.NotificationEventFriendRequestReceived, payload.FriendRequestReceivedData{
@@ -22,7 +22,7 @@ func (h *telegramHandler) OnFriendRequestSent(ctx context.Context, ev event.Frie
 	return nil
 }
 
-func (h *telegramHandler) OnFriendRequestResponded(ctx context.Context, ev event.FriendRequestResponded) error {
+func (h *telegramNotificationHandler) OnFriendRequestResponded(ctx context.Context, ev event.FriendRequestResponded) error {
 	var status string
 	switch ev.Status {
 	case enum.FriendshipStatusAccepted:
@@ -46,7 +46,7 @@ func (h *telegramHandler) OnFriendRequestResponded(ctx context.Context, ev event
 	return nil
 }
 
-func (h *telegramHandler) OnGroupInviteSent(ctx context.Context, ev event.GroupInviteSent) error {
+func (h *telegramNotificationHandler) OnGroupInviteSent(ctx context.Context, ev event.GroupInviteSent) error {
 	senderID := ev.SenderUserID
 	h.sendToUser(
 		ctx,
@@ -58,7 +58,7 @@ func (h *telegramHandler) OnGroupInviteSent(ctx context.Context, ev event.GroupI
 	return nil
 }
 
-func (h *telegramHandler) OnGroupAnnouncementCreated(ctx context.Context, ev event.GroupAnnouncementCreated) error {
+func (h *telegramNotificationHandler) OnGroupAnnouncementCreated(ctx context.Context, ev event.GroupAnnouncementCreated) error {
 	if len(ev.RecipientUserIDs) == 0 {
 		return nil
 	}
@@ -75,7 +75,7 @@ func (h *telegramHandler) OnGroupAnnouncementCreated(ctx context.Context, ev eve
 	return nil
 }
 
-func (h *telegramHandler) OnSettlementCreated(ctx context.Context, ev event.SettlementCreated) error {
+func (h *telegramNotificationHandler) OnSettlementCreated(ctx context.Context, ev event.SettlementCreated) error {
 	groupName := ev.GroupTitle
 	if groupName == "" {
 		groupName = h.resolver.resolveGroupTitle(ctx, ev.GroupID)
@@ -104,7 +104,7 @@ func (h *telegramHandler) OnSettlementCreated(ctx context.Context, ev event.Sett
 	return nil
 }
 
-func (h *telegramHandler) OnSettlementDebtReminderDue(ctx context.Context, ev event.SettlementDebtReminderDue) error {
+func (h *telegramNotificationHandler) OnSettlementDebtReminderDue(ctx context.Context, ev event.SettlementDebtReminderDue) error {
 	h.sendToUser(ctx, ev.DebtorUserID, nil, payload.NotificationEventSettlementDebtReminder, payload.SettlementReminderData{
 		GroupID:     ev.GroupID,
 		GroupName:   ev.GroupTitle,
@@ -114,7 +114,7 @@ func (h *telegramHandler) OnSettlementDebtReminderDue(ctx context.Context, ev ev
 	return nil
 }
 
-func (h *telegramHandler) OnSettlementReviewReminderDue(ctx context.Context, ev event.SettlementReviewReminderDue) error {
+func (h *telegramNotificationHandler) OnSettlementReviewReminderDue(ctx context.Context, ev event.SettlementReviewReminderDue) error {
 	h.sendToUser(ctx, ev.CreditorUserID, nil, payload.NotificationEventSettlementReviewReminder, payload.SettlementReminderData{
 		GroupID:     ev.GroupID,
 		GroupName:   ev.GroupTitle,
@@ -124,7 +124,7 @@ func (h *telegramHandler) OnSettlementReviewReminderDue(ctx context.Context, ev 
 	return nil
 }
 
-func (h *telegramHandler) OnPollCreated(ctx context.Context, ev event.PollCreated) error {
+func (h *telegramNotificationHandler) OnPollCreated(ctx context.Context, ev event.PollCreated) error {
 	groupTitle := ev.GroupTitle
 	if groupTitle == "" {
 		groupTitle = h.resolver.resolveGroupTitle(ctx, ev.GroupID)
@@ -148,7 +148,7 @@ func (h *telegramHandler) OnPollCreated(ctx context.Context, ev event.PollCreate
 	return nil
 }
 
-func (h *telegramHandler) OnAdminReportReviewed(ctx context.Context, ev event.AdminReportReviewed) error {
+func (h *telegramNotificationHandler) OnAdminReportReviewed(ctx context.Context, ev event.AdminReportReviewed) error {
 	if !ev.Status.IsTerminal() || ev.ReporterUserID == nil || *ev.ReporterUserID <= 0 {
 		return nil
 	}

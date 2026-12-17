@@ -46,7 +46,7 @@ func newMockTelegramBot(t *testing.T, fn func(chatID int64) (status int, body st
 
 func TestTelegramDispatchService_ValidationAndReject(t *testing.T) {
 	ctx := context.Background()
-	svc := NewTelegramDispatchService(
+	svc := NewTelegramDeliveryWorkerService(
 		newMockTelegramBot(t, func(int64) (int, string) { return 200, `{"ok":true,"result":{}}` }),
 		&stubTelegramUserRepo{},
 		newStubTelegramDeliveryRepo(),
@@ -86,7 +86,7 @@ func TestTelegramDispatchService_StatelessPreResolvedTargets(t *testing.T) {
 	})
 
 	// Notice userRepo is nil: stateless dispatch must succeed without querying PostgreSQL.
-	svc := NewTelegramDispatchService(
+	svc := NewTelegramDeliveryWorkerService(
 		b,
 		nil,
 		newStubTelegramDeliveryRepo(),
@@ -146,7 +146,7 @@ func TestTelegramDispatchService_IdempotencyAndErrorClassification(t *testing.T)
 		},
 	}
 	deliveryRepo := newStubTelegramDeliveryRepo()
-	svc := NewTelegramDispatchService(
+	svc := NewTelegramDeliveryWorkerService(
 		tgBot,
 		userRepo,
 		deliveryRepo,
@@ -201,7 +201,7 @@ func TestTelegramDispatchService_RateLimitStopsBatchForRetry(t *testing.T) {
 		},
 	}
 
-	svc := NewTelegramDispatchService(
+	svc := NewTelegramDeliveryWorkerService(
 		tgBot,
 		userRepo,
 		newStubTelegramDeliveryRepo(),
@@ -254,7 +254,7 @@ func TestTelegramDispatchService_BroadcastPagination(t *testing.T) {
 		count: &formattedCalls,
 	})
 
-	svc := NewTelegramDispatchService(tgBot, userRepo, newStubTelegramDeliveryRepo(), mockFormatter, time.Hour, nil)
+	svc := NewTelegramDeliveryWorkerService(tgBot, userRepo, newStubTelegramDeliveryRepo(), mockFormatter, time.Hour, nil)
 	err := svc.DispatchNotification(ctx, "msg-bc", payload.TelegramNotificationPayload{
 		Event:      payload.NotificationEventTokenPriceUpdated,
 		TargetType: payload.TargetBroadcast,
@@ -303,7 +303,7 @@ func TestTelegramDispatchService_ConcurrentDuplicatePrevented(t *testing.T) {
 		},
 	}
 	deliveryRepo := newStubTelegramDeliveryRepo()
-	svc := NewTelegramDispatchService(
+	svc := NewTelegramDeliveryWorkerService(
 		tgBot,
 		userRepo,
 		deliveryRepo,
@@ -368,7 +368,7 @@ func TestTelegramDispatchService_RateLimitReleasesClaimForRetryAndRedisFailOpen(
 		},
 	}
 	deliveryRepo := newStubTelegramDeliveryRepo()
-	svc := NewTelegramDispatchService(
+	svc := NewTelegramDeliveryWorkerService(
 		tgBot,
 		userRepo,
 		deliveryRepo,

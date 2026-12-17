@@ -108,7 +108,7 @@ func TestTelegramNotificationService_PreQueueResolutionAndPreferenceFiltering(t 
 		t.Fatalf("seed pref error: %v", err)
 	}
 
-	svc := NewTelegramNotificationService(pub, userRepo, prefRepo)
+	svc := NewTelegramNotificationPublisher(pub, userRepo, prefRepo)
 
 	// 1. DispatchToUser for enabled, linked user 42 -> pre-resolved Target{42, 10042}
 	actorID := int64(7)
@@ -161,12 +161,12 @@ func TestTelegramNotificationService_PreQueueResolutionAndPreferenceFiltering(t 
 func TestTelegramNotificationService_ValidationAndNilDeps(t *testing.T) {
 	ctx := context.Background()
 	pub := &mockTelegramBrokerPublisher{}
-	svcNoPref := NewTelegramNotificationService(pub, &stubTelegramTargetUserRepo{}, nil)
+	svcNoPref := NewTelegramNotificationPublisher(pub, &stubTelegramTargetUserRepo{}, nil)
 	if err := svcNoPref.DispatchToUser(ctx, 1, nil, payload.NotificationEventPollCreated, payload.PollCreatedData{}); err == nil {
 		t.Fatal("expected error when prefRepo is nil")
 	}
 
-	svc := NewTelegramNotificationService(pub, &stubTelegramTargetUserRepo{}, newStubPrefRepo())
+	svc := NewTelegramNotificationPublisher(pub, &stubTelegramTargetUserRepo{}, newStubPrefRepo())
 	if err := svc.DispatchToUsers(ctx, nil, nil, payload.NotificationEventPollCreated, payload.PollCreatedData{}); err != nil {
 		t.Fatalf("DispatchToUsers(nil) unexpected error: %v", err)
 	}

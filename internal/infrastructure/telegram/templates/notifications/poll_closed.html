@@ -1,0 +1,7 @@
+🏁 <b>نتیجهٔ نظرسنجی در {{orDefault .GroupName "اکیپ"}}</b>
+
+پرسش: <b>{{orDefault .Question "نظرسنجی"}}</b>
+مجموع آرا: <b>{{.TotalVotes}}</b>
+{{- if .WinnersJoined}}
+برنده: <b>{{.WinnersJoined}}</b>
+{{- end}}

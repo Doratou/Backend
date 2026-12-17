@@ -9,8 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Doratou/Backend/internal/application/adapter"
 	"github.com/Doratou/Backend/internal/application/dto"
+	"github.com/Doratou/Backend/internal/domain/broker/payload"
 	"github.com/Doratou/Backend/internal/domain/entity"
+	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	domainDB "github.com/Doratou/Backend/internal/domain/repository/DB"
 	domain_cache "github.com/Doratou/Backend/internal/domain/repository/cache"
@@ -27,6 +30,7 @@ type stubTelegramUserRepo struct {
 	findErr    error
 	countVal   int64
 	countErr   error
+	clearedIDs []int64
 }
 
 func (r *stubTelegramUserRepo) FindByTelegramUserID(_ context.Context, telegramUserID int64) (*entity.User, error) {
@@ -78,6 +82,21 @@ func (r *stubTelegramUserRepo) FindAllTelegramTargets(_ context.Context, afterUs
 
 func (r *stubTelegramUserRepo) Count(_ context.Context) (int64, error) {
 	return r.countVal, r.countErr
+}
+
+func (r *stubTelegramUserRepo) ClearTelegramIDs(_ context.Context, userID int64) error {
+	r.clearedIDs = append(r.clearedIDs, userID)
+	for k, u := range r.byTgUserID {
+		if u.ID == userID {
+			delete(r.byTgUserID, k)
+		}
+	}
+	for k, u := range r.byTgChatID {
+		if u.ID == userID {
+			delete(r.byTgChatID, k)
+		}
+	}
+	return nil
 }
 
 type stubTelegramDeliveryRepo struct {
@@ -162,7 +181,7 @@ func TestTelegramBotService_StartAndProfile(t *testing.T) {
 		byTgUserID: map[int64]*entity.User{1001: linkedUser},
 		byTgChatID: map[int64]*entity.User{2002: linkedUser},
 	}
-	svc := NewTelegramBotService(userRepo, newStubTelegramDeliveryRepo(), nil)
+	svc := NewTelegramBotCommandService(userRepo, newStubTelegramDeliveryRepo(), nil, nil, nil, nil, nil)
 
 	// Linked by TelegramUserID
 	startLinked, err := svc.GetStart(ctx, dto.TelegramIncomingActor{TelegramUserID: 1001, ChatID: 9999}, "")
@@ -209,7 +228,7 @@ func TestTelegramBotService_PingAndCallbacks(t *testing.T) {
 	}
 	deliveryRepo := newStubTelegramDeliveryRepo()
 
-	svc := NewTelegramBotService(userRepo, deliveryRepo, func(context.Context) error { return nil })
+	svc := NewTelegramBotCommandService(userRepo, deliveryRepo, nil, func(context.Context) error { return nil }, nil, nil, nil)
 
 	pingResp, err := svc.GetPing(ctx, "polling")
 	if err != nil {
@@ -221,7 +240,7 @@ func TestTelegramBotService_PingAndCallbacks(t *testing.T) {
 
 	// Unhealthy DB & Redis reported accurately without failing
 	deliveryRepo.pingErr = errors.New("redis down")
-	svcDown := NewTelegramBotService(userRepo, deliveryRepo, func(context.Context) error { return errors.New("db down") })
+	svcDown := NewTelegramBotCommandService(userRepo, deliveryRepo, nil, func(context.Context) error { return errors.New("db down") }, nil, nil, nil)
 	pingDown, err := svcDown.GetPing(ctx, "webhook")
 	if err != nil {
 		t.Fatalf("GetPing(down) unexpected error: %v", err)
@@ -243,5 +262,167 @@ func TestTelegramBotService_PingAndCallbacks(t *testing.T) {
 	ackUnlinked, err := svc.HandleTestCallback(ctx, dto.TelegramIncomingActor{TelegramUserID: 9999}, "test:status")
 	if err != nil || !ackUnlinked.ShowAlert || !strings.Contains(ackUnlinked.Message, "متصل نشده") {
 		t.Fatalf("unexpected test:status unlinked ack: %+v err=%v", ackUnlinked, err)
+	}
+}
+
+type stubTelegramBotPrefRepo struct {
+	domainDB.NotificationPreferenceRepository
+	items map[payload.NotificationEvent]*entity.UserNotificationPreference
+}
+
+func (r *stubTelegramBotPrefRepo) ListByUser(_ context.Context, _ int64, _ *enum.NotificationPlatform) ([]*entity.UserNotificationPreference, error) {
+	out := make([]*entity.UserNotificationPreference, 0, len(r.items))
+	for _, p := range r.items {
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+func (r *stubTelegramBotPrefRepo) FindByUserPlatformEvent(_ context.Context, _ int64, _ enum.NotificationPlatform, event payload.NotificationEvent) (*entity.UserNotificationPreference, error) {
+	if p, ok := r.items[event]; ok {
+		return p, nil
+	}
+	return nil, exception.ErrNotificationPreferenceNotFound
+}
+
+func (r *stubTelegramBotPrefRepo) UpsertBatch(_ context.Context, userID int64, items []domainDB.NotificationPreferenceUpsert) ([]*entity.UserNotificationPreference, error) {
+	if r.items == nil {
+		r.items = make(map[payload.NotificationEvent]*entity.UserNotificationPreference)
+	}
+	out := make([]*entity.UserNotificationPreference, 0, len(items))
+	for _, item := range items {
+		p := &entity.UserNotificationPreference{
+			UserID:   userID,
+			Platform: item.Platform,
+			Event:    item.Event,
+			Enabled:  item.Enabled,
+		}
+		r.items[item.Event] = p
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+type stubTelegramFriendshipSvc struct {
+	adapter.FriendshipService
+	acceptedIDs []int64
+	rejectedIDs []int64
+}
+
+func (s *stubTelegramFriendshipSvc) AcceptRequest(_ context.Context, _ int64, requestID int64) (*dto.FriendRequestStatusResponse, error) {
+	s.acceptedIDs = append(s.acceptedIDs, requestID)
+	return &dto.FriendRequestStatusResponse{ID: requestID}, nil
+}
+
+func (s *stubTelegramFriendshipSvc) RejectRequest(_ context.Context, _ int64, requestID int64) (*dto.FriendRequestStatusResponse, error) {
+	s.rejectedIDs = append(s.rejectedIDs, requestID)
+	return &dto.FriendRequestStatusResponse{ID: requestID}, nil
+}
+
+type stubTelegramInviteSvc struct {
+	adapter.InviteService
+	lastInviteID int64
+	lastResponse string
+	groupTitle   string
+}
+
+func (s *stubTelegramInviteSvc) RespondToDirect(_ context.Context, _ int64, inviteID int64, response string) (*dto.DirectInviteResponse, error) {
+	s.lastInviteID = inviteID
+	s.lastResponse = response
+	return &dto.DirectInviteResponse{
+		ID: inviteID,
+		Group: &dto.DirectInviteGroup{
+			ID:    5,
+			Title: s.groupTitle,
+		},
+	}, nil
+}
+
+func TestTelegramBotService_SettingsAndUnlink(t *testing.T) {
+	ctx := context.Background()
+	actor := dto.TelegramIncomingActor{TelegramUserID: 1001, ChatID: 2002}
+	userRepo := &stubTelegramUserRepo{
+		byTgUserID: map[int64]*entity.User{
+			1001: {BaseEntity: entity.BaseEntity{ID: 42}, Name: "Matin"},
+		},
+	}
+	prefRepo := &stubTelegramBotPrefRepo{items: make(map[payload.NotificationEvent]*entity.UserNotificationPreference)}
+	svc := NewTelegramBotCommandService(userRepo, newStubTelegramDeliveryRepo(), nil, nil, prefRepo, nil, nil)
+
+	settings, err := svc.GetTelegramSettings(ctx, actor)
+	if err != nil {
+		t.Fatalf("GetTelegramSettings() unexpected error: %v", err)
+	}
+	if len(settings.Items) != 5 {
+		t.Fatalf("expected 5 toggleable telegram settings, got %d", len(settings.Items))
+	}
+	for _, item := range settings.Items {
+		if !item.Enabled {
+			t.Errorf("expected default Enabled=true for %s", item.Event)
+		}
+	}
+
+	// Toggle poll.created -> false
+	updated, nextEnabled, err := svc.ToggleTelegramSetting(ctx, actor, payload.NotificationEventPollCreated)
+	if err != nil {
+		t.Fatalf("ToggleTelegramSetting() unexpected error: %v", err)
+	}
+	if nextEnabled {
+		t.Fatalf("expected nextEnabled=false on first toggle")
+	}
+	foundDisabled := false
+	for _, item := range updated.Items {
+		if item.Event == payload.NotificationEventPollCreated && !item.Enabled {
+			foundDisabled = true
+		}
+	}
+	if !foundDisabled {
+		t.Fatalf("expected poll.created to be disabled in updated settings: %+v", updated.Items)
+	}
+
+	// Mandatory event cannot be toggled
+	if _, _, err := svc.ToggleTelegramSetting(ctx, actor, payload.NotificationEventSettlementPaid); !errors.Is(err, exception.ErrNotificationPreferenceMandatory) {
+		t.Fatalf("expected ErrNotificationPreferenceMandatory, got %v", err)
+	}
+
+	// Unlink clears Telegram IDs
+	unlinked, err := svc.UnlinkAccount(ctx, actor)
+	if err != nil {
+		t.Fatalf("UnlinkAccount() unexpected error: %v", err)
+	}
+	if !unlinked.Unlinked || unlinked.UserID != 42 || len(userRepo.clearedIDs) != 1 || userRepo.clearedIDs[0] != 42 {
+		t.Fatalf("unexpected unlink result: %+v cleared=%v", unlinked, userRepo.clearedIDs)
+	}
+	if _, err := svc.GetTelegramSettings(ctx, actor); !errors.Is(err, exception.ErrTelegramNotLinked) {
+		t.Fatalf("expected ErrTelegramNotLinked after unlink, got %v", err)
+	}
+}
+
+func TestTelegramBotService_OneClickActions(t *testing.T) {
+	ctx := context.Background()
+	actor := dto.TelegramIncomingActor{TelegramUserID: 1001, ChatID: 2002}
+	userRepo := &stubTelegramUserRepo{
+		byTgUserID: map[int64]*entity.User{
+			1001: {BaseEntity: entity.BaseEntity{ID: 42}, Name: "Matin"},
+		},
+	}
+	friendSvc := &stubTelegramFriendshipSvc{}
+	inviteSvc := &stubTelegramInviteSvc{groupTitle: "سفر شمال"}
+	svc := NewTelegramBotCommandService(userRepo, newStubTelegramDeliveryRepo(), nil, nil, nil, friendSvc, inviteSvc)
+
+	resFriend, err := svc.RespondFriendRequest(ctx, actor, 77, true)
+	if err != nil {
+		t.Fatalf("RespondFriendRequest() unexpected error: %v", err)
+	}
+	if !resFriend.Accepted || len(friendSvc.acceptedIDs) != 1 || friendSvc.acceptedIDs[0] != 77 {
+		t.Fatalf("unexpected friend accept result: %+v acceptedIDs=%v", resFriend, friendSvc.acceptedIDs)
+	}
+
+	resInvite, err := svc.RespondGroupInvite(ctx, actor, 88, false)
+	if err != nil {
+		t.Fatalf("RespondGroupInvite() unexpected error: %v", err)
+	}
+	if resInvite.Accepted || resInvite.TargetName != "سفر شمال" || inviteSvc.lastInviteID != 88 || inviteSvc.lastResponse != string(enum.DirectInviteStatusRejected) {
+		t.Fatalf("unexpected invite reject result: %+v inviteSvc=%+v", resInvite, inviteSvc)
 	}
 }

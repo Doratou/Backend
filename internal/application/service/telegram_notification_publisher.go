@@ -13,27 +13,27 @@ import (
 	domain_repo "github.com/Doratou/Backend/internal/domain/repository/DB"
 )
 
-type telegramNotificationService struct {
+type telegramNotificationPublisher struct {
 	brokerPub domain_broker.Publisher
 	userRepo  domain_repo.UserRepository
 	prefRepo  domain_repo.NotificationPreferenceRepository
 }
 
-// NewTelegramNotificationService creates a publisher service that resolves eligible Telegram recipients
+// NewTelegramNotificationPublisher creates a publisher service that resolves eligible Telegram recipients
 // and preferences up front before enqueuing messages onto RabbitMQ (ex.notifications.direct / rk.telegram).
-func NewTelegramNotificationService(
+func NewTelegramNotificationPublisher(
 	brokerPub domain_broker.Publisher,
 	userRepo domain_repo.UserRepository,
 	prefRepo domain_repo.NotificationPreferenceRepository,
-) adapter.TelegramNotificationService {
-	return &telegramNotificationService{
+) adapter.TelegramNotificationPublisher {
+	return &telegramNotificationPublisher{
 		brokerPub: brokerPub,
 		userRepo:  userRepo,
 		prefRepo:  prefRepo,
 	}
 }
 
-func (s *telegramNotificationService) DispatchToUser(
+func (s *telegramNotificationPublisher) DispatchToUser(
 	ctx context.Context,
 	recipientID int64,
 	actorID *int64,
@@ -47,7 +47,7 @@ func (s *telegramNotificationService) DispatchToUser(
 	return s.DispatchToUsers(ctx, []int64{recipientID}, actorID, event, data, opts...)
 }
 
-func (s *telegramNotificationService) DispatchToUsers(
+func (s *telegramNotificationPublisher) DispatchToUsers(
 	ctx context.Context,
 	recipientIDs []int64,
 	actorID *int64,
@@ -75,7 +75,7 @@ func (s *telegramNotificationService) DispatchToUsers(
 	return s.filterAndPublishTargets(ctx, rawTargets, actorID, event, data, opts...)
 }
 
-func (s *telegramNotificationService) DispatchToGroup(
+func (s *telegramNotificationPublisher) DispatchToGroup(
 	ctx context.Context,
 	groupID int64,
 	actorID *int64,
@@ -113,7 +113,7 @@ func (s *telegramNotificationService) DispatchToGroup(
 	return s.filterAndPublishTargets(ctx, rawTargets, actorID, event, data, opts...)
 }
 
-func (s *telegramNotificationService) Broadcast(
+func (s *telegramNotificationPublisher) Broadcast(
 	ctx context.Context,
 	actorID *int64,
 	event payload.NotificationEvent,
@@ -123,7 +123,7 @@ func (s *telegramNotificationService) Broadcast(
 	return s.publish(ctx, payload.TargetBroadcast, nil, nil, actorID, event, data, opts...)
 }
 
-func (s *telegramNotificationService) requireDependencies() error {
+func (s *telegramNotificationPublisher) requireDependencies() error {
 	if s.brokerPub == nil {
 		return exception.Wrap(exception.ErrInternal, errors.New("telegram notification broker publisher is not configured"))
 	}
@@ -136,7 +136,7 @@ func (s *telegramNotificationService) requireDependencies() error {
 	return nil
 }
 
-func (s *telegramNotificationService) filterAndPublishTargets(
+func (s *telegramNotificationPublisher) filterAndPublishTargets(
 	ctx context.Context,
 	rawTargets []domain_repo.UserTelegramTarget,
 	actorID *int64,
@@ -194,7 +194,7 @@ func (s *telegramNotificationService) filterAndPublishTargets(
 	return s.publish(ctx, payload.TargetUsers, candidateIDs, linked, actorID, event, data, opts...)
 }
 
-func (s *telegramNotificationService) publish(
+func (s *telegramNotificationPublisher) publish(
 	ctx context.Context,
 	targetType payload.TargetType,
 	targetIDs []int64,

@@ -82,6 +82,7 @@ type EventBusConst struct {
 
 type TelegramConst struct {
 	DefaultEnabled           bool
+	DefaultLinkCodeTTL       time.Duration
 	DefaultUpdateMode        string
 	DefaultPollTimeout       time.Duration
 	DefaultBotWorkers        int
@@ -155,6 +156,7 @@ func NewConstant() *Constant {
 		},
 		Telegram: TelegramConst{
 			DefaultEnabled:           false,
+			DefaultLinkCodeTTL:       5 * time.Minute,
 			DefaultUpdateMode:        "polling",
 			DefaultPollTimeout:       30 * time.Second,
 			DefaultBotWorkers:        4,

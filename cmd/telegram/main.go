@@ -16,16 +16,20 @@ import (
 	"github.com/Doratou/Backend/bootstrap"
 	"github.com/Doratou/Backend/internal/application/adapter"
 	"github.com/Doratou/Backend/internal/application/service"
+	"github.com/Doratou/Backend/internal/application/subscriber"
 	domain_broker "github.com/Doratou/Backend/internal/domain/broker"
 	"github.com/Doratou/Backend/internal/domain/broker/payload"
+	domain_ws "github.com/Doratou/Backend/internal/domain/websocket"
 	brokerInfra "github.com/Doratou/Backend/internal/infrastructure/broker/rabbitmq"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
+	inmemoryEventBus "github.com/Doratou/Backend/internal/infrastructure/eventbus/inmemory"
 	redisInfra "github.com/Doratou/Backend/internal/infrastructure/redis"
 	postgresRepo "github.com/Doratou/Backend/internal/infrastructure/repository/postgres"
 	redisRepo "github.com/Doratou/Backend/internal/infrastructure/repository/redis"
 	"github.com/Doratou/Backend/internal/infrastructure/seed"
 	tgInfra "github.com/Doratou/Backend/internal/infrastructure/telegram"
 	tgFormatter "github.com/Doratou/Backend/internal/infrastructure/telegram/formatter"
+	wsInfra "github.com/Doratou/Backend/internal/infrastructure/websocket"
 	tgHandler "github.com/Doratou/Backend/internal/presentation/telegram/v1/handler"
 	tgRouter "github.com/Doratou/Backend/internal/presentation/telegram/v1/router"
 	"github.com/Doratou/Backend/pkg/tellogger"
@@ -146,9 +150,75 @@ func run() error {
 	}
 	cancelSetup()
 
-	// 4. Repositories, Application Services & Presentation Handlers
+	// 4. Repositories, EventBus, Application Services & Presentation Handlers
+	dbTrxManager := database.NewTrxManager(postgresDB)
 	userRepo := postgresRepo.NewUserRepository(postgresDB)
+	groupRepo := postgresRepo.NewGroupRepository(postgresDB)
+	friendshipRepo := postgresRepo.NewFriendshipRepository(postgresDB)
+	inviteRepo := postgresRepo.NewInviteRepository(postgresDB)
+	notificationRepo := postgresRepo.NewNotificationRepository(postgresDB)
+	prefRepo := postgresRepo.NewNotificationPreferenceRepository(postgresDB)
 	deliveryRepo := redisRepo.NewTelegramDeliveryRepository(redisCache)
+	linkRepo := redisRepo.NewTelegramLinkRepository(redisCache)
+
+	ebCfg := cfg.ResolveEventBus()
+	eventBus := inmemoryEventBus.NewInMemoryBus(inmemoryEventBus.Config{
+		Mode:            inmemoryEventBus.DispatchMode(ebCfg.Mode),
+		WorkerCount:     ebCfg.WorkerCount,
+		QueueSize:       ebCfg.QueueSize,
+		HandlerTimeout:  ebCfg.HandlerTimeout,
+		ShutdownTimeout: ebCfg.ShutdownTimeout,
+	})
+	defer func() {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = eventBus.Shutdown(shutdownCtx)
+	}()
+
+	var wsPub domain_ws.Publisher
+	if wsCfg := cfg.ResolveWS(); wsCfg.Enabled {
+		wsPub = wsInfra.NewRedisRelay(redisCache.GetClient(), wsCfg.PubSubChannel)
+	}
+
+	notificationService := service.NewNotificationService(
+		notificationRepo,
+		groupRepo,
+		dbTrxManager,
+		wsPub,
+		service.NotificationServiceConfig{
+			RealtimeTTL:    cfg.Environment.Notification.RealtimeTTL,
+			StandardTTL:    cfg.Environment.Notification.StandardTTL,
+			NormalTTL:      cfg.Environment.Notification.NormalTTL,
+			PreferenceRepo: prefRepo,
+		},
+	)
+	tgNotificationPub := service.NewTelegramNotificationPublisher(rmqPublisher, userRepo, prefRepo)
+	if _, err := subscriber.RegisterTelegramBotActionSubscribers(eventBus, notificationService, tgNotificationPub, groupRepo, userRepo); err != nil {
+		return fmt.Errorf("register telegram bot action subscribers: %w", err)
+	}
+
+	friendshipService := service.NewFriendshipService(
+		friendshipRepo,
+		userRepo,
+		dbTrxManager,
+		dbTrxManager,
+		nil,
+		service.FriendshipServiceConfig{
+			RequestCooldown: cfg.Environment.Friendship.RequestCooldown,
+		},
+		cfg.Constant,
+		eventBus,
+	)
+	inviteService := service.NewInviteService(
+		groupRepo,
+		inviteRepo,
+		friendshipRepo,
+		userRepo,
+		nil,
+		cfg.Environment.Invite.SecretKey,
+		cfg.Environment.Invite.DirectInviteRejectCooldown,
+		eventBus,
+	)
 
 	dbPing := func(pingCtx context.Context) error {
 		if sqlDB == nil {
@@ -156,8 +226,14 @@ func run() error {
 		}
 		return sqlDB.PingContext(pingCtx)
 	}
-	tgBotService := service.NewTelegramBotService(userRepo, deliveryRepo, dbPing)
-	cmdHandler := tgHandler.NewCommandHandler(tgBotService, tgCfg.UpdateMode, tgLogger)
+	tgBotService := service.NewTelegramBotCommandService(userRepo, deliveryRepo, linkRepo, dbPing, prefRepo, friendshipService, inviteService)
+	cmdHandler := tgHandler.NewBotCommandHandler(tgBotService, tgHandler.BotConfig{
+		UpdateMode:      tgCfg.UpdateMode,
+		SupportUsername: tgCfg.SupportUsername,
+		SupportEmail:    tgCfg.SupportEmail,
+		MaramURL:        tgCfg.MaramURL,
+		WebBaseURL:      tgCfg.WebBaseURL,
+	}, tgLogger)
 
 	// 5. Single Shared Telegram Bot Client (used by both update receiver and queue workers)
 	tgClient, err := tgInfra.NewClient(
@@ -169,12 +245,13 @@ func run() error {
 		return fmt.Errorf("initialize telegram client: %w", err)
 	}
 	tgRouter.Register(tgClient.Bot(), cmdHandler)
+	tgRouter.RegisterBotCommands(context.Background(), tgClient.Bot(), tgLogger)
 
-	dispatchSvc := service.NewTelegramDispatchService(
+	dispatchSvc := service.NewTelegramDeliveryWorkerService(
 		tgClient.Bot(),
 		userRepo,
 		deliveryRepo,
-		tgFormatter.NewNotificationFormatter(tgFormatter.Options{}),
+		tgFormatter.NewNotificationFormatter(tgFormatter.Options{WebBaseURL: tgCfg.WebBaseURL}),
 		tgCfg.QueueTTL,
 		tgLogger,
 	)
@@ -280,7 +357,7 @@ func buildTelegramClientConfig(tgCfg bootstrap.ResolvedTelegram, logger *tellogg
 	}
 }
 
-func makeQueueHandler(dispatchSvc adapter.TelegramDispatchService, logger *tellogger.Logger) domain_broker.HandlerFunc {
+func makeQueueHandler(dispatchSvc adapter.TelegramDeliveryWorkerService, logger *tellogger.Logger) domain_broker.HandlerFunc {
 	return func(msgCtx context.Context, d domain_broker.Delivery) error {
 		msg := d.Message()
 		var p payload.TelegramNotificationPayload

@@ -49,6 +49,8 @@ type EventBusConfig struct {
 type TelegramConfig struct {
 	Enabled            *bool         `mapstructure:"TELEGRAM_ENABLED"`
 	BotToken           string        `mapstructure:"TELEGRAM_BOT_TOKEN" json:"-"`
+	BotUsername        string        `mapstructure:"TELEGRAM_BOT_USERNAME"`
+	LinkCodeTTL        time.Duration `mapstructure:"TELEGRAM_LINK_CODE_TTL"`
 	UpdateMode         string        `mapstructure:"TELEGRAM_UPDATE_MODE"`
 	PollTimeout        time.Duration `mapstructure:"TELEGRAM_POLL_TIMEOUT"`
 	BotWorkers         int           `mapstructure:"TELEGRAM_BOT_WORKERS"`
@@ -57,6 +59,10 @@ type TelegramConfig struct {
 	WebhookPath        string        `mapstructure:"TELEGRAM_WEBHOOK_PATH"`
 	WebhookSecretToken string        `mapstructure:"TELEGRAM_WEBHOOK_SECRET_TOKEN" json:"-"`
 	WebhookSetOnStart  *bool         `mapstructure:"TELEGRAM_WEBHOOK_SET_ON_START"`
+	SupportUsername    string        `mapstructure:"TELEGRAM_SUPPORT_USERNAME"`
+	SupportEmail       string        `mapstructure:"TELEGRAM_SUPPORT_EMAIL"`
+	MaramURL           string        `mapstructure:"TELEGRAM_MARAM_URL"`
+	WebBaseURL         string        `mapstructure:"TELEGRAM_WEB_BASE_URL"`
 }
 
 type WalletConfig struct {
@@ -294,6 +300,7 @@ func NewEnvironment() (*Environment, error) {
 	v.SetDefault("TOKENROUTER_MODEL", "deepseek/deepseek-v4.1-flash-1017-free")
 	v.SetDefault("TELEGRAM_QUEUE_TTL", 24*time.Hour)
 	v.SetDefault("TELEGRAM_ENABLED", false)
+	v.SetDefault("TELEGRAM_LINK_CODE_TTL", 5*time.Minute)
 	v.SetDefault("TELEGRAM_UPDATE_MODE", "polling")
 	v.SetDefault("TELEGRAM_POLL_TIMEOUT", 30*time.Second)
 	v.SetDefault("TELEGRAM_BOT_WORKERS", 4)

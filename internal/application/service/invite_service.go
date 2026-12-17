@@ -53,9 +53,12 @@ func (s *inviteService) SendDirect(ctx context.Context, userID int64, role enum.
 	if userID <= 0 || req.GroupID <= 0 || len(req.UserIDs) == 0 || len(req.UserIDs) > 100 {
 		return nil, exception.ErrDirectInviteInvalidPayload
 	}
-	if role != enum.UserRoleUser {
-		return nil, exception.ErrDirectInviteForbidden
-	}
+
+	//FIXME(Matin) : user creator of link must be owner of group that already it handles in next blocks
+	// SO why we should check again that is a normal user?!
+	// if role != enum.UserRoleUser {
+	// 	return nil, exception.ErrDirectInviteForbidden
+	// }
 	group, _, err := s.groups.FindByID(ctx, req.GroupID)
 	if err != nil {
 		return nil, err

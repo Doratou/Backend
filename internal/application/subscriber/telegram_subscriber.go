@@ -22,7 +22,7 @@ import (
 //   - admin_report.answered (AdminReportReviewed)
 func RegisterTelegramSubscribers(
 	sub event.Subscriber,
-	tgSvc adapter.TelegramNotificationService,
+	tgSvc adapter.TelegramNotificationPublisher,
 	groupRepo domain_db.GroupRepository,
 	userRepo domain_db.UserRepository,
 ) ([]event.Subscription, error) {
@@ -33,7 +33,7 @@ func RegisterTelegramSubscribers(
 		return nil, errors.New("telegram subscriber: telegram notification service is nil")
 	}
 
-	h := handler.NewTelegramHandler(tgSvc, groupRepo, userRepo)
+	h := handler.NewTelegramNotificationHandler(tgSvc, groupRepo, userRepo)
 
 	var batch subscriptionBatch
 	steps := []error{
