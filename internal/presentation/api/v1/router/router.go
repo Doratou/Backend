@@ -57,8 +57,9 @@ func New(deps Dependencies) *gin.Engine {
 		})
 	})
 
-	// OAuth2 developer test UI
+	// OAuth2 & Telegram Link developer test UIs
 	engine.GET("/oauth-test", handler.OAuthTestUI)
+	engine.GET("/telegram-link-test", handler.TelegramLinkTestUI)
 
 	var authMiddleware gin.HandlerFunc
 	var optionalAuthMiddleware gin.HandlerFunc
