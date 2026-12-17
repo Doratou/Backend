@@ -4,13 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"html"
 	"strings"
 	"time"
 
 	"github.com/Doratou/Backend/internal/application/adapter"
 	"github.com/Doratou/Backend/internal/application/dto"
+	"github.com/Doratou/Backend/internal/domain/broker/payload"
 	"github.com/Doratou/Backend/internal/domain/exception"
+	"github.com/Doratou/Backend/internal/infrastructure/telegram/templates"
 	"github.com/Doratou/Backend/pkg/tellogger"
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
@@ -18,23 +19,55 @@ import (
 
 const defaultReplyTimeout = 10 * time.Second
 
-// BotCommandHandler handles inbound Telegram v1 bot commands, callback queries, and fallback messages.
+// Persistent ReplyKeyboard button labels shared with the Telegram router.
+const (
+	MenuProfile  = "👤 پروفایل من"
+	MenuSettings = "🔔 تنظیمات اعلان‌ها"
+	MenuSupport  = "🛟 پشتیبانی"
+	MenuMaram    = "☕ مرام و معرفت"
+	MenuUnlink   = "🔌 قطع اتصال"
+	MenuHelp     = "❓ راهنما"
+)
+
+// BotConfig configures static presentation values for Telegram bot command handlers.
+type BotConfig struct {
+	UpdateMode      string
+	SupportUsername string
+	SupportEmail    string
+	MaramURL        string
+	WebBaseURL      string
+	Renderer        *templates.Renderer
+}
+
+// BotCommandHandler handles inbound Telegram v1 bot commands, menu buttons, callback queries, and fallbacks.
 type BotCommandHandler struct {
-	botSvc     adapter.TelegramBotCommandService
-	updateMode string
-	logger     *tellogger.Logger
+	botSvc   adapter.TelegramBotCommandService
+	cfg      BotConfig
+	renderer *templates.Renderer
+	logger   *tellogger.Logger
 }
 
 // NewBotCommandHandler constructs a BotCommandHandler backed by TelegramBotCommandService.
-func NewBotCommandHandler(botSvc adapter.TelegramBotCommandService, updateMode string, logger *tellogger.Logger) *BotCommandHandler {
+func NewBotCommandHandler(botSvc adapter.TelegramBotCommandService, cfg BotConfig, logger *tellogger.Logger) *BotCommandHandler {
+	renderer := cfg.Renderer
+	if renderer == nil {
+		renderer = templates.MustNewRenderer()
+	}
+	cfg.UpdateMode = strings.TrimSpace(cfg.UpdateMode)
+	cfg.SupportUsername = strings.TrimSpace(cfg.SupportUsername)
+	cfg.SupportEmail = strings.TrimSpace(cfg.SupportEmail)
+	cfg.MaramURL = strings.TrimSpace(cfg.MaramURL)
+	cfg.WebBaseURL = strings.TrimRight(strings.TrimSpace(cfg.WebBaseURL), "/")
+
 	return &BotCommandHandler{
-		botSvc:     botSvc,
-		updateMode: strings.TrimSpace(updateMode),
-		logger:     logger,
+		botSvc:   botSvc,
+		cfg:      cfg,
+		renderer: renderer,
+		logger:   logger,
 	}
 }
 
-// Start handles the /start command (including deep-link /start <otp>) and displays an interactive test keyboard.
+// Start handles /start (including deep-link /start <otp>) and attaches the persistent menu keyboard.
 func (h *BotCommandHandler) Start(ctx context.Context, b *bot.Bot, update *models.Update) {
 	if update == nil || update.Message == nil {
 		return
@@ -45,37 +78,26 @@ func (h *BotCommandHandler) Start(ctx context.Context, b *bot.Bot, update *model
 	resp, err := h.botSvc.GetStart(ctx, actor, args)
 	if err != nil {
 		h.logger.Errorf("[TELEGRAM HANDLER ERROR] /start failed for tg_user=%d: %v", actor.TelegramUserID, err)
-		h.sendHTMLReply(ctx, b, update.Message.Chat.ID, formatLinkError(err), nil)
+		h.sendTemplateReply(ctx, b, update.Message.Chat.ID, templates.LinkErrorData{Message: formatLinkError(err)}, nil)
 		return
 	}
 
-	var greeting string
-	if resp.JustLinked {
-		greeting = fmt.Sprintf(
-			"✅ حساب تلگرام شما با موفقیت به اکانت <b>%s</b> (شناسه <code>%d</code>) متصل شد!\n\nاز این پس اعلان‌های دوراتو را اینجا دریافت می‌کنید.",
-			html.EscapeString(resp.UserName),
-			resp.UserID,
-		)
-	} else if resp.IsLinked {
-		greeting = fmt.Sprintf(
-			"سلام <b>%s</b> 👋\nبه بات <b>دوراتو</b> خوش اومدی!\nحساب شما با شناسهٔ <code>%d</code> متصل است.",
-			html.EscapeString(resp.UserName),
-			resp.UserID,
-		)
-	} else {
-		greeting = "سلام 👋\nبه بات <b>دوراتو</b> خوش اومدی!\n\nبرای اتصال حساب، از لینک داخل پنل دوراتو یا دستور <code>/link &lt;کد&gt;</code> استفاده کن. برای دستورات بیشتر /help را بزن."
+	var data templates.CommandTemplateData
+	switch {
+	case resp.JustLinked:
+		data = templates.LinkSuccessData{DisplayName: resp.UserName}
+	case resp.IsLinked:
+		data = templates.StartLinkedData{
+			DisplayName: resp.UserName,
+			WebBaseURL:  h.cfg.WebBaseURL,
+		}
+	default:
+		data = templates.StartUnlinkedData{
+			WebBaseURL: h.cfg.WebBaseURL,
+		}
 	}
 
-	markup := &models.InlineKeyboardMarkup{
-		InlineKeyboard: [][]models.InlineKeyboardButton{
-			{
-				{Text: "🧪 تست ارتباط بات", CallbackData: "test:ping"},
-				{Text: "👤 وضعیت اتصال حساب", CallbackData: "test:status"},
-			},
-		},
-	}
-
-	h.sendHTMLReply(ctx, b, update.Message.Chat.ID, greeting, markup)
+	h.sendTemplateReply(ctx, b, update.Message.Chat.ID, data, mainMenuKeyboard(resp.IsLinked))
 }
 
 // Link handles /link <otp> and /link<otp> as a fallback when deep links are unavailable.
@@ -86,7 +108,7 @@ func (h *BotCommandHandler) Link(ctx context.Context, b *bot.Bot, update *models
 
 	code := extractLinkCommandCode(update.Message.Text)
 	if code == "" {
-		h.sendHTMLReply(ctx, b, update.Message.Chat.ID, "ℹ️ لطفاً کد اتصال را همراه دستور ارسال کنید:\n<code>/link &lt;کد-اتصال&gt;</code>", nil)
+		h.sendTemplateReply(ctx, b, update.Message.Chat.ID, templates.LinkPromptData{}, nil)
 		return
 	}
 
@@ -94,66 +116,15 @@ func (h *BotCommandHandler) Link(ctx context.Context, b *bot.Bot, update *models
 	resp, err := h.botSvc.LinkByCode(ctx, actor, code)
 	if err != nil {
 		h.logger.Errorf("[TELEGRAM HANDLER ERROR] /link failed for tg_user=%d: %v", actor.TelegramUserID, err)
-		h.sendHTMLReply(ctx, b, update.Message.Chat.ID, formatLinkError(err), nil)
+		h.sendTemplateReply(ctx, b, update.Message.Chat.ID, templates.LinkErrorData{Message: formatLinkError(err)}, nil)
 		return
 	}
 
-	text := fmt.Sprintf(
-		"✅ حساب تلگرام شما با موفقیت به اکانت <b>%s</b> (شناسه <code>%d</code>) متصل شد!\n\nبرای مشاهده اطلاعات حساب می‌توانید /me را بزنید.",
-		html.EscapeString(resp.UserName),
-		resp.UserID,
-	)
-	h.sendHTMLReply(ctx, b, update.Message.Chat.ID, text, nil)
+	h.sendTemplateReply(ctx, b, update.Message.Chat.ID, templates.LinkSuccessData{DisplayName: resp.UserName}, mainMenuKeyboard(true))
 }
 
-// Help handles the /help command.
-func (h *BotCommandHandler) Help(ctx context.Context, b *bot.Bot, update *models.Update) {
-	if update == nil || update.Message == nil {
-		return
-	}
-
-	text := strings.Join([]string{
-		"🤖 <b>دستورات در دسترس بات دوراتو (v1):</b>",
-		"",
-		"/start — شروع و نمایش دکمه‌های آزمایشی",
-		"/link &lt;کد&gt; — اتصال حساب دوراتو با کد یک‌بارمصرف",
-		"/help — نمایش فهرست دستورات",
-		"/ping — بررسی وضعیت سرویس، دیتابیس و Redis",
-		"/me — مشاهده وضعیت اتصال حساب دوراتو",
-	}, "\n")
-
-	h.sendHTMLReply(ctx, b, update.Message.Chat.ID, text, nil)
-}
-
-// Ping handles the /ping command and reports active engine mode plus DB/Redis health.
-func (h *BotCommandHandler) Ping(ctx context.Context, b *bot.Bot, update *models.Update) {
-	if update == nil || update.Message == nil {
-		return
-	}
-
-	resp, err := h.botSvc.GetPing(ctx, h.updateMode)
-	if err != nil {
-		h.logger.Errorf("[TELEGRAM HANDLER ERROR] /ping failed: %v", err)
-		h.sendHTMLReply(ctx, b, update.Message.Chat.ID, "⚠️ خطا در بررسی وضعیت سرویس.", nil)
-		return
-	}
-
-	mode := resp.UpdateMode
-	if mode == "" {
-		mode = "unknown"
-	}
-	text := fmt.Sprintf(
-		"🏓 <b>pong</b>\n\n• حالت دریافت آپدیت: <code>%s</code>\n• PostgreSQL: %s\n• Redis: %s",
-		html.EscapeString(mode),
-		boolBadge(resp.DatabaseOK),
-		boolBadge(resp.RedisOK),
-	)
-
-	h.sendHTMLReply(ctx, b, update.Message.Chat.ID, text, nil)
-}
-
-// Me handles the /me command by looking up the linked Doratou account in PostgreSQL.
-func (h *BotCommandHandler) Me(ctx context.Context, b *bot.Bot, update *models.Update) {
+// Profile handles /profile, /me, and the persistent profile menu button.
+func (h *BotCommandHandler) Profile(ctx context.Context, b *bot.Bot, update *models.Update) {
 	if update == nil || update.Message == nil {
 		return
 	}
@@ -161,31 +132,187 @@ func (h *BotCommandHandler) Me(ctx context.Context, b *bot.Bot, update *models.U
 	actor := actorFromUpdate(update)
 	resp, err := h.botSvc.GetProfile(ctx, actor)
 	if err != nil {
-		h.logger.Errorf("[TELEGRAM HANDLER ERROR] /me failed for tg_user=%d: %v", actor.TelegramUserID, err)
+		h.logger.Errorf("[TELEGRAM HANDLER ERROR] /profile failed for tg_user=%d: %v", actor.TelegramUserID, err)
 		h.sendHTMLReply(ctx, b, update.Message.Chat.ID, "⚠️ خطا در خواندن اطلاعات حساب.", nil)
 		return
 	}
 
 	if !resp.IsLinked {
-		text := fmt.Sprintf(
-			"ℹ️ حساب تلگرام شما هنوز به هیچ اکانت دوراتویی متصل نیست.\n\n• شناسهٔ تلگرام شما: <code>%d</code>\n• شناسهٔ چت: <code>%d</code>",
-			actor.TelegramUserID,
-			actor.ChatID,
-		)
-		h.sendHTMLReply(ctx, b, update.Message.Chat.ID, text, nil)
+		h.sendTemplateReply(ctx, b, update.Message.Chat.ID, templates.ProfileUnlinkedData{}, mainMenuKeyboard(false))
 		return
 	}
 
-	text := fmt.Sprintf(
-		"👤 <b>پروفایل متصل دوراتو</b>\n\n• نام: <b>%s</b>\n• شناسهٔ کاربر: <code>%d</code>\n• کد دوستی: <code>%s</code>\n• موجودی کیف پول: <b>%d</b> توکن\n• ایمیل تأییدشده: %s\n• موبایل تأییدشده: %s",
-		html.EscapeString(resp.Name),
-		resp.UserID,
-		html.EscapeString(resp.FriendCode),
-		resp.Wallet,
-		yesNoBadge(resp.EmailVerified),
-		yesNoBadge(resp.PhoneVerified),
-	)
-	h.sendHTMLReply(ctx, b, update.Message.Chat.ID, text, nil)
+	h.sendTemplateReply(ctx, b, update.Message.Chat.ID, templates.ProfileLinkedData{
+		Name:     resp.Name,
+		Username: actor.Username,
+		Email:    resp.Email,
+	}, nil)
+}
+
+// Settings handles /settings and the persistent settings menu button.
+func (h *BotCommandHandler) Settings(ctx context.Context, b *bot.Bot, update *models.Update) {
+	if update == nil || update.Message == nil {
+		return
+	}
+
+	actor := actorFromUpdate(update)
+	resp, err := h.botSvc.GetTelegramSettings(ctx, actor)
+	if err != nil {
+		if errors.Is(err, exception.ErrTelegramNotLinked) {
+			h.sendTemplateReply(ctx, b, update.Message.Chat.ID, templates.ProfileUnlinkedData{}, mainMenuKeyboard(false))
+			return
+		}
+		h.logger.Errorf("[TELEGRAM HANDLER ERROR] /settings failed for tg_user=%d: %v", actor.TelegramUserID, err)
+		h.sendHTMLReply(ctx, b, update.Message.Chat.ID, "⚠️ خطا در دریافت تنظیمات اعلان‌ها.", nil)
+		return
+	}
+
+	h.sendTemplateReply(ctx, b, update.Message.Chat.ID, templates.SettingsData{}, buildSettingsKeyboard(resp.Items))
+}
+
+// SettingsToggleCallback handles colored inline toggle callbacks prefixed with "cfg:toggle:".
+func (h *BotCommandHandler) SettingsToggleCallback(ctx context.Context, b *bot.Bot, update *models.Update) {
+	if update == nil || update.CallbackQuery == nil {
+		return
+	}
+
+	event := payload.NotificationEvent(strings.TrimSpace(strings.TrimPrefix(update.CallbackQuery.Data, "cfg:toggle:")))
+	actor := actorFromUpdate(update)
+	resp, nextEnabled, err := h.botSvc.ToggleTelegramSetting(ctx, actor, event)
+	if err != nil {
+		h.logger.Errorf("[TELEGRAM HANDLER ERROR] settings toggle failed for event=%q: %v", event, err)
+		msg := "خطا در تغییر تنظیمات اعلان."
+		if errors.Is(err, exception.ErrTelegramNotLinked) {
+			msg = "حساب تلگرام شما به دوراتو متصل نیست."
+		}
+		h.answerCallback(ctx, b, update.CallbackQuery.ID, msg, true)
+		return
+	}
+
+	text, err := h.renderer.RenderCommand(templates.SettingsData{})
+	if err != nil {
+		h.logger.Warnf("[TELEGRAM HANDLER WARNING] failed to render settings template: %v", err)
+	} else {
+		h.editCallbackMessage(ctx, b, update.CallbackQuery, text, buildSettingsKeyboard(resp.Items))
+	}
+
+	ackText := "خاموش شد 🔴"
+	if nextEnabled {
+		ackText = "روشن شد 🟢"
+	}
+	h.answerCallback(ctx, b, update.CallbackQuery.ID, ackText, false)
+}
+
+// Unlink handles /unlink and the persistent unlink menu button by asking for confirmation.
+func (h *BotCommandHandler) Unlink(ctx context.Context, b *bot.Bot, update *models.Update) {
+	if update == nil || update.Message == nil {
+		return
+	}
+
+	actor := actorFromUpdate(update)
+	profile, err := h.botSvc.GetProfile(ctx, actor)
+	if err != nil {
+		h.logger.Errorf("[TELEGRAM HANDLER ERROR] /unlink profile check failed for tg_user=%d: %v", actor.TelegramUserID, err)
+		h.sendHTMLReply(ctx, b, update.Message.Chat.ID, "⚠️ خطا در بررسی وضعیت اتصال.", nil)
+		return
+	}
+	if !profile.IsLinked {
+		h.sendTemplateReply(ctx, b, update.Message.Chat.ID, templates.ProfileUnlinkedData{}, mainMenuKeyboard(false))
+		return
+	}
+
+	markup := &models.InlineKeyboardMarkup{
+		InlineKeyboard: [][]models.InlineKeyboardButton{
+			{
+				{Text: "بله، قطع کن", Style: "danger", CallbackData: "unlink:confirm"},
+				{Text: "انصراف", Style: "success", CallbackData: "unlink:cancel"},
+			},
+		},
+	}
+	h.sendTemplateReply(ctx, b, update.Message.Chat.ID, templates.UnlinkConfirmData{}, markup)
+}
+
+// UnlinkCallback handles "unlink:confirm" and "unlink:cancel" inline callbacks.
+func (h *BotCommandHandler) UnlinkCallback(ctx context.Context, b *bot.Bot, update *models.Update) {
+	if update == nil || update.CallbackQuery == nil {
+		return
+	}
+
+	action := strings.TrimPrefix(strings.TrimSpace(update.CallbackQuery.Data), "unlink:")
+	switch action {
+	case "confirm":
+		actor := actorFromUpdate(update)
+		if _, err := h.botSvc.UnlinkAccount(ctx, actor); err != nil {
+			h.logger.Errorf("[TELEGRAM HANDLER ERROR] unlink confirm failed for tg_user=%d: %v", actor.TelegramUserID, err)
+			msg := "خطا در قطع اتصال حساب."
+			if errors.Is(err, exception.ErrTelegramNotLinked) {
+				msg = "این حساب قبلاً قطع شده است."
+			}
+			h.answerCallback(ctx, b, update.CallbackQuery.ID, msg, true)
+			return
+		}
+		if text, err := h.renderer.RenderCommand(templates.UnlinkSuccessData{}); err == nil {
+			h.editCallbackMessage(ctx, b, update.CallbackQuery, text, nil)
+		}
+		h.answerCallback(ctx, b, update.CallbackQuery.ID, "اتصال قطع شد ✅", false)
+	case "cancel":
+		if text, err := h.renderer.RenderCommand(templates.UnlinkCancelledData{}); err == nil {
+			h.editCallbackMessage(ctx, b, update.CallbackQuery, text, nil)
+		}
+		h.answerCallback(ctx, b, update.CallbackQuery.ID, "عملیات لغو شد", false)
+	default:
+		h.answerCallback(ctx, b, update.CallbackQuery.ID, "درخواست نامعتبر", false)
+	}
+}
+
+// Support handles /support and the persistent support menu button.
+func (h *BotCommandHandler) Support(ctx context.Context, b *bot.Bot, update *models.Update) {
+	if update == nil || update.Message == nil {
+		return
+	}
+
+	h.sendTemplateReply(ctx, b, update.Message.Chat.ID, templates.SupportData{
+		SupportUsername: h.cfg.SupportUsername,
+		SupportEmail:    h.cfg.SupportEmail,
+	}, nil)
+}
+
+// Maram handles /maram and the persistent "مرام و معرفت" menu button.
+func (h *BotCommandHandler) Maram(ctx context.Context, b *bot.Bot, update *models.Update) {
+	if update == nil || update.Message == nil {
+		return
+	}
+
+	var markup models.ReplyMarkup
+	if h.cfg.MaramURL != "" {
+		markup = &models.InlineKeyboardMarkup{
+			InlineKeyboard: [][]models.InlineKeyboardButton{
+				{
+					{Text: "☕ حمایت از دوراتو", URL: h.cfg.MaramURL},
+				},
+			},
+		}
+	}
+
+	h.sendTemplateReply(ctx, b, update.Message.Chat.ID, templates.MaramData{
+		MaramURL: h.cfg.MaramURL,
+	}, markup)
+}
+
+// Help handles /help and the persistent help menu button.
+func (h *BotCommandHandler) Help(ctx context.Context, b *bot.Bot, update *models.Update) {
+	if update == nil || update.Message == nil {
+		return
+	}
+	h.sendTemplateReply(ctx, b, update.Message.Chat.ID, templates.HelpData{}, nil)
+}
+
+// Ping handles /ping with a simple health confirmation message.
+func (h *BotCommandHandler) Ping(ctx context.Context, b *bot.Bot, update *models.Update) {
+	if update == nil || update.Message == nil {
+		return
+	}
+	h.sendTemplateReply(ctx, b, update.Message.Chat.ID, templates.PingData{}, nil)
 }
 
 // TestCallback handles inline test button callbacks prefixed with "test:".
@@ -217,8 +344,65 @@ func (h *BotCommandHandler) DefaultFallback(ctx context.Context, b *bot.Bot, upd
 	}
 
 	if update.Message != nil && update.Message.Chat.Type == models.ChatTypePrivate {
-		h.sendHTMLReply(ctx, b, update.Message.Chat.ID, "متوجه این پیام نشدم 🤔\nبرای دیدن دستورات موجود /help را بفرست.", nil)
+		h.sendTemplateReply(ctx, b, update.Message.Chat.ID, templates.FallbackPrivateData{}, nil)
 	}
+}
+
+func mainMenuKeyboard(isLinked bool) *models.ReplyKeyboardMarkup {
+	rows := [][]models.KeyboardButton{
+		{
+			{Text: MenuProfile},
+			{Text: MenuSettings},
+		},
+		{
+			{Text: MenuSupport},
+			{Text: MenuMaram},
+		},
+	}
+	if isLinked {
+		rows = append(rows, []models.KeyboardButton{
+			{Text: MenuUnlink},
+			{Text: MenuHelp},
+		})
+	} else {
+		rows = append(rows, []models.KeyboardButton{
+			{Text: MenuHelp},
+		})
+	}
+	return &models.ReplyKeyboardMarkup{
+		Keyboard:       rows,
+		ResizeKeyboard: true,
+		IsPersistent:   true,
+	}
+}
+
+func buildSettingsKeyboard(items []dto.TelegramSettingItem) *models.InlineKeyboardMarkup {
+	rows := make([][]models.InlineKeyboardButton, 0, len(items))
+	for _, item := range items {
+		text := fmt.Sprintf("🔴 %s: خاموش", item.Label)
+		style := "danger"
+		if item.Enabled {
+			text = fmt.Sprintf("🟢 %s: روشن", item.Label)
+			style = "success"
+		}
+		rows = append(rows, []models.InlineKeyboardButton{
+			{
+				Text:         text,
+				Style:        style,
+				CallbackData: "cfg:toggle:" + string(item.Event),
+			},
+		})
+	}
+	return &models.InlineKeyboardMarkup{InlineKeyboard: rows}
+}
+
+func (h *BotCommandHandler) sendTemplateReply(ctx context.Context, b *bot.Bot, chatID int64, data templates.CommandTemplateData, markup models.ReplyMarkup) {
+	text, err := h.renderer.RenderCommand(data)
+	if err != nil {
+		h.logger.Errorf("[TELEGRAM HANDLER ERROR] failed to render template %q: %v", data.TemplateName(), err)
+		return
+	}
+	h.sendHTMLReply(ctx, b, chatID, text, markup)
 }
 
 func (h *BotCommandHandler) sendHTMLReply(ctx context.Context, b *bot.Bot, chatID int64, text string, markup models.ReplyMarkup) {
@@ -235,6 +419,24 @@ func (h *BotCommandHandler) sendHTMLReply(ctx context.Context, b *bot.Bot, chatI
 		ReplyMarkup: markup,
 	}); err != nil {
 		h.logger.Warnf("[TELEGRAM HANDLER WARNING] failed to send message to chat=%d: %v", chatID, err)
+	}
+}
+
+func (h *BotCommandHandler) editCallbackMessage(ctx context.Context, b *bot.Bot, cq *models.CallbackQuery, text string, markup models.ReplyMarkup) {
+	if b == nil || cq == nil || cq.Message.Message == nil {
+		return
+	}
+	editCtx, cancel := context.WithTimeout(ctx, defaultReplyTimeout)
+	defer cancel()
+
+	if _, err := b.EditMessageText(editCtx, &bot.EditMessageTextParams{
+		ChatID:      cq.Message.Message.Chat.ID,
+		MessageID:   cq.Message.Message.ID,
+		Text:        text,
+		ParseMode:   models.ParseModeHTML,
+		ReplyMarkup: markup,
+	}); err != nil {
+		h.logger.Warnf("[TELEGRAM HANDLER WARNING] failed to edit callback message %d: %v", cq.Message.Message.ID, err)
 	}
 }
 
@@ -301,26 +503,12 @@ func extractLinkCommandCode(text string) string {
 func formatLinkError(err error) string {
 	switch {
 	case errors.Is(err, exception.ErrTelegramLinkCodeInvalid):
-		return "❌ کد اتصال نامعتبر یا منقضی شده است. لطفاً از پنل دوراتو کد جدید دریافت کنید."
+		return "کد اتصال نامعتبر یا منقضی شده است."
 	case errors.Is(err, exception.ErrTelegramAlreadyLinkedToOtherUser):
-		return "⚠️ این اکانت تلگرام قبلاً به یک حساب دوراتو دیگر متصل شده است."
+		return "این اکانت تلگرام قبلاً به یک حساب دوراتو دیگر متصل شده است."
 	case errors.Is(err, exception.ErrUserAlreadyLinkedToOtherTelegram):
-		return "⚠️ حساب دوراتو شما قبلاً به یک اکانت تلگرام دیگر متصل است. ابتدا از سایت اتصال قبلی را قطع کنید."
+		return "حساب دوراتو شما قبلاً به یک اکانت تلگرام دیگر متصل است. ابتدا اتصال قبلی را قطع کنید."
 	default:
-		return "⚠️ خطایی در پردازش درخواست رخ داد. لطفاً دوباره تلاش کنید."
+		return "خطایی در پردازش درخواست رخ داد. لطفاً دوباره تلاش کنید."
 	}
-}
-
-func boolBadge(ok bool) string {
-	if ok {
-		return "متصل ✅"
-	}
-	return "خطا ❌"
-}
-
-func yesNoBadge(ok bool) string {
-	if ok {
-		return "بله ✅"
-	}
-	return "خیر"
 }

@@ -64,7 +64,7 @@ func TestRouter_CommandAndCallbackDispatchAndPanicRecovery(t *testing.T) {
 			mu.Lock()
 			sentTexts = append(sentTexts, txt)
 			mu.Unlock()
-			if strings.Contains(txt, "pong") {
+			if strings.Contains(txt, "روبه‌راهه") {
 				select {
 				case pingSent <- struct{}{}:
 				default:
@@ -81,7 +81,7 @@ func TestRouter_CommandAndCallbackDispatchAndPanicRecovery(t *testing.T) {
 	defer mockTG.Close()
 
 	svc := &fakeBotService{panicOnStart: true}
-	cmdHandler := handler.NewBotCommandHandler(svc, "webhook", nil)
+	cmdHandler := handler.NewBotCommandHandler(svc, handler.BotConfig{UpdateMode: "webhook"}, nil)
 
 	opts := []bot.Option{
 		bot.WithServerURL(mockTG.URL),

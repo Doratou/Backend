@@ -10,6 +10,7 @@ import (
 
 	"github.com/Doratou/Backend/internal/application/adapter"
 	"github.com/Doratou/Backend/internal/application/dto"
+	"github.com/Doratou/Backend/internal/domain/broker/payload"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
@@ -30,7 +31,26 @@ type stubTelegramBotService struct {
 	profileErr   error
 	callbackResp *dto.TelegramCallbackAckResponse
 	callbackErr  error
+	settingsResp *dto.TelegramSettingsResponse
+	settingsErr  error
+	toggleNext   bool
+	unlinkResp   *dto.TelegramUnlinkResponse
+	unlinkErr    error
 	lastArgs     string
+	lastEvent    payload.NotificationEvent
+}
+
+func (s *stubTelegramBotService) GetTelegramSettings(_ context.Context, _ dto.TelegramIncomingActor) (*dto.TelegramSettingsResponse, error) {
+	return s.settingsResp, s.settingsErr
+}
+
+func (s *stubTelegramBotService) ToggleTelegramSetting(_ context.Context, _ dto.TelegramIncomingActor, event payload.NotificationEvent) (*dto.TelegramSettingsResponse, bool, error) {
+	s.lastEvent = event
+	return s.settingsResp, s.toggleNext, s.settingsErr
+}
+
+func (s *stubTelegramBotService) UnlinkAccount(_ context.Context, _ dto.TelegramIncomingActor) (*dto.TelegramUnlinkResponse, error) {
+	return s.unlinkResp, s.unlinkErr
 }
 
 func (s *stubTelegramBotService) GetStart(_ context.Context, _ dto.TelegramIncomingActor, args string) (*dto.TelegramStartResponse, error) {
@@ -116,7 +136,10 @@ func TestCommandHandler_StartHelpPingMe(t *testing.T) {
 		},
 	}
 
-	h := NewBotCommandHandler(svc, "polling", nil)
+	h := NewBotCommandHandler(svc, BotConfig{
+		UpdateMode: "polling",
+		WebBaseURL: "https://doratou.ir",
+	}, nil)
 	msgUpdate := func(text string) *models.Update {
 		return &models.Update{
 			ID: 1,
@@ -136,7 +159,7 @@ func TestCommandHandler_StartHelpPingMe(t *testing.T) {
 
 	h.Help(ctx, b, msgUpdate("/help"))
 	h.Ping(ctx, b, msgUpdate("/ping"))
-	h.Me(ctx, b, msgUpdate("/me"))
+	h.Profile(ctx, b, msgUpdate("/me"))
 
 	mu.Lock()
 	defer mu.Unlock()
@@ -151,11 +174,11 @@ func TestCommandHandler_StartHelpPingMe(t *testing.T) {
 	if !strings.Contains((*calls)[1].fields["text"], "/ping") {
 		t.Errorf("expected /help reply to list /ping, got %q", (*calls)[1].fields["text"])
 	}
-	if !strings.Contains((*calls)[2].fields["text"], "polling") || !strings.Contains((*calls)[2].fields["text"], "pong") {
+	if !strings.Contains((*calls)[2].fields["text"], "همه‌چی روبه‌راهه") {
 		t.Errorf("unexpected /ping reply: %q", (*calls)[2].fields["text"])
 	}
-	if !strings.Contains((*calls)[3].fields["text"], "ALI42") || !strings.Contains((*calls)[3].fields["text"], "9") {
-		t.Errorf("unexpected /me reply: %q", (*calls)[3].fields["text"])
+	if !strings.Contains((*calls)[3].fields["text"], "Ali &lt;Dev&gt;") || !strings.Contains((*calls)[3].fields["text"], "@ali") {
+		t.Errorf("unexpected /profile reply: %q", (*calls)[3].fields["text"])
 	}
 }
 
@@ -169,7 +192,7 @@ func TestCommandHandler_CallbacksAndFallback(t *testing.T) {
 			ShowAlert: true,
 		},
 	}
-	h := NewBotCommandHandler(svc, "webhook", nil)
+	h := NewBotCommandHandler(svc, BotConfig{UpdateMode: "webhook"}, nil)
 
 	// Known test callback
 	h.TestCallback(ctx, b, &models.Update{
@@ -231,7 +254,7 @@ func TestCommandHandler_LinkFormatsAndErrors(t *testing.T) {
 		startResp: &dto.TelegramStartResponse{IsLinked: true, JustLinked: true, UserID: 40, UserName: "Matin"},
 	}
 	b, calls, mu := newRecordingBot(t)
-	h := NewBotCommandHandler(svc, "polling", nil)
+	h := NewBotCommandHandler(svc, BotConfig{UpdateMode: "polling"}, nil)
 
 	// 1. /link <code> (with space)
 	h.Link(ctx, b, &models.Update{
@@ -280,5 +303,94 @@ func TestCommandHandler_LinkFormatsAndErrors(t *testing.T) {
 	}
 	if !strings.Contains((*calls)[2].fields["text"], "نامعتبر") {
 		t.Errorf("expected invalid code message, got %s", (*calls)[2].fields["text"])
+	}
+}
+
+func TestCommandHandler_SettingsSupportMaramAndUnlink(t *testing.T) {
+	ctx := context.Background()
+	b, calls, mu := newRecordingBot(t)
+
+	svc := &stubTelegramBotService{
+		profileResp: &dto.TelegramProfileResponse{IsLinked: true, UserID: 42, Name: "Matin"},
+		settingsResp: &dto.TelegramSettingsResponse{
+			Items: []dto.TelegramSettingItem{
+				{Event: payload.NotificationEventPollCreated, Label: "نظرسنجی جدید", Enabled: true},
+				{Event: payload.NotificationEventGroupInviteReceived, Label: "دعوت‌نامه اکیپ", Enabled: false},
+			},
+		},
+		toggleNext: false,
+		unlinkResp: &dto.TelegramUnlinkResponse{Unlinked: true, UserID: 42},
+	}
+
+	h := NewBotCommandHandler(svc, BotConfig{
+		UpdateMode:      "polling",
+		SupportUsername: "@NOT_SET_IN_ENV",
+		SupportEmail:    "not-set@example.com",
+		MaramURL:        "https://www.varzesh3.com",
+		WebBaseURL:      "http://localhost:3000",
+	}, nil)
+
+	msg := func(text string) *models.Update {
+		return &models.Update{
+			ID: 20,
+			Message: &models.Message{
+				ID:   100,
+				From: &models.User{ID: 555},
+				Chat: models.Chat{ID: 555, Type: models.ChatTypePrivate},
+				Text: text,
+			},
+		}
+	}
+
+	h.Settings(ctx, b, msg("/settings"))
+	h.Support(ctx, b, msg("/support"))
+	h.Maram(ctx, b, msg("/maram"))
+	h.Unlink(ctx, b, msg("/unlink"))
+
+	h.SettingsToggleCallback(ctx, b, &models.Update{
+		ID: 21,
+		CallbackQuery: &models.CallbackQuery{
+			ID:      "cb-toggle",
+			From:    models.User{ID: 555},
+			Data:    "cfg:toggle:poll.created",
+			Message: models.MaybeInaccessibleMessage{Message: &models.Message{ID: 10, Chat: models.Chat{ID: 555}}},
+		},
+	})
+
+	h.UnlinkCallback(ctx, b, &models.Update{
+		ID: 22,
+		CallbackQuery: &models.CallbackQuery{
+			ID:      "cb-unlink",
+			From:    models.User{ID: 555},
+			Data:    "unlink:confirm",
+			Message: models.MaybeInaccessibleMessage{Message: &models.Message{ID: 11, Chat: models.Chat{ID: 555}}},
+		},
+	})
+
+	mu.Lock()
+	defer mu.Unlock()
+	if svc.lastEvent != payload.NotificationEventPollCreated {
+		t.Fatalf("expected toggled event poll.created, got %q", svc.lastEvent)
+	}
+	if len(*calls) != 8 {
+		t.Fatalf("expected 8 Telegram API calls, got %d", len(*calls))
+	}
+	if !strings.Contains((*calls)[0].fields["reply_markup"], `"style":"success"`) || !strings.Contains((*calls)[0].fields["reply_markup"], `"style":"danger"`) {
+		t.Errorf("expected colored success/danger inline buttons in /settings, got %s", (*calls)[0].fields["reply_markup"])
+	}
+	if !strings.Contains((*calls)[1].fields["text"], "@NOT_SET_IN_ENV") || !strings.Contains((*calls)[1].fields["text"], "not-set@example.com") {
+		t.Errorf("unexpected /support text: %s", (*calls)[1].fields["text"])
+	}
+	if !strings.Contains((*calls)[2].fields["text"], "https://www.varzesh3.com") || !strings.Contains((*calls)[2].fields["reply_markup"], "https://www.varzesh3.com") {
+		t.Errorf("unexpected /maram reply: text=%s markup=%s", (*calls)[2].fields["text"], (*calls)[2].fields["reply_markup"])
+	}
+	if !strings.Contains((*calls)[3].fields["reply_markup"], "unlink:confirm") {
+		t.Errorf("expected unlink:confirm button, got %s", (*calls)[3].fields["reply_markup"])
+	}
+	if (*calls)[4].method != "editMessageText" || (*calls)[5].method != "answerCallbackQuery" {
+		t.Errorf("expected editMessageText + answerCallbackQuery for settings toggle, got %s, %s", (*calls)[4].method, (*calls)[5].method)
+	}
+	if (*calls)[6].method != "editMessageText" || !strings.Contains((*calls)[6].fields["text"], "قطع شد") {
+		t.Errorf("expected editMessageText with unlink success, got %+v", (*calls)[6])
 	}
 }
