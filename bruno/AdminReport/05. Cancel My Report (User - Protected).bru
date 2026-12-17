@@ -10,10 +10,6 @@ delete {
   auth: bearer
 }
 
-headers {
-  Content-Type: application/json
-}
-
 auth:bearer {
   token: {{token}}
 }
@@ -53,8 +49,8 @@ docs {
   ```
   ## Errors
 
-  * `400 Bad Request` — Invalid report ID format
+  * `400 Bad Request` — Invalid report ID format or report status is no longer `PENDING` (`REPORT_ALREADY_RESOLVED`)
   * `401 Unauthorized` — Missing or invalid token
-  * `403 Forbidden` — Report does not belong to user or cannot be cancelled
+  * `403 Forbidden` — User account is deactivated (`USER_INACTIVE`) or report does not belong to user (`FORBIDDEN_ROLE`)
   * `404 Not Found` — Report not found
 }

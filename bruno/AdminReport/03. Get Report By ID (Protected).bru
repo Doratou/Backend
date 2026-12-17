@@ -10,10 +10,6 @@ get {
   auth: bearer
 }
 
-headers {
-  Content-Type: application/json
-}
-
 auth:bearer {
   token: {{token}}
 }
@@ -49,7 +45,17 @@ docs {
     "data": {
       "id": 1,
       "reporter_user_id": 1,
+      "reporter_user": {
+        "id": 1,
+        "name": "Ali Rezaei",
+        "email": "ali@example.com"
+      },
       "reported_user_id": 2,
+      "reported_user": {
+        "id": 2,
+        "name": "Spammer",
+        "email": "spam@example.com"
+      },
       "reason": "HARASSMENT",
       "description": "User is sending offensive and harassing messages repeatedly.",
       "status": "PENDING",
@@ -62,6 +68,6 @@ docs {
 
   * `400 Bad Request` — Invalid report ID format
   * `401 Unauthorized` — Missing or invalid token
-  * `403 Forbidden` — Access denied (report belongs to another user and requester is not admin)
+  * `403 Forbidden` — User account is deactivated (`USER_INACTIVE`), or access denied (report belongs to another user and requester is not admin)
   * `404 Not Found` — Report not found
 }
