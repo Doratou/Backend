@@ -3,17 +3,13 @@ package service
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
 	"image/png"
 	"io"
-	"net/url"
-	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -27,12 +23,7 @@ import (
 	"github.com/Doratou/Backend/internal/infrastructure/database"
 	mediaInfra "github.com/Doratou/Backend/internal/infrastructure/media"
 	pg "github.com/Doratou/Backend/internal/infrastructure/repository/postgres"
-	"github.com/jackc/pgx/v5"
-	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
-	"gorm.io/driver/postgres"
-	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 )
 
 type galleryTestStorage struct {
@@ -83,55 +74,6 @@ func (f *galleryTestStorage) GetPresignedURLsBatch(_ context.Context, keys []str
 	return out, nil
 }
 
-func galleryTestDB(t *testing.T) *gorm.DB {
-	t.Helper()
-	raw := os.Getenv("DORATOU_GALLERY_TEST_ADMIN_URL")
-	if raw == "" {
-		t.Skip("set DORATOU_GALLERY_TEST_ADMIN_URL to a local PostgreSQL admin URL; a disposable database is created")
-	}
-	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "postgres" && u.Scheme != "postgresql" || u.Hostname() != "127.0.0.1" && u.Hostname() != "localhost" {
-		t.Fatal("integration tests require an explicitly configured localhost PostgreSQL URL")
-	}
-	admin, err := sql.Open("pgx", raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = admin.Close() })
-	name := fmt.Sprintf("doratou_gallery_test_%d", time.Now().UnixNano())
-	quoted := pgx.Identifier{name}.Sanitize()
-	if _, err = admin.ExecContext(context.Background(), "CREATE DATABASE "+quoted); err != nil {
-		t.Fatal(err)
-	}
-	u.Path = "/" + name
-	db, err := gorm.Open(postgres.Open(u.String()), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	sqlDB, err := db.DB()
-	if err != nil {
-		t.Fatal(err)
-	}
-	sqlDB.SetMaxOpenConns(10)
-	t.Cleanup(func() {
-		_ = sqlDB.Close()
-		if !strings.HasPrefix(name, "doratou_gallery_test_") {
-			t.Error("unsafe test database name")
-			return
-		}
-		if _, e := admin.ExecContext(context.Background(), "DROP DATABASE "+quoted+" WITH (FORCE)"); e != nil {
-			t.Error(e)
-		}
-	})
-	if err = goose.SetDialect("postgres"); err != nil {
-		t.Fatal(err)
-	}
-	if err = goose.Up(sqlDB, filepath.Join("..", "..", "..", "migrations")); err != nil {
-		t.Fatal(err)
-	}
-	return db
-}
-
 func expectGalleryCode(t *testing.T, err error, want string) {
 	t.Helper()
 	var app *exception.AppError
@@ -141,7 +83,7 @@ func expectGalleryCode(t *testing.T, err error, want string) {
 }
 
 func TestGalleryIntegration(t *testing.T) {
-	db := galleryTestDB(t)
+	db := localMigratedTestDB(t, "DORATOU_GALLERY_TEST_ADMIN_URL")
 	ctx := context.Background()
 	databaseAdapter := &database.PostgresDatabase{DB: db}
 	r := pg.NewGalleryRepository(databaseAdapter)
