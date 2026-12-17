@@ -145,6 +145,8 @@ func TestCommandHandler_StartHelpPingMe(t *testing.T) {
 			IsLinked:      true,
 			UserID:        42,
 			Name:          "Ali <Dev>",
+			Email:         "ali@example.com",
+			Phone:         "09120000000",
 			FriendCode:    "ALI42",
 			Wallet:        9,
 			EmailVerified: true,
@@ -190,11 +192,11 @@ func TestCommandHandler_StartHelpPingMe(t *testing.T) {
 	if !strings.Contains((*calls)[1].fields["text"], "/ping") {
 		t.Errorf("expected /help reply to list /ping, got %q", (*calls)[1].fields["text"])
 	}
-	if !strings.Contains((*calls)[2].fields["text"], "همه‌چی روبه‌راهه") {
-		t.Errorf("unexpected /ping reply: %q", (*calls)[2].fields["text"])
+	if !strings.Contains((*calls)[2].fields["text"], "من هنوز زنده ام") || !strings.Contains((*calls)[2].fields["link_preview_options"], `"is_disabled":true`) {
+		t.Errorf("unexpected /ping reply: text=%q link_preview=%q", (*calls)[2].fields["text"], (*calls)[2].fields["link_preview_options"])
 	}
-	if !strings.Contains((*calls)[3].fields["text"], "Ali &lt;Dev&gt;") || !strings.Contains((*calls)[3].fields["text"], "@ali") {
-		t.Errorf("unexpected /profile reply: %q", (*calls)[3].fields["text"])
+	if !strings.Contains((*calls)[3].fields["text"], "Ali &lt;Dev&gt;") || !strings.Contains((*calls)[3].fields["text"], "ALI42") || !strings.Contains((*calls)[3].fields["text"], "09120000000") || !strings.Contains((*calls)[3].fields["reply_markup"], "https://doratou.ir/home/profile") {
+		t.Errorf("unexpected /profile reply: text=%q markup=%q", (*calls)[3].fields["text"], (*calls)[3].fields["reply_markup"])
 	}
 }
 

@@ -156,11 +156,16 @@ func (s *telegramBotCommandService) GetProfile(ctx context.Context, actor dto.Te
 	if user.Email != nil {
 		email = *user.Email
 	}
+	phone := ""
+	if user.Phone != nil {
+		phone = *user.Phone
+	}
 	return &dto.TelegramProfileResponse{
 		IsLinked:      true,
 		UserID:        user.ID,
 		Name:          user.Name,
 		Email:         email,
+		Phone:         phone,
 		FriendCode:    user.FriendCode,
 		Wallet:        user.Wallet,
 		EmailVerified: user.IsEmailVerified,

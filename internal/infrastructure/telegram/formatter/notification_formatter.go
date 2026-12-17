@@ -116,18 +116,18 @@ func (f *notificationFormatter) formatFriendRequestReceived(raw json.RawMessage)
 	if d.RequestID > 0 {
 		actionRow = []models.InlineKeyboardButton{
 			{
-				Text:         "قبول دوستی ✅",
-				Style:        "success",
-				CallbackData: fmt.Sprintf("fr:accept:%d", d.RequestID),
-			},
-			{
 				Text:         "رد ❌",
 				Style:        "danger",
 				CallbackData: fmt.Sprintf("fr:reject:%d", d.RequestID),
 			},
+			{
+				Text:         "قبول دوستی ✅",
+				Style:        "success",
+				CallbackData: fmt.Sprintf("fr:accept:%d", d.RequestID),
+			},
 		}
 	}
-	return text, f.actionAndWebMarkup(actionRow, "مشاهده درخواست‌های دوستی", "/friends"), nil
+	return text, f.actionAndWebMarkup(actionRow, "مشاهده درخواست‌های دوستی", "/home/friends"), nil
 }
 
 func (f *notificationFormatter) formatFriendRequestResponded(raw json.RawMessage) (string, models.ReplyMarkup, error) {
@@ -313,18 +313,18 @@ func (f *notificationFormatter) formatGroupInviteReceived(raw json.RawMessage) (
 	if d.InviteID > 0 {
 		actionRow = []models.InlineKeyboardButton{
 			{
-				Text:         "قبول دعوت ✅",
-				Style:        "success",
-				CallbackData: fmt.Sprintf("gi:accept:%d", d.InviteID),
-			},
-			{
 				Text:         "رد ❌",
 				Style:        "danger",
 				CallbackData: fmt.Sprintf("gi:reject:%d", d.InviteID),
 			},
+			{
+				Text:         "قبول دعوت ✅",
+				Style:        "success",
+				CallbackData: fmt.Sprintf("gi:accept:%d", d.InviteID),
+			},
 		}
 	}
-	return text, f.actionAndWebMarkup(actionRow, "مشاهده دعوت‌نامه", "/invitations"), nil
+	return text, f.actionAndWebMarkup(actionRow, "مشاهده دعوت‌نامه", "/home/invitations"), nil
 }
 
 func (f *notificationFormatter) formatTokenPriceUpdated(raw json.RawMessage) (string, models.ReplyMarkup, error) {

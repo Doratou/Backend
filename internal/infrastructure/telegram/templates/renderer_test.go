@@ -47,12 +47,15 @@ func TestRenderer_CommandTemplates(t *testing.T) {
 		{
 			name: "profile_linked",
 			data: ProfileLinkedData{
-				Name:     "Matin",
-				Username: "matin",
-				Email:    "m@example.com",
-				LinkedAt: "2026-12-17",
+				Name:          "Matin",
+				FriendCode:    "DR-ABCDE",
+				Wallet:        2500,
+				Email:         "m@example.com",
+				EmailVerified: true,
+				Phone:         "09123456789",
+				PhoneVerified: false,
 			},
-			contains: []string{"Matin", "@matin", "m@example.com", "2026-12-17"},
+			contains: []string{"Matin", "DR-ABCDE", "2,500 توکن", "m@example.com", "09123456789", "تایید شده", "تایید نشده"},
 		},
 		{
 			name:     "profile_unlinked",
@@ -100,7 +103,7 @@ func TestRenderer_CommandTemplates(t *testing.T) {
 		{
 			name:     "ping",
 			data:     PingData{},
-			contains: []string{"همه‌چی روبه‌راهه"},
+			contains: []string{"من هنوز زنده ام", "https://www.aparat.com/v/juev3o9"},
 		},
 		{
 			name:     "fallback_private",

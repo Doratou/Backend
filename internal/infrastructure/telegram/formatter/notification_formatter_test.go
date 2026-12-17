@@ -189,8 +189,8 @@ func TestNotificationFormatter_AllSupportedEvents(t *testing.T) {
 						if len(kb.InlineKeyboard) < 2 || len(kb.InlineKeyboard[0]) != 2 {
 							t.Errorf("expected 2-button action row before web link, got %#v", kb.InlineKeyboard)
 						} else {
-							if kb.InlineKeyboard[0][0].Style != "success" || kb.InlineKeyboard[0][1].Style != "danger" {
-								t.Errorf("expected success/danger styles on action buttons, got %#v", kb.InlineKeyboard[0])
+							if kb.InlineKeyboard[0][0].Style != "danger" || kb.InlineKeyboard[0][1].Style != "success" {
+								t.Errorf("expected danger/success styles on action buttons, got %#v", kb.InlineKeyboard[0])
 							}
 						}
 					}

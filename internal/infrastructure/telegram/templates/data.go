@@ -41,10 +41,13 @@ func (LinkErrorData) TemplateName() string { return "link_error.html" }
 
 // ProfileLinkedData holds fields for commands/profile_linked.html.
 type ProfileLinkedData struct {
-	Name     string
-	Username string
-	Email    string
-	LinkedAt string
+	Name          string
+	FriendCode    string
+	Wallet        int64
+	Email         string
+	EmailVerified bool
+	Phone         string
+	PhoneVerified bool
 }
 
 func (ProfileLinkedData) TemplateName() string { return "profile_linked.html" }

@@ -1,13 +1,17 @@
 👤 <b>پروفایل حساب دوراتو</b>
 
 • نام: <b>{{orDefault .Name "کاربر دوراتو"}}</b>
-{{- if .Username}}
-• نام کاربری: <code>@{{.Username}}</code>
+{{- if .FriendCode}}
+• کد دوستی: <code>{{.FriendCode}}</code>
 {{- end}}
+• موجودی کیف پول: <b>{{formatToman .Wallet}} توکن</b>
 {{- if .Email}}
-• ایمیل: <code>{{.Email}}</code>
+• ایمیل: {{.Email}} ({{if .EmailVerified}}تایید شده ✅{{else}}تایید نشده ⏳{{end}})
+{{- else}}
+• ایمیل: ثبت نشده ({{if .EmailVerified}}تایید شده ✅{{else}}تایید نشده ⏳{{end}})
 {{- end}}
-• وضعیت اتصال تلگرام: <b>متصل ✅</b>
-{{- if .LinkedAt}}
-• تاریخ اتصال: <code>{{.LinkedAt}}</code>
+{{- if .Phone}}
+• تلفن: {{.Phone}} ({{if .PhoneVerified}}تایید شده ✅{{else}}تایید نشده ⏳{{end}})
+{{- else}}
+• تلفن: ثبت نشده ({{if .PhoneVerified}}تایید شده ✅{{else}}تایید نشده ⏳{{end}})
 {{- end}}

@@ -68,7 +68,7 @@ func TestRouter_CommandAndCallbackDispatchAndPanicRecovery(t *testing.T) {
 			mu.Lock()
 			sentTexts = append(sentTexts, txt)
 			mu.Unlock()
-			if strings.Contains(txt, "روبه‌راهه") {
+			if strings.Contains(txt, "من هنوز زنده ام") {
 				select {
 				case pingSent <- struct{}{}:
 				default:

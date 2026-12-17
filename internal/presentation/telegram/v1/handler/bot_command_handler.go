@@ -143,11 +143,26 @@ func (h *BotCommandHandler) Profile(ctx context.Context, b *bot.Bot, update *mod
 		return
 	}
 
+	var markup models.ReplyMarkup
+	if h.cfg.WebBaseURL != "" {
+		markup = &models.InlineKeyboardMarkup{
+			InlineKeyboard: [][]models.InlineKeyboardButton{
+				{
+					{Text: "🌐 مشاهده پروفایل در سایت", URL: h.cfg.WebBaseURL + "/home/profile"},
+				},
+			},
+		}
+	}
+
 	h.sendTemplateReply(ctx, b, update.Message.Chat.ID, templates.ProfileLinkedData{
-		Name:     resp.Name,
-		Username: actor.Username,
-		Email:    resp.Email,
-	}, nil)
+		Name:          resp.Name,
+		FriendCode:    resp.FriendCode,
+		Wallet:        resp.Wallet,
+		Email:         resp.Email,
+		EmailVerified: resp.EmailVerified,
+		Phone:         resp.Phone,
+		PhoneVerified: resp.PhoneVerified,
+	}, markup)
 }
 
 // Settings handles /settings and the persistent settings menu button.
@@ -225,8 +240,8 @@ func (h *BotCommandHandler) Unlink(ctx context.Context, b *bot.Bot, update *mode
 	markup := &models.InlineKeyboardMarkup{
 		InlineKeyboard: [][]models.InlineKeyboardButton{
 			{
-				{Text: "بله، قطع کن", Style: "danger", CallbackData: "unlink:confirm"},
 				{Text: "انصراف", Style: "success", CallbackData: "unlink:cancel"},
+				{Text: "بله، قطع کن", Style: "danger", CallbackData: "unlink:confirm"},
 			},
 		},
 	}
@@ -308,12 +323,17 @@ func (h *BotCommandHandler) Help(ctx context.Context, b *bot.Bot, update *models
 	h.sendTemplateReply(ctx, b, update.Message.Chat.ID, templates.HelpData{}, nil)
 }
 
-// Ping handles /ping with a simple health confirmation message.
+// Ping handles /ping with link preview disabled.
 func (h *BotCommandHandler) Ping(ctx context.Context, b *bot.Bot, update *models.Update) {
 	if update == nil || update.Message == nil {
 		return
 	}
-	h.sendTemplateReply(ctx, b, update.Message.Chat.ID, templates.PingData{}, nil)
+	text, err := h.renderer.RenderCommand(templates.PingData{})
+	if err != nil {
+		h.logger.Errorf("[TELEGRAM HANDLER ERROR] failed to render ping template: %v", err)
+		return
+	}
+	h.sendHTMLMessage(ctx, b, update.Message.Chat.ID, text, nil, true)
 }
 
 // FriendActionCallback handles one-click friend request accept/reject callbacks ("fr:accept:<id>" / "fr:reject:<id>").
@@ -465,18 +485,29 @@ func (h *BotCommandHandler) sendTemplateReply(ctx context.Context, b *bot.Bot, c
 }
 
 func (h *BotCommandHandler) sendHTMLReply(ctx context.Context, b *bot.Bot, chatID int64, text string, markup models.ReplyMarkup) {
+	h.sendHTMLMessage(ctx, b, chatID, text, markup, false)
+}
+
+func (h *BotCommandHandler) sendHTMLMessage(ctx context.Context, b *bot.Bot, chatID int64, text string, markup models.ReplyMarkup, disableLinkPreview bool) {
 	if b == nil || chatID == 0 {
 		return
 	}
 	sendCtx, cancel := context.WithTimeout(ctx, defaultReplyTimeout)
 	defer cancel()
 
-	if _, err := b.SendMessage(sendCtx, &bot.SendMessageParams{
+	params := &bot.SendMessageParams{
 		ChatID:      chatID,
 		Text:        text,
 		ParseMode:   models.ParseModeHTML,
 		ReplyMarkup: markup,
-	}); err != nil {
+	}
+	if disableLinkPreview {
+		params.LinkPreviewOptions = &models.LinkPreviewOptions{
+			IsDisabled: bot.True(),
+		}
+	}
+
+	if _, err := b.SendMessage(sendCtx, params); err != nil {
 		h.logger.Warnf("[TELEGRAM HANDLER WARNING] failed to send message to chat=%d: %v", chatID, err)
 	}
 }

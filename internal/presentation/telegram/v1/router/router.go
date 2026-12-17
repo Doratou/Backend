@@ -27,16 +27,16 @@ func Register(b *bot.Bot, cmdHandler *handler.BotCommandHandler) {
 	}
 
 	// Slash commands
-	b.RegisterHandler(bot.HandlerTypeMessageText, "start", bot.MatchTypeCommandStartOnly, cmdHandler.Start)
+	b.RegisterHandler(bot.HandlerTypeMessageText, "/start", bot.MatchTypePrefix, cmdHandler.Start)
 	b.RegisterHandler(bot.HandlerTypeMessageText, "/link", bot.MatchTypePrefix, cmdHandler.Link)
-	b.RegisterHandler(bot.HandlerTypeMessageText, "profile", bot.MatchTypeCommandStartOnly, cmdHandler.Profile)
-	b.RegisterHandler(bot.HandlerTypeMessageText, "me", bot.MatchTypeCommandStartOnly, cmdHandler.Profile)
-	b.RegisterHandler(bot.HandlerTypeMessageText, "settings", bot.MatchTypeCommandStartOnly, cmdHandler.Settings)
-	b.RegisterHandler(bot.HandlerTypeMessageText, "unlink", bot.MatchTypeCommandStartOnly, cmdHandler.Unlink)
-	b.RegisterHandler(bot.HandlerTypeMessageText, "support", bot.MatchTypeCommandStartOnly, cmdHandler.Support)
-	b.RegisterHandler(bot.HandlerTypeMessageText, "maram", bot.MatchTypeCommandStartOnly, cmdHandler.Maram)
-	b.RegisterHandler(bot.HandlerTypeMessageText, "help", bot.MatchTypeCommandStartOnly, cmdHandler.Help)
-	b.RegisterHandler(bot.HandlerTypeMessageText, "ping", bot.MatchTypeCommandStartOnly, cmdHandler.Ping)
+	b.RegisterHandler(bot.HandlerTypeMessageText, "/profile", bot.MatchTypeExact, cmdHandler.Profile)
+	b.RegisterHandler(bot.HandlerTypeMessageText, "/me", bot.MatchTypeExact, cmdHandler.Profile)
+	b.RegisterHandler(bot.HandlerTypeMessageText, "/settings", bot.MatchTypeExact, cmdHandler.Settings)
+	b.RegisterHandler(bot.HandlerTypeMessageText, "/unlink", bot.MatchTypeExact, cmdHandler.Unlink)
+	b.RegisterHandler(bot.HandlerTypeMessageText, "/support", bot.MatchTypeExact, cmdHandler.Support)
+	b.RegisterHandler(bot.HandlerTypeMessageText, "/maram", bot.MatchTypeExact, cmdHandler.Maram)
+	b.RegisterHandler(bot.HandlerTypeMessageText, "/help", bot.MatchTypeExact, cmdHandler.Help)
+	b.RegisterHandler(bot.HandlerTypeMessageText, "/ping", bot.MatchTypeExact, cmdHandler.Ping)
 
 	// Persistent ReplyKeyboard menu buttons
 	b.RegisterHandler(bot.HandlerTypeMessageText, handler.MenuProfile, bot.MatchTypeExact, cmdHandler.Profile)

@@ -37,6 +37,7 @@ type TelegramProfileResponse struct {
 	UserID        int64
 	Name          string
 	Email         string
+	Phone         string
 	FriendCode    string
 	Wallet        int64
 	EmailVerified bool
