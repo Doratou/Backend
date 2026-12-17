@@ -162,6 +162,8 @@ jobs:
           #   dockerfile: Dockerfile.worker-ws
           - worker: hamyar
             dockerfile: Dockerfile.worker-hamyar
+          - worker: telegram
+            dockerfile: Dockerfile.worker-telegram
 
     permissions:
       contents: read
