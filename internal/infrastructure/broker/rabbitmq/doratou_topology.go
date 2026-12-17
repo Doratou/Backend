@@ -11,7 +11,7 @@ import (
 
 // SetupDoratouTopology declares the notification direct exchange, retry exchange, and DLX,
 // along with main, delayed retry, and channel-specific dead-letter queues idempotently.
-func (t *Topology) SetupDoratouTopology(ctx context.Context, emailTTL, smsTTL, dlqTTL time.Duration) error {
+func (t *Topology) SetupDoratouTopology(ctx context.Context, emailTTL, smsTTL, telegramTTL, dlqTTL time.Duration) error {
 	// 1. Declare Exchanges: Main Notification, Retry, and Dead-Letter Exchanges
 	exchanges := []string{
 		domain_broker.NotificationExchange,
@@ -52,6 +52,13 @@ func (t *Topology) SetupDoratouTopology(ctx context.Context, emailTTL, smsTTL, d
 			dlqQueue:   domain_broker.HamyarDLQ,
 			routingKey: domain_broker.HamyarRoutingKey,
 			ttl:        0,
+		},
+		{
+			mainQueue:  domain_broker.TelegramQueue,
+			retryQueue: domain_broker.TelegramRetryQueue,
+			dlqQueue:   domain_broker.TelegramDLQ,
+			routingKey: domain_broker.TelegramRoutingKey,
+			ttl:        telegramTTL,
 		},
 	}
 

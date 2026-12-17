@@ -12,6 +12,7 @@ type Constant struct {
 	RabbitMQ   RabbitMQConst
 	WS         WSConst
 	EventBus   EventBusConst
+	Telegram   TelegramConst
 }
 
 type DBConst struct {
@@ -79,6 +80,21 @@ type EventBusConst struct {
 	DefaultShutdownTimeout time.Duration
 }
 
+type TelegramConst struct {
+	DefaultEnabled           bool
+	DefaultUpdateMode        string
+	DefaultPollTimeout       time.Duration
+	DefaultBotWorkers        int
+	DefaultWebhookListenAddr string
+	DefaultWebhookPath       string
+	DefaultWebhookSetOnStart bool
+	DefaultWorkerConcurrency int
+	DefaultWorkerPrefetch    int
+	DefaultWorkerMaxRetries  int
+	DefaultWorkerRetryDelay  time.Duration
+	DefaultQueueTTL          time.Duration
+}
+
 func NewConstant() *Constant {
 	return &Constant{
 		Database: DBConst{
@@ -136,6 +152,20 @@ func NewConstant() *Constant {
 			DefaultQueueSize:       256,
 			DefaultHandlerTimeout:  5 * time.Second,
 			DefaultShutdownTimeout: 5 * time.Second,
+		},
+		Telegram: TelegramConst{
+			DefaultEnabled:           false,
+			DefaultUpdateMode:        "polling",
+			DefaultPollTimeout:       30 * time.Second,
+			DefaultBotWorkers:        4,
+			DefaultWebhookListenAddr: "0.0.0.0:8090",
+			DefaultWebhookPath:       "/telegram/webhook",
+			DefaultWebhookSetOnStart: true,
+			DefaultWorkerConcurrency: 2,
+			DefaultWorkerPrefetch:    10,
+			DefaultWorkerMaxRetries:  3,
+			DefaultWorkerRetryDelay:  10 * time.Second,
+			DefaultQueueTTL:          24 * time.Hour,
 		},
 	}
 }

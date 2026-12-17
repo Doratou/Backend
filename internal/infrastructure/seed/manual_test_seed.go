@@ -15,6 +15,11 @@ import (
 	"gorm.io/gorm"
 )
 
+const (
+	// MatinAdminEmail identifies the Matin Admin seeded test account.
+	MatinAdminEmail = "m9652973@gmail.com"
+)
+
 type seedUserData struct {
 	Name     string
 	Email    string
@@ -61,9 +66,15 @@ func SeedManualTestData(ctx context.Context, db database.Database, h hasher.Hash
 	}
 
 	// 2. Seed Rich Auxiliary Users with password 123123123
+	tgUserID, tgChatID, tgErr := cfg.ResolveMatinAdminTelegram()
+	if tgErr != nil {
+		log.Printf("[SEED NOTICE] Skipping Matin Admin Telegram seed: %v", tgErr)
+		tgUserID, tgChatID = nil, nil
+	}
+
 	testUsers := []seedUserData{
 		// Primary persona aliases (for backward compatibility with previous scripts)
-		{Name: "Matin Admin", Email: "m9652973@gmail.com", Phone: "+989970000001", Role: enum.UserRoleAdmin, Password: defaultTestPassword},
+		{Name: "Matin Admin", Email: MatinAdminEmail, Phone: "+989970000001", Role: enum.UserRoleAdmin, Password: defaultTestPassword},
 		{Name: "Alice Owner", Email: "owner@test.com", Phone: "+989120000001", Role: enum.UserRoleUser, Password: defaultTestPassword},
 		{Name: "Bob Member", Email: "member@test.com", Phone: "+989120000002", Role: enum.UserRoleUser, Password: defaultTestPassword},
 		{Name: "Charlie Inactive", Email: "inactive@test.com", Phone: "+989120000003", Role: enum.UserRoleUser, Password: defaultTestPassword},
@@ -85,6 +96,11 @@ func SeedManualTestData(ctx context.Context, db database.Database, h hasher.Hash
 		if err == nil {
 			// Update password hash to 123123123 to guarantee login works effortlessly
 			_ = gdb.Model(&existing).Update("password_hash", pwdHash).Error
+			if u.Email == MatinAdminEmail {
+				if err := applyMatinAdminTelegram(gdb, &existing, tgUserID, tgChatID); err != nil {
+					log.Printf("[SEED NOTICE] Matin Admin Telegram sync note: %v", err)
+				}
+			}
 			userMap[u.Email] = &existing
 			continue
 		}
@@ -105,14 +121,26 @@ func SeedManualTestData(ctx context.Context, db database.Database, h hasher.Hash
 			IsPhoneVerified: true,
 			Wallet:          500000,
 		}
+		if u.Email == MatinAdminEmail {
+			if tgUserID != nil {
+				v := *tgUserID
+				newUser.TelegramUserID = &v
+			}
+			if tgChatID != nil {
+				v := *tgChatID
+				newUser.TelegramChatID = &v
+			}
+		}
 
 		if err := gdb.Create(&newUser).Error; err != nil {
 			return fmt.Errorf("create user %s: %w", u.Email, err)
 		}
 		userMap[u.Email] = &newUser
-		log.Printf("[SEED TEST] Created auxiliary test user: %s (id=%d, email=%s)", u.Name, newUser.ID, u.Email)
+		log.Printf("[SEED TEST] Created auxiliary test user: %s (id=%d, email=%s, telegram_user_id=%s, telegram_chat_id=%s)",
+			u.Name, newUser.ID, u.Email, formatOptionalInt64(newUser.TelegramUserID), formatOptionalInt64(newUser.TelegramChatID))
 	}
 
+	matin := userMap[MatinAdminEmail]
 	alice := userMap["owner@test.com"]
 	bob := userMap["member@test.com"]
 	charlie := userMap["inactive@test.com"]
@@ -122,6 +150,7 @@ func SeedManualTestData(ctx context.Context, db database.Database, h hasher.Hash
 	nima := userMap["nima@test.com"]
 	mahsa := userMap["mahsa@test.com"]
 	sina := userMap["sina@test.com"]
+	sarahAdmin := userMap["admin@test.com"]
 
 	// Fallback anchor if User 1 / User 2 are missing in a stripped environment
 	var primaryUserID int64 = 1
@@ -139,61 +168,35 @@ func SeedManualTestData(ctx context.Context, db database.Database, h hasher.Hash
 	}
 
 	now := time.Now()
-	yesterday := now.Add(-24 * time.Hour)
-	threeDaysAgo := now.Add(-72 * time.Hour)
-
-	type groupFixture struct {
-		title, description   string
-		owner, previousOwner int64
-		active               []int64
-		departed             map[int64]*time.Time
-		settling             bool
-	}
-	fixtures := []groupFixture{
-		{
-			title: "سفر شمال تابستان ۱۴۰۳", description: "سفر تابستانی شمال ۱۴۰۳ - مدیریت مشترک هزینه‌ها و گالری عکس‌ها (مالک: کاربر ۱)",
-			owner: primaryUserID, active: []int64{adminUserID, alice.ID, bob.ID, sara.ID, reza.ID},
-			departed: map[int64]*time.Time{charlie.ID: &yesterday},
-		},
-		{
-			title: "خرج و مخارج همخونه‌ها", description: "خرج و مخارج همخونه‌ها و خریدهای سوپرمارکتی آپارتمان ۵ (مالک: کاربر ۱)",
-			owner: david.ID, previousOwner: primaryUserID, active: []int64{nima.ID},
-		},
-		{
-			title: "صندوقچه شخصی من", description: "صندوقچه و فضای کاملاً شخصی و انفرادی من (مالک: فقط کاربر ۱)",
-			owner: charlie.ID, previousOwner: primaryUserID,
-		},
-		{
-			title: "تیم کوهنوردی توچال", description: "تیم کوهنوردی توچال و دماوند - هماهنگی برنامه‌های هفتگی (مالک: ادمین، کاربر ۱ عضو عادی)",
-			owner: adminUserID, active: []int64{bob.ID, sina.ID, mahsa.ID},
-		},
-		{
-			title: "پروژه مشترک دانشگاهی", description: "مستندات و هزینه‌های خرید قطعات پروژه فارغ‌التحصیلی (مالک: آلیس)",
-			owner: alice.ID, active: []int64{reza.ID, nima.ID},
-		},
-		{
-			title: "کافه گردی بچه‌های ورودی ۹۸", description: "دورهمی قدیمی دانشگاه (کاربر ۱ قبلاً عضو بوده و ترک کرده است)",
-			owner: sara.ID, previousOwner: bob.ID, departed: map[int64]*time.Time{primaryUserID: &threeDaysAgo},
-		},
-		{
-			title: "تیم زیرساخت کلود و سرورها", description: "تیم محرمانه زیرساخت کلود و دواپس (کاربر ۱ به این گروه دسترسی ندارد - Outsider)",
-			owner: mahsa.ID, previousOwner: adminUserID, active: []int64{david.ID, sina.ID},
-		},
-		{
-			title: "هکاتون استارتاپی پاییز ۱۴۰۲", description: "گروه آرشیو و فریز شده پس از پایان مسابقات هکاتون (وضعیت: غیرفعال)",
-			owner: userMap["admin@test.com"].ID, previousOwner: primaryUserID,
-			active: []int64{userMap["m9652973@gmail.com"].ID}, settling: true,
-		},
-	}
+	fixtures := buildManualTestGroupFixtures(manualSeedGroupActors{
+		primaryUserID: primaryUserID,
+		adminUserID:   adminUserID,
+		matinID:       matin.ID,
+		sarahAdminID:  sarahAdmin.ID,
+		aliceID:       alice.ID,
+		bobID:         bob.ID,
+		charlieID:     charlie.ID,
+		davidID:       david.ID,
+		saraID:        sara.ID,
+		rezaID:        reza.ID,
+		nimaID:        nima.ID,
+		mahsaID:       mahsa.ID,
+		sinaID:        sina.ID,
+	}, now)
 
 	for _, fixture := range fixtures {
 		err := gdb.Transaction(func(tx *gorm.DB) error {
 			var existing entity.Group
 			err := tx.Unscoped().Where("title = ? AND created_by_user_id IN ?", fixture.title, []int64{fixture.owner, fixture.previousOwner}).First(&existing).Error
 			if err == nil {
+				for _, id := range uniqueMemberIDs(fixture.active...) {
+					if err := ensureGroupMemberIfMissing(tx, existing.ID, id, enum.GroupMemberStatusActive, nil); err != nil {
+						return err
+					}
+				}
 				return nil
 			}
-			if err != gorm.ErrRecordNotFound {
+			if err != nil && err != gorm.ErrRecordNotFound {
 				return err
 			}
 			group := entity.Group{Title: fixture.title, Description: &fixture.description, CreatedByUserID: fixture.owner, Status: enum.GroupStatusActive}
@@ -202,8 +205,7 @@ func SeedManualTestData(ctx context.Context, db database.Database, h hasher.Hash
 			}
 
 			memIDs := append([]int64{fixture.owner}, fixture.active...)
-			slices.Sort(memIDs)
-			for _, id := range slices.Compact(memIDs) {
+			for _, id := range uniqueMemberIDs(memIDs...) {
 				if err := upsertGroupMember(tx, group.ID, id, enum.GroupMemberStatusActive, nil); err != nil {
 					return err
 				}
@@ -225,6 +227,112 @@ func SeedManualTestData(ctx context.Context, db database.Database, h hasher.Hash
 	return nil
 }
 
+type manualSeedGroupActors struct {
+	primaryUserID int64
+	adminUserID   int64
+	matinID       int64
+	sarahAdminID  int64
+	aliceID       int64
+	bobID         int64
+	charlieID     int64
+	davidID       int64
+	saraID        int64
+	rezaID        int64
+	nimaID        int64
+	mahsaID       int64
+	sinaID        int64
+}
+
+type groupFixture struct {
+	title, description   string
+	owner, previousOwner int64
+	active               []int64
+	departed             map[int64]*time.Time
+	settling             bool
+}
+
+func buildManualTestGroupFixtures(actors manualSeedGroupActors, now time.Time) []groupFixture {
+	yesterday := now.Add(-24 * time.Hour)
+	threeDaysAgo := now.Add(-72 * time.Hour)
+
+	return []groupFixture{
+		{
+			title: "سفر شمال تابستان ۱۴۰۳", description: "سفر تابستانی شمال ۱۴۰۳ - مدیریت مشترک هزینه‌ها و گالری عکس‌ها (مالک: کاربر ۱)",
+			owner: actors.primaryUserID, active: []int64{actors.adminUserID, actors.aliceID, actors.bobID, actors.saraID, actors.rezaID},
+			departed: map[int64]*time.Time{actors.charlieID: &yesterday},
+		},
+		{
+			title: "خرج و مخارج همخونه‌ها", description: "خرج و مخارج همخونه‌ها و خریدهای سوپرمارکتی آپارتمان ۵ (مالک: کاربر ۱)",
+			owner: actors.davidID, previousOwner: actors.primaryUserID, active: []int64{actors.nimaID},
+		},
+		{
+			title: "صندوقچه شخصی من", description: "صندوقچه و فضای کاملاً شخصی و انفرادی من (مالک: فقط کاربر ۱)",
+			owner: actors.charlieID, previousOwner: actors.primaryUserID,
+		},
+		{
+			title: "تیم کوهنوردی توچال", description: "تیم کوهنوردی توچال و دماوند - هماهنگی برنامه‌های هفتگی (مالک: ادمین، کاربر ۱ عضو عادی)",
+			owner: actors.adminUserID, active: []int64{actors.bobID, actors.sinaID, actors.mahsaID, actors.matinID},
+		},
+		{
+			title: "برنامه‌ریزی سفر کیش", description: "سفر تفریحی کیش - مدیریت هزینه‌ها، نظرسنجی و اعلان‌های اکیپ (مالک: متین ادمین)",
+			owner: actors.matinID, active: []int64{actors.aliceID, actors.bobID, actors.saraID, actors.rezaID, actors.mahsaID},
+		},
+		{
+			title: "کافه و بردگیم آخر هفته", description: "دورهمی هفتگی کافه و بازی‌های رومیزی با عضویت فعال متین ادمین (مالک: آلیس)",
+			owner: actors.aliceID, active: []int64{actors.matinID, actors.bobID, actors.saraID, actors.rezaID, actors.sinaID},
+		},
+		{
+			title: "پروژه مشترک دانشگاهی", description: "مستندات و هزینه‌های خرید قطعات پروژه فارغ‌التحصیلی (مالک: آلیس)",
+			owner: actors.aliceID, active: []int64{actors.rezaID, actors.nimaID},
+		},
+		{
+			title: "کافه گردی بچه‌های ورودی ۹۸", description: "دورهمی قدیمی دانشگاه (کاربر ۱ قبلاً عضو بوده و ترک کرده است)",
+			owner: actors.saraID, previousOwner: actors.bobID, departed: map[int64]*time.Time{actors.primaryUserID: &threeDaysAgo},
+		},
+		{
+			title: "تیم زیرساخت کلود و سرورها", description: "تیم محرمانه زیرساخت کلود و دواپس (کاربر ۱ به این گروه دسترسی ندارد - Outsider)",
+			owner: actors.mahsaID, previousOwner: actors.adminUserID, active: []int64{actors.davidID, actors.sinaID},
+		},
+		{
+			title: "هکاتون استارتاپی پاییز ۱۴۰۲", description: "گروه آرشیو و فریز شده پس از پایان مسابقات هکاتون (وضعیت: غیرفعال)",
+			owner: actors.sarahAdminID, previousOwner: actors.primaryUserID,
+			active: []int64{actors.matinID}, settling: true,
+		},
+	}
+}
+
+func uniqueMemberIDs(ids ...int64) []int64 {
+	out := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if id > 0 {
+			out = append(out, id)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+func createSeedGroupMember(gdb *gorm.DB, groupID, userID int64, status enum.GroupMemberStatus, leftAt *time.Time) error {
+	return gdb.Create(&entity.GroupMember{
+		GroupID:  groupID,
+		UserID:   userID,
+		Status:   status,
+		JoinedAt: time.Now().Add(-14 * 24 * time.Hour),
+		LeftAt:   leftAt,
+	}).Error
+}
+
+func ensureGroupMemberIfMissing(gdb *gorm.DB, groupID, userID int64, status enum.GroupMemberStatus, leftAt *time.Time) error {
+	var count int64
+	if err := gdb.Model(&entity.GroupMember{}).Where("group_id = ? AND user_id = ?", groupID, userID).Count(&count).Error; err != nil {
+		return err
+	}
+	if count > 0 {
+		return nil
+	}
+	return createSeedGroupMember(gdb, groupID, userID, status, leftAt)
+}
+
 func upsertGroupMember(gdb *gorm.DB, groupID, userID int64, status enum.GroupMemberStatus, leftAt *time.Time) error {
 	var m entity.GroupMember
 	err := gdb.Where("group_id = ? AND user_id = ?", groupID, userID).First(&m).Error
@@ -238,12 +346,72 @@ func upsertGroupMember(gdb *gorm.DB, groupID, userID int64, status enum.GroupMem
 		return err
 	}
 
-	newMember := entity.GroupMember{
-		GroupID:  groupID,
-		UserID:   userID,
-		Status:   status,
-		JoinedAt: time.Now().Add(-14 * 24 * time.Hour),
-		LeftAt:   leftAt,
+	return createSeedGroupMember(gdb, groupID, userID, status, leftAt)
+}
+
+// SeedMatinAdminTelegram syncs Matin Admin's TelegramUserID and TelegramChatID from SeedConfig (.env).
+// It is idempotent and safe to run on startup for both the Web Engine and Telegram Engine.
+func SeedMatinAdminTelegram(ctx context.Context, db database.Database, cfg bootstrap.SeedConfig) error {
+	if db == nil {
+		return nil
 	}
-	return gdb.Create(&newMember).Error
+	tgUserID, tgChatID, err := cfg.ResolveMatinAdminTelegram()
+	if err != nil {
+		return err
+	}
+	if tgUserID == nil && tgChatID == nil {
+		return nil
+	}
+
+	gdb := db.GetGormDB().WithContext(ctx)
+	var user entity.User
+	if err := gdb.Where("email = ?", MatinAdminEmail).First(&user).Error; err != nil {
+		if err == gorm.ErrRecordNotFound {
+			log.Printf("[SEED NOTICE] Matin Admin (%s) not found yet; run Web Engine first to initialize seed users.", MatinAdminEmail)
+			return nil
+		}
+		return fmt.Errorf("lookup Matin Admin (%s): %w", MatinAdminEmail, err)
+	}
+
+	return applyMatinAdminTelegram(gdb, &user, tgUserID, tgChatID)
+}
+
+func applyMatinAdminTelegram(gdb *gorm.DB, user *entity.User, tgUserID, tgChatID *int64) error {
+	updates := buildMatinAdminTelegramUpdates(user, tgUserID, tgChatID)
+	if len(updates) == 0 {
+		return nil
+	}
+	if err := gdb.Model(user).Updates(updates).Error; err != nil {
+		return fmt.Errorf("update Matin Admin Telegram IDs: %w", err)
+	}
+	if v, ok := updates["telegram_user_id"].(int64); ok {
+		user.TelegramUserID = &v
+	}
+	if v, ok := updates["telegram_chat_id"].(int64); ok {
+		user.TelegramChatID = &v
+	}
+	log.Printf("[SEED SUCCESS] Synced Telegram IDs for %s (id=%d, telegram_user_id=%s, telegram_chat_id=%s)",
+		user.Name, user.ID, formatOptionalInt64(user.TelegramUserID), formatOptionalInt64(user.TelegramChatID))
+	return nil
+}
+
+func buildMatinAdminTelegramUpdates(user *entity.User, tgUserID, tgChatID *int64) map[string]any {
+	if user == nil || (tgUserID == nil && tgChatID == nil) {
+		return nil
+	}
+	updates := make(map[string]any, 2)
+	if tgUserID != nil && (user.TelegramUserID == nil || *user.TelegramUserID != *tgUserID) {
+		updates["telegram_user_id"] = *tgUserID
+	}
+	if tgChatID != nil && (user.TelegramChatID == nil || *user.TelegramChatID != *tgChatID) {
+		updates["telegram_chat_id"] = *tgChatID
+	}
+	return updates
+}
+
+func formatOptionalInt64(v *int64) string {
+	if v == nil {
+		return "<unset>"
+	}
+	return fmt.Sprintf("%d", *v)
 }

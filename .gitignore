@@ -33,6 +33,10 @@ go.work.sum
 # Local build output
 /bin/
 
+# Runtime logs
+logs/
+clean-logs/
+
 # Editor/IDE
 .idea/
 .vscode/

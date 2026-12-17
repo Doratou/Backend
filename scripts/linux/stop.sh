@@ -30,3 +30,14 @@ for w in email sms; do
     rm -f "$w_pid_file"
   fi
 done
+
+# Stop Telegram Engine process if running
+tg_pid_file="$RUN_DIR/telegram.pid"
+if [ -f "$tg_pid_file" ]; then
+  tg_pid="$(cat "$tg_pid_file" 2>/dev/null || true)"
+  if [ -n "$tg_pid" ] && ps -p "$tg_pid" -o args= 2>/dev/null | grep -qF "$RUN_DIR/telegram"; then
+    kill "$tg_pid" 2>/dev/null
+    echo "Stopped telegram engine (pid $tg_pid)"
+  fi
+  rm -f "$tg_pid_file"
+fi

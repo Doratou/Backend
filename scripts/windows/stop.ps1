@@ -32,3 +32,19 @@ foreach ($w in @('email', 'sms')) {
         Remove-Item $wPidFile -Force -ErrorAction SilentlyContinue
     }
 }
+
+# Stop Telegram Engine process if running
+$tgExe = Join-Path $RunDir 'telegram.exe'
+$tgPidFile = Join-Path $RunDir 'telegram.pid'
+if (Test-Path $tgPidFile) {
+    $rawTgPid = (Get-Content $tgPidFile -ErrorAction SilentlyContinue | Select-Object -First 1)
+    if ($rawTgPid -and $rawTgPid.Trim() -match '^\d+$') {
+        $tgProcId = [int]$rawTgPid.Trim()
+        $tgProc = Get-Process -Id $tgProcId -ErrorAction SilentlyContinue
+        if ($tgProc -and $tgProc.Path -eq $tgExe) {
+            Stop-Process -Id $tgProcId -Force -ErrorAction SilentlyContinue
+            Write-Host "Stopped telegram engine (pid $tgProcId)"
+        }
+    }
+    Remove-Item $tgPidFile -Force -ErrorAction SilentlyContinue
+}

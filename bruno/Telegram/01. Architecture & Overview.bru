@@ -1,0 +1,172 @@
+meta {
+  name: 01. Architecture & Overview
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/health
+  body: none
+  auth: none
+}
+
+docs {
+  # Telegram Engine Architecture & Overview
+
+  > **Scope Note:** This specification intentionally provides a high-level mental model of the foundational backend setup (`cmd/telegram` and RabbitMQ queue pipeline). User-facing Web Engine HTTP APIs, account linking deep links, preference toggles, and interactive bot journeys will be documented here as they are built in subsequent branches.
+
+  ---
+
+  ## 1. High-Level Architecture
+
+  Doratou separates HTTP/WebSocket traffic and Telegram bot operations into two independent executables sharing the same **PostgreSQL**, **Redis**, and **RabbitMQ** backbone:
+
+  * **Web Engine (`cmd/app`):** Serves frontend REST and WebSocket traffic and enqueues asynchronous Telegram notification events onto RabbitMQ.
+  * **Telegram Engine (`cmd/telegram`):** Standalone process (separate from `cmd/app` and `cmd/worker`) that consumes Telegram notification queues, renders Persian HTML messages + inline buttons, handles inbound Telegram updates (`polling` or `webhook`), and talks to the Telegram Bot API.
+
+  ```text
+  +-----------------+     HTTPS / WS      +------------------------+
+  | Frontend Client | <-----------------> |   Web Engine (cmd/app) |
+  +-----------------+                     +-----------+------------+
+                                                      |
+                        TelegramNotificationPayload   |  (ex.notifications.direct / rk.telegram)
+                                                      v
+  +------------+        +------------+         +--------------+
+  | PostgreSQL | <----> |   Redis    | <-----> |   RabbitMQ   |
+  +-----+------+        +------+-----+         +------+-------+
+        ^                      ^                      |
+        |   Shared DB & Cache  |                      | q.telegram.classic
+        v                      v                      v
+  +--------------------------------------------------------------+
+  |              Telegram Engine (cmd/telegram)                  |
+  |                                                              |
+  |  Queue Consumer (TelegramDispatchService)                    |
+  |    -> Notification Formatter (HTML + Inline Buttons)         |
+  |    -> Single Shared *bot.Bot (go-telegram/bot)               |
+  |  Update Receiver (polling OR standalone webhook HTTP server) |
+  |    -> v1 Router / CommandHandler / TelegramBotService        |
+  +------------------------------+-------------------------------+
+                                 |
+                                 | HTTPS Bot API
+                                 v
+                         +---------------+
+                         |Telegram Server|
+                         +---------------+
+  ```
+
+  ---
+
+  ## 2. Core Design Principles
+
+  1. **Process Isolation (`cmd/telegram`):**
+     * API scaling and deployments in `cmd/app` do not interrupt active Telegram polling or webhook listeners.
+     * `cmd/app` never initializes a Telegram bot poller or webhook endpoint; it only publishes events via `TelegramNotificationService`.
+
+  2. **Single Shared Bot Client:**
+     * Inside `cmd/telegram`, one `*bot.Bot` (`github.com/go-telegram/bot`) instance is shared between concurrent RabbitMQ queue workers (outbound messages) and the inbound update loop.
+     * Using a single shared client avoids multiple competing pollers against the same bot token.
+
+  3. **Channel-Agnostic `NotificationEvent` & Event-Driven Queue Payload:**
+     * Domain notification identifiers use channel-agnostic `NotificationEvent` and `TargetType` (`users`, `groups`, `broadcast`) contracts in `internal/domain/broker/payload/notification.go`, shared across persisted notifications, WebSocket (`WSPayload`), and Telegram (`TelegramNotificationPayload`).
+     * Producers publish structured JSON event envelopes without pre-rendered text or Telegram UI; HTML formatting (`internal/infrastructure/telegram/formatter`) stays inside Telegram Engine.
+
+  4. **Shared Targets & Delivery Reliability:**
+     * Recipient resolution queries active `users` via lightweight projections (`id`, `telegram_user_id`, `telegram_chat_id`).
+     * Permanent per-recipient errors (no linked `telegram_chat_id`, blocked bot / forbidden, or chat not found) are skipped without failing the remaining batch.
+     * On transient or rate-limit retries, Redis tracks per-message delivery with `doratou:tg:notif:sent:{message_id}:{user_id}` so already-notified recipients are skipped.
+
+  ---
+
+  ## 3. Queue Payload Contract (`q.telegram.classic`)
+
+  Published by Web Engine to exchange `ex.notifications.direct` with routing key `rk.telegram` (main queue `q.telegram.classic`, retry queue `q.telegram.retry`, dead-letter queue `q.telegram.dlq`):
+
+  ```json
+  {
+    "event": "group.invite_received",
+    "target_type": "users",
+    "target_ids": [42],
+    "data": {
+      "invite_id": 108,
+      "group_id": 17,
+      "group_name": "Weekend trip",
+      "sender_id": "7",
+      "sender_name": "Ali",
+      "sender_avatar_id": 3,
+      "invited_at": "2026-12-16T12:00:00Z"
+    },
+    "sender_id": 7,
+    "timestamp": "2026-12-16T12:00:00Z"
+  }
+  ```
+
+  | Field | Type | Required | Description |
+  | --- | --- | --- | --- |
+  | `event` | `string` | Yes | Valid `NotificationEvent` (same event catalog shared with WebSocket) |
+  | `target_type` | `string` | Yes | `users`, `groups`, or `broadcast` |
+  | `target_ids` | `int64[]` | For `users` / `groups` | Positive user IDs or group IDs (omitted for `broadcast`) |
+  | `data` | `object (raw JSON)` | Optional | Event-specific payload rendered by Telegram Engine formatters |
+  | `sender_id` | `int64` | Optional | Acting user ID when applicable |
+  | `timestamp` | `string (RFC3339)` | Yes | UTC event timestamp |
+
+  ---
+
+  ## 4. Update Modes (`polling` vs. `webhook`)
+
+  Controlled via `.env` (`TELEGRAM_UPDATE_MODE`, resolved by `bootstrap/telegram_resolve.go`):
+
+  | Mode | Behavior | Key Environment Variables |
+  | --- | --- | --- |
+  | `polling` *(local default)* | Calls `DeleteWebhook` defensively on startup and long-polls Telegram updates. No public HTTPS URL needed. | `TELEGRAM_UPDATE_MODE=polling`, `TELEGRAM_POLL_TIMEOUT=30s`, `TELEGRAM_BOT_WORKERS=4` |
+  | `webhook` *(production)* | Runs an independent HTTP server inside `cmd/telegram` serving `TELEGRAM_WEBHOOK_PATH` and `/health`, optionally calls `SetWebhook` on startup, and checks `TELEGRAM_WEBHOOK_SECRET_TOKEN`. | `TELEGRAM_UPDATE_MODE=webhook`, `TELEGRAM_WEBHOOK_LISTEN_ADDR=0.0.0.0:8090`, `TELEGRAM_WEBHOOK_URL`, `TELEGRAM_WEBHOOK_PATH=/telegram/webhook`, `TELEGRAM_WEBHOOK_SET_ON_START=true`, `TELEGRAM_WEBHOOK_SECRET_TOKEN` |
+
+  > In `webhook` mode, Telegram hits the standalone `cmd/telegram` HTTP server directly rather than `cmd/app`.
+
+  ---
+
+  ## 5. Initial v1 Bot Commands (Baseline)
+
+  Inbound updates are routed through `internal/presentation/telegram/` (`middleware` + `v1/handler` + `v1/router`):
+
+  | Command / Callback | Behavior |
+  | --- | --- |
+  | `/start` | Greets the user, checks whether `telegram_user_id` is linked in `users`, and attaches inline test callback buttons (`test:ping`, `test:status`). |
+  | `/help` | Lists available v1 bot commands. |
+  | `/ping` | Reports active `TELEGRAM_UPDATE_MODE` and live PostgreSQL / Redis connectivity. |
+  | `/me` | Looks up the user by `telegram_user_id` and displays linked status and minimal account details if linked. |
+
+  ---
+
+  ## 6. Enabled Events & Upcoming Frontend Features
+
+  **No Web Engine HTTP endpoints are added specifically for Telegram yet.** Existing Web Engine business flows publish these **8 notification events** to `q.telegram.classic` in addition to in-app notifications / WebSocket:
+
+  * `friend_request.received`, `friend_request.responded`
+  * `group.announcement`
+  * `settlement.paid`, `settlement.debt_reminder`, `settlement.review_reminder`
+  * `poll.created`
+  * `admin_report.answered`
+
+  Upcoming branches will expand this folder with executable endpoints and full frontend contracts for:
+
+  * **Account Linking:** Generating link tokens / deep links (`https://t.me/<bot>?start=<token>`) from the Web API to bind `users.telegram_user_id` and `users.telegram_chat_id`, plus connection status & unlink endpoints.
+  * **User Preferences:** Per-user Telegram opt-in/opt-out channel settings.
+  * **Interactive Flows:** Any deep links or inline bot actions interacting with frontend routes.
+
+  ---
+
+  ## 7. Quick Local Verification
+
+  1. Start shared local infrastructure (`PostgreSQL`, `Redis`, `RabbitMQ`).
+  2. Set `TELEGRAM_ENABLED=true`, `TELEGRAM_BOT_TOKEN=<your-bot-token>`, and `TELEGRAM_UPDATE_MODE=polling` in `.env` (and optionally `SEED_MATIN_ADMIN_TELEGRAM_USER_ID` / `SEED_MATIN_ADMIN_TELEGRAM_CHAT_ID` to auto-link `Matin Admin` on startup).
+  3. Run:
+     ```bash
+     # Using OS scripts / Make:
+     make telegram
+     # Or directly:
+     ./scripts/linux/telegram.sh        # Linux/macOS
+     .\scripts\windows\telegram.ps1     # Windows PowerShell
+     go run ./cmd/telegram              # Direct Go run
+     ```
+  4. Send `/start`, `/help`, `/ping`, or `/me` to your bot, or inspect `q.telegram.classic` in RabbitMQ Management UI.
+}

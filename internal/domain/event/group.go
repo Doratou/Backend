@@ -11,3 +11,17 @@ type GroupMemberLeft struct {
 }
 
 func (GroupMemberLeft) EventType() EventType { return "group.member_left" }
+
+// GroupAnnouncementCreated is raised after a group owner creates an announcement for active members.
+type GroupAnnouncementCreated struct {
+	BaseEvent
+	GroupID          int64
+	GroupTitle       string
+	OwnerUserID      int64
+	OwnerName        string
+	RecipientUserIDs []int64
+	Title            string
+	Message          string
+}
+
+func (GroupAnnouncementCreated) EventType() EventType { return "group.announcement_created" }

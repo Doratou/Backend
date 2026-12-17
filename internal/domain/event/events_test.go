@@ -20,6 +20,7 @@ func TestDomainEventsHaveUniqueNonEmptyTypes(t *testing.T) {
 		event.ChecklistUpdated{},
 		event.AdminReportReviewed{},
 		event.GroupMemberLeft{},
+		event.GroupAnnouncementCreated{},
 		event.GroupInviteSent{},
 		event.GroupMemberJoined{},
 		event.TokenPriceUpdated{},

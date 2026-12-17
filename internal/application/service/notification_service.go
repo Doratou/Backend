@@ -11,6 +11,7 @@ import (
 	"github.com/Doratou/Backend/internal/application/dto"
 	"github.com/Doratou/Backend/internal/domain/broker/payload"
 	"github.com/Doratou/Backend/internal/domain/entity"
+	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	domain_repo "github.com/Doratou/Backend/internal/domain/repository/DB"
 	domain_ws "github.com/Doratou/Backend/internal/domain/websocket"
@@ -19,9 +20,10 @@ import (
 
 // NotificationServiceConfig holds optional delivery configuration for NotificationService.
 type NotificationServiceConfig struct {
-	RealtimeTTL time.Duration
-	StandardTTL time.Duration
-	NormalTTL   time.Duration
+	RealtimeTTL    time.Duration
+	StandardTTL    time.Duration
+	NormalTTL      time.Duration
+	EventPublisher event.Publisher
 }
 
 type notificationService struct {
@@ -29,6 +31,7 @@ type notificationService struct {
 	groupRepo domain_repo.GroupRepository
 	dbTrx     database.TrxManager
 	wsPub     domain_ws.Publisher
+	eventPub  event.Publisher
 	cfg       NotificationServiceConfig
 }
 
@@ -49,11 +52,13 @@ func NewNotificationService(
 	if cfg.NormalTTL <= 0 {
 		cfg.NormalTTL = 15 * time.Minute
 	}
+	event.Register(cfg.EventPublisher, event.GroupAnnouncementCreated{})
 	return &notificationService{
 		repo:      repo,
 		groupRepo: groupRepo,
 		dbTrx:     dbTrx,
 		wsPub:     wsPub,
+		eventPub:  cfg.EventPublisher,
 		cfg:       cfg,
 	}
 }
@@ -353,60 +358,37 @@ func (s *notificationService) CreateGroupAnnouncement(ctx context.Context, owner
 		return nil, exception.Wrap(exception.ErrInternal, err)
 	}
 
-	// Filter out the owner so the owner does not receive duplicate/self notifications
-	announcementData := payload.GroupAnnouncementData{
-		GroupID:    groupID,
-		GroupName:  group.Title,
-		SenderID:   fmt.Sprintf("%d", ownerUserID),
-		SenderName: "Group Owner",
-		Title:      req.Title,
-		Message:    req.Message,
-		SentAt:     time.Now(),
-	}
-	dataBytes, err := json.Marshal(announcementData)
-	if err != nil {
-		return nil, exception.Wrap(exception.ErrInternal, err)
-	}
-
 	recipientIDs := make([]int64, 0, len(members))
-	notifs := make([]*entity.Notification, 0, len(members))
 	for _, m := range members {
 		if m.UserID == ownerUserID {
 			continue // Exclude owner
 		}
 		recipientIDs = append(recipientIDs, m.UserID)
-		notif := &entity.Notification{
-			RecipientID: m.UserID,
-			ActorID:     &ownerUserID,
-			GroupID:     &groupID,
-			Event:       payload.WSEventGroupAnnouncement,
-			Data:        dataBytes,
-		}
-		notifs = append(notifs, notif)
 	}
 
-	if len(notifs) > 0 {
-		if err := s.repo.CreateBatch(ctx, notifs); err != nil {
-			return nil, err
+	// Raise domain event so decoupled subscribers (DB+WS and Telegram) handle delivery uniformly.
+	if len(recipientIDs) > 0 {
+		if err := event.Publish(ctx, s.eventPub, event.GroupAnnouncementCreated{
+			BaseEvent:        event.BaseEvent{At: time.Now()},
+			GroupID:          groupID,
+			GroupTitle:       group.Title,
+			OwnerUserID:      ownerUserID,
+			OwnerName:        "Group Owner",
+			RecipientUserIDs: recipientIDs,
+			Title:            req.Title,
+			Message:          req.Message,
+		}); err != nil {
+			log.Printf("[EVENTBUS WARNING] failed to publish GroupAnnouncementCreated for group %d: %v", groupID, err)
 		}
-
-		// Dispatch real-time WebSocket event directly via Pub/Sub to active group members.
-		s.publishWS(ctx, domain_ws.RelayMessage{
-			Event:      string(payload.WSEventGroupAnnouncement),
-			TargetType: domain_ws.RelayTargetUsers,
-			TargetIDs:  recipientIDs,
-			Channel:    fmt.Sprintf("group:%d", groupID),
-			SenderID:   ownerUserID,
-		}, announcementData)
 	}
 
 	return &dto.GroupAnnouncementResponse{
-		DispatchedCount: len(notifs),
+		DispatchedCount: len(recipientIDs),
 		GroupID:         groupID,
 	}, nil
 }
 
-func (s *notificationService) DispatchToUser(ctx context.Context, recipientID int64, actorID *int64, groupID *int64, event payload.WSEvent, data any, opts ...adapter.DispatchOption) error {
+func (s *notificationService) DispatchToUser(ctx context.Context, recipientID int64, actorID *int64, groupID *int64, event payload.NotificationEvent, data any, opts ...adapter.DispatchOption) error {
 	if recipientID <= 0 {
 		return exception.ErrBadRequest
 	}
@@ -444,7 +426,7 @@ func (s *notificationService) DispatchToUser(ctx context.Context, recipientID in
 	return nil
 }
 
-func (s *notificationService) createBatchNotifications(ctx context.Context, recipientIDs []int64, actorID *int64, groupID *int64, event payload.WSEvent, data any) error {
+func (s *notificationService) createBatchNotifications(ctx context.Context, recipientIDs []int64, actorID *int64, groupID *int64, event payload.NotificationEvent, data any) error {
 	if len(recipientIDs) == 0 {
 		return nil
 	}
@@ -468,7 +450,7 @@ func (s *notificationService) createBatchNotifications(ctx context.Context, reci
 	return s.repo.CreateBatch(ctx, notifs)
 }
 
-func (s *notificationService) DispatchToUsers(ctx context.Context, recipientIDs []int64, actorID *int64, groupID *int64, event payload.WSEvent, data any, opts ...adapter.DispatchOption) error {
+func (s *notificationService) DispatchToUsers(ctx context.Context, recipientIDs []int64, actorID *int64, groupID *int64, event payload.NotificationEvent, data any, opts ...adapter.DispatchOption) error {
 	if len(recipientIDs) == 0 {
 		return nil
 	}
@@ -496,7 +478,7 @@ func (s *notificationService) DispatchToUsers(ctx context.Context, recipientIDs 
 	return nil
 }
 
-func (s *notificationService) DispatchToGroup(ctx context.Context, groupID int64, actorID *int64, recipientUserIDs []int64, event payload.WSEvent, data any, opts ...adapter.DispatchOption) error {
+func (s *notificationService) DispatchToGroup(ctx context.Context, groupID int64, actorID *int64, recipientUserIDs []int64, event payload.NotificationEvent, data any, opts ...adapter.DispatchOption) error {
 	if groupID <= 0 {
 		return exception.ErrBadRequest
 	}
@@ -535,7 +517,7 @@ func (s *notificationService) DispatchToGroup(ctx context.Context, groupID int64
 	return nil
 }
 
-func (s *notificationService) Broadcast(ctx context.Context, actorID *int64, event payload.WSEvent, data any, opts ...adapter.DispatchOption) error {
+func (s *notificationService) Broadcast(ctx context.Context, actorID *int64, event payload.NotificationEvent, data any, opts ...adapter.DispatchOption) error {
 	var senderID int64
 	if actorID != nil {
 		senderID = *actorID

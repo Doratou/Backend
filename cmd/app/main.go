@@ -32,8 +32,8 @@ import (
 	"github.com/Doratou/Backend/internal/infrastructure/storage"
 	weatherInfra "github.com/Doratou/Backend/internal/infrastructure/weather"
 	wsInfra "github.com/Doratou/Backend/internal/infrastructure/websocket"
-	"github.com/Doratou/Backend/internal/presentation/v1/handler"
-	"github.com/Doratou/Backend/internal/presentation/v1/router"
+	"github.com/Doratou/Backend/internal/presentation/api/v1/handler"
+	"github.com/Doratou/Backend/internal/presentation/api/v1/router"
 	"github.com/Doratou/Backend/pkg/captcha"
 	"github.com/Doratou/Backend/pkg/hasher"
 	mail "github.com/Doratou/Backend/pkg/wneessen-go-mail"
@@ -129,7 +129,7 @@ func main() {
 		setupCtx, cancelSetup := context.WithTimeout(context.Background(), 10*time.Second)
 		topology := brokerInfra.NewTopology(rmqConnMgr)
 		qTTL := cfg.Environment.QueueTTL
-		if err := topology.SetupDoratouTopology(setupCtx, qTTL.EmailQueueTTL, qTTL.SMSQueueTTL, qTTL.DLQMessageTTL); err != nil {
+		if err := topology.SetupDoratouTopology(setupCtx, qTTL.EmailQueueTTL, qTTL.SMSQueueTTL, qTTL.TelegramQueueTTL, qTTL.DLQMessageTTL); err != nil {
 			log.Printf("[RABBITMQ WARNING] failed to declare doratou topology: %v", err)
 		} else {
 			log.Print("RabbitMQ Doratou notification topology initialized")
@@ -355,15 +355,18 @@ func main() {
 		}, redisCache.GetClient(), jwtMaker, tokenRepo)
 	}
 
+	telegramNotificationService := service.NewTelegramNotificationService(rmqPublisher)
+
 	notificationService := service.NewNotificationService(
 		notificationRepo,
 		groupRepo,
 		dbTrxManager,
 		wsRuntime.Publisher(),
 		service.NotificationServiceConfig{
-			RealtimeTTL: cfg.Environment.Notification.RealtimeTTL,
-			StandardTTL: cfg.Environment.Notification.StandardTTL,
-			NormalTTL:   cfg.Environment.Notification.NormalTTL,
+			RealtimeTTL:    cfg.Environment.Notification.RealtimeTTL,
+			StandardTTL:    cfg.Environment.Notification.StandardTTL,
+			NormalTTL:      cfg.Environment.Notification.NormalTTL,
+			EventPublisher: eventBus,
 		},
 	)
 
@@ -372,6 +375,9 @@ func main() {
 	)
 
 	if _, err := subscriber.RegisterNotificationSubscribers(eventBus, notificationService, groupRepo, userRepo); err != nil {
+		panic(err)
+	}
+	if _, err := subscriber.RegisterTelegramSubscribers(eventBus, telegramNotificationService, groupRepo, userRepo); err != nil {
 		panic(err)
 	}
 	if err := eventBus.Validate(); err != nil {

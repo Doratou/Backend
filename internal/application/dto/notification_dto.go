@@ -28,14 +28,14 @@ type ClearNotificationsQuery struct {
 
 // NotificationResponse represents a single notification record in HTTP responses.
 type NotificationResponse struct {
-	ID          int64           `json:"id"`
-	RecipientID int64           `json:"recipient_id"`
-	ActorID     *int64          `json:"actor_id,omitempty"`
-	GroupID     *int64          `json:"group_id,omitempty"`
-	Event       payload.WSEvent `json:"event"`
-	Data        json.RawMessage `json:"data"`
-	IsRead      bool            `json:"is_read"`
-	CreatedAt   time.Time       `json:"created_at"`
+	ID          int64                     `json:"id"`
+	RecipientID int64                     `json:"recipient_id"`
+	ActorID     *int64                    `json:"actor_id,omitempty"`
+	GroupID     *int64                    `json:"group_id,omitempty"`
+	Event       payload.NotificationEvent `json:"event"`
+	Data        json.RawMessage           `json:"data"`
+	IsRead      bool                      `json:"is_read"`
+	CreatedAt   time.Time                 `json:"created_at"`
 }
 
 // NotificationListResponse represents the cursor-paginated timeline response.

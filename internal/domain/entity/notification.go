@@ -11,12 +11,12 @@ import (
 // Designed with zero foreign keys for full microservice independence.
 type Notification struct {
 	BaseEntity
-	RecipientID int64           `gorm:"column:recipient_id;not null" json:"recipient_id"`
-	ActorID     *int64          `gorm:"column:actor_id" json:"actor_id,omitempty"`
-	GroupID     *int64          `gorm:"column:group_id" json:"group_id,omitempty"`
-	Event       payload.WSEvent `gorm:"column:event;type:notification_event;not null" json:"event"`
-	Data        json.RawMessage `gorm:"column:data;type:jsonb;not null;default:'{}'" json:"data"`
-	LastError   *string         `gorm:"column:last_error" json:"last_error,omitempty"`
+	RecipientID int64                     `gorm:"column:recipient_id;not null" json:"recipient_id"`
+	ActorID     *int64                    `gorm:"column:actor_id" json:"actor_id,omitempty"`
+	GroupID     *int64                    `gorm:"column:group_id" json:"group_id,omitempty"`
+	Event       payload.NotificationEvent `gorm:"column:event;type:notification_event;not null" json:"event"`
+	Data        json.RawMessage           `gorm:"column:data;type:jsonb;not null;default:'{}'" json:"data"`
+	LastError   *string                   `gorm:"column:last_error" json:"last_error,omitempty"`
 
 	// IsRead is a dynamic computed field populated from High-Water Mark (notification_reads).
 	IsRead bool `gorm:"-" json:"is_read"`

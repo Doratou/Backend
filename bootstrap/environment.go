@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -34,6 +35,7 @@ type Environment struct {
 	WS           WSConfig           `mapstructure:",squash"`
 	Wallet       WalletConfig       `mapstructure:",squash"`
 	EventBus     EventBusConfig     `mapstructure:",squash"`
+	Telegram     TelegramConfig     `mapstructure:",squash"`
 }
 
 type EventBusConfig struct {
@@ -42,6 +44,19 @@ type EventBusConfig struct {
 	QueueSize       int           `mapstructure:"EVENT_BUS_QUEUE_SIZE"`
 	HandlerTimeout  time.Duration `mapstructure:"EVENT_BUS_HANDLER_TIMEOUT"`
 	ShutdownTimeout time.Duration `mapstructure:"EVENT_BUS_SHUTDOWN_TIMEOUT"`
+}
+
+type TelegramConfig struct {
+	Enabled            *bool         `mapstructure:"TELEGRAM_ENABLED"`
+	BotToken           string        `mapstructure:"TELEGRAM_BOT_TOKEN" json:"-"`
+	UpdateMode         string        `mapstructure:"TELEGRAM_UPDATE_MODE"`
+	PollTimeout        time.Duration `mapstructure:"TELEGRAM_POLL_TIMEOUT"`
+	BotWorkers         int           `mapstructure:"TELEGRAM_BOT_WORKERS"`
+	WebhookURL         string        `mapstructure:"TELEGRAM_WEBHOOK_URL"`
+	WebhookListenAddr  string        `mapstructure:"TELEGRAM_WEBHOOK_LISTEN_ADDR"`
+	WebhookPath        string        `mapstructure:"TELEGRAM_WEBHOOK_PATH"`
+	WebhookSecretToken string        `mapstructure:"TELEGRAM_WEBHOOK_SECRET_TOKEN" json:"-"`
+	WebhookSetOnStart  *bool         `mapstructure:"TELEGRAM_WEBHOOK_SET_ON_START"`
 }
 
 type WalletConfig struct {
@@ -73,9 +88,10 @@ type NotificationConfig struct {
 }
 
 type QueueTTLConfig struct {
-	EmailQueueTTL time.Duration `mapstructure:"EMAIL_QUEUE_TTL"`
-	SMSQueueTTL   time.Duration `mapstructure:"SMS_QUEUE_TTL"`
-	DLQMessageTTL time.Duration `mapstructure:"DLQ_MESSAGE_TTL"`
+	EmailQueueTTL    time.Duration `mapstructure:"EMAIL_QUEUE_TTL"`
+	SMSQueueTTL      time.Duration `mapstructure:"SMS_QUEUE_TTL"`
+	TelegramQueueTTL time.Duration `mapstructure:"TELEGRAM_QUEUE_TTL"`
+	DLQMessageTTL    time.Duration `mapstructure:"DLQ_MESSAGE_TTL"`
 }
 
 type WorkerConfig struct {
@@ -88,6 +104,11 @@ type WorkerConfig struct {
 	SMSPrefetch    int           `mapstructure:"SMS_WORKER_PREFETCH"`
 	SMSMaxRetries  int           `mapstructure:"SMS_WORKER_MAX_RETRIES"`
 	SMSRetryDelay  time.Duration `mapstructure:"SMS_WORKER_RETRY_DELAY"`
+
+	TelegramConcurrency int           `mapstructure:"TELEGRAM_WORKER_CONCURRENCY"`
+	TelegramPrefetch    int           `mapstructure:"TELEGRAM_WORKER_PREFETCH"`
+	TelegramMaxRetries  int           `mapstructure:"TELEGRAM_WORKER_MAX_RETRIES"`
+	TelegramRetryDelay  time.Duration `mapstructure:"TELEGRAM_WORKER_RETRY_DELAY"`
 }
 type OAuthConfig struct {
 	Protcol string `mapstructure:"OAUTH_PROTCOL"`
@@ -177,6 +198,41 @@ type SeedConfig struct {
 	GroupTitle          string `mapstructure:"SEED_GROUP_TITLE"`
 	GroupDescription    string `mapstructure:"SEED_GROUP_DESCRIPTION"`
 	GroupInvitePassword string `mapstructure:"SEED_GROUP_INVITE_PASSWORD"`
+
+	MatinAdminTelegramUserID string `mapstructure:"SEED_MATIN_ADMIN_TELEGRAM_USER_ID"`
+	MatinAdminTelegramChatID string `mapstructure:"SEED_MATIN_ADMIN_TELEGRAM_CHAT_ID"`
+}
+
+// ResolveMatinAdminTelegram parses optional Telegram User ID and Chat ID overrides for Matin Admin.
+// Empty values return nil pointers so seeding remains a no-op when unconfigured.
+func (c SeedConfig) ResolveMatinAdminTelegram() (*int64, *int64, error) {
+	userID, err := parseOptionalInt64(c.MatinAdminTelegramUserID, "SEED_MATIN_ADMIN_TELEGRAM_USER_ID", true)
+	if err != nil {
+		return nil, nil, err
+	}
+	chatID, err := parseOptionalInt64(c.MatinAdminTelegramChatID, "SEED_MATIN_ADMIN_TELEGRAM_CHAT_ID", false)
+	if err != nil {
+		return nil, nil, err
+	}
+	return userID, chatID, nil
+}
+
+func parseOptionalInt64(raw, envKey string, requirePositive bool) (*int64, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil, nil
+	}
+	val, err := strconv.ParseInt(trimmed, 10, 64)
+	if err != nil {
+		return nil, fmt.Errorf("%s must be a valid integer: %w", envKey, err)
+	}
+	if requirePositive && val <= 0 {
+		return nil, fmt.Errorf("%s must be positive, got %d", envKey, val)
+	}
+	if !requirePositive && val == 0 {
+		return nil, fmt.Errorf("%s must be non-zero", envKey)
+	}
+	return &val, nil
 }
 
 type JWTConfig struct {
@@ -236,6 +292,18 @@ func NewEnvironment() (*Environment, error) {
 	v.SetDefault("AI_REQUEST_TIMEOUT", 4*time.Minute)
 	v.SetDefault("TOKENROUTER_BASE_URL", "https://api.tokenrouter.com/v1")
 	v.SetDefault("TOKENROUTER_MODEL", "deepseek/deepseek-v4.1-flash-1017-free")
+	v.SetDefault("TELEGRAM_QUEUE_TTL", 24*time.Hour)
+	v.SetDefault("TELEGRAM_ENABLED", false)
+	v.SetDefault("TELEGRAM_UPDATE_MODE", "polling")
+	v.SetDefault("TELEGRAM_POLL_TIMEOUT", 30*time.Second)
+	v.SetDefault("TELEGRAM_BOT_WORKERS", 4)
+	v.SetDefault("TELEGRAM_WEBHOOK_LISTEN_ADDR", "0.0.0.0:8090")
+	v.SetDefault("TELEGRAM_WEBHOOK_PATH", "/telegram/webhook")
+	v.SetDefault("TELEGRAM_WEBHOOK_SET_ON_START", true)
+	v.SetDefault("TELEGRAM_WORKER_CONCURRENCY", 2)
+	v.SetDefault("TELEGRAM_WORKER_PREFETCH", 10)
+	v.SetDefault("TELEGRAM_WORKER_MAX_RETRIES", 3)
+	v.SetDefault("TELEGRAM_WORKER_RETRY_DELAY", 10*time.Second)
 
 	for _, key := range EnvKeys {
 		if err := v.BindEnv(key); err != nil {
