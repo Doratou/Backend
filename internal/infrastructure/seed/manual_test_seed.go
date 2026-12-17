@@ -271,7 +271,7 @@ func buildManualTestGroupFixtures(actors manualSeedGroupActors, now time.Time) [
 		},
 		{
 			title: "تیم کوهنوردی توچال", description: "تیم کوهنوردی توچال و دماوند - هماهنگی برنامه‌های هفتگی (مالک: ادمین، کاربر ۱ عضو عادی)",
-			owner: actors.adminUserID, active: []int64{actors.bobID, actors.sinaID, actors.mahsaID, actors.matinID},
+			owner: actors.adminUserID, active: []int64{actors.bobID, actors.sinaID, actors.mahsaID},
 		},
 		{
 			title: "برنامه‌ریزی سفر کیش", description: "سفر تفریحی کیش - مدیریت هزینه‌ها، نظرسنجی و اعلان‌های اکیپ (مالک: متین ادمین)",
