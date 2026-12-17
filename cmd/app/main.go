@@ -287,8 +287,8 @@ func main() {
 	)
 	var groupService adapter.GroupService = service.NewGroupService(groupRepo, attachmentRepo, attachmentService, groupPlanService, eventBus)
 	var inviteService adapter.InviteService = service.NewInviteService(groupRepo, inviteRepo, friendshipRepo, userRepo, passwordHasher, cfg.Environment.Invite.SecretKey, cfg.Environment.Invite.DirectInviteRejectCooldown, eventBus)
-	pollService := service.NewPollService(pollRepo, userRepo, dbTrxManager)
-	luckyDrawService := service.NewLuckyDrawService(luckyDrawRepo, userRepo, dbTrxManager, randomInfra.NewCryptoGenerator())
+	pollService := service.NewPollService(pollRepo, userRepo, dbTrxManager, eventBus)
+	luckyDrawService := service.NewLuckyDrawService(luckyDrawRepo, userRepo, dbTrxManager, randomInfra.NewCryptoGenerator(), eventBus)
 
 	adminReportService := service.NewAdminReportService(
 		adminReportRepo,
@@ -309,7 +309,7 @@ func main() {
 		MockRandomEnabled: walletCfg.MockRandomEnabled, MockSuccessPercent: walletCfg.MockSuccessPercent,
 	})
 	financialReportService := service.NewFinancialReportService(financialReportRepo, userRepo, readTrxManager, attachmentService, groupPlanRepo)
-	checklistService := service.NewChecklistService(checklistRepo, dbTrxManager, readTrxManager, attachmentService)
+	checklistService := service.NewChecklistService(checklistRepo, dbTrxManager, readTrxManager, attachmentService, eventBus)
 	friendshipService := service.NewFriendshipService(
 		friendshipRepo,
 		userRepo,
@@ -368,9 +368,6 @@ func main() {
 	// Decorate domain services with real-time & persistent event notification dispatching.
 	friendshipService = decorator.NewFriendshipNotificationDecorator(friendshipService, notificationService, friendshipRepo, userRepo)
 	settlementService = decorator.NewSettlementNotificationDecorator(settlementService, notificationService, groupRepo)
-	pollService = decorator.NewPollNotificationDecorator(pollService, notificationService, groupRepo, userRepo)
-	luckyDrawService = decorator.NewLuckyDrawNotificationDecorator(luckyDrawService, notificationService, groupRepo, userRepo)
-	checklistService = decorator.NewChecklistNotificationDecorator(checklistService, notificationService, groupRepo, userRepo, checklistRepo)
 
 	if _, err := subscriber.RegisterNotificationSubscribers(eventBus, notificationService, groupRepo, userRepo); err != nil {
 		panic(err)

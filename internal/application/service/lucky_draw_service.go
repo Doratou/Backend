@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"strconv"
 	"strings"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/Doratou/Backend/internal/application/dto"
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
+	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	domain_db "github.com/Doratou/Backend/internal/domain/repository/DB"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
@@ -23,10 +25,12 @@ type luckyDrawService struct {
 	userRepo domain_db.UserRepository
 	dbTrx    database.TrxManager
 	random   adapter.RandomGenerator
+	eventPub event.Publisher
 }
 
-func NewLuckyDrawService(drawRepo domain_db.LuckyDrawRepository, userRepo domain_db.UserRepository, dbTrx database.TrxManager, random adapter.RandomGenerator) adapter.LuckyDrawService {
-	return &luckyDrawService{drawRepo: drawRepo, userRepo: userRepo, dbTrx: dbTrx, random: random}
+func NewLuckyDrawService(drawRepo domain_db.LuckyDrawRepository, userRepo domain_db.UserRepository, dbTrx database.TrxManager, random adapter.RandomGenerator, eventPub event.Publisher) adapter.LuckyDrawService {
+	event.Register(eventPub, event.LuckyDrawCreated{}, event.LuckyDrawCompleted{})
+	return &luckyDrawService{drawRepo: drawRepo, userRepo: userRepo, dbTrx: dbTrx, random: random, eventPub: eventPub}
 }
 
 func (s *luckyDrawService) Create(ctx context.Context, userID, groupID int64, req dto.CreateLuckyDrawRequest) (*dto.LuckyDrawResponse, error) {
@@ -39,18 +43,42 @@ func (s *luckyDrawService) Create(ctx context.Context, userID, groupID int64, re
 		return nil, err
 	}
 	draw := &entity.LuckyDraw{Title: title, DrawType: req.DrawType, Candidates: candidates, Status: enum.LuckyDrawStatusDraft}
+	var groupTitle, creatorName string
 	err = s.withGroupAccess(ctx, userID, groupID, true, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember) error {
 		draw.GroupID = group.ID
 		draw.CreatedByMemberID = member.ID
 		if err := s.validateCandidateUsers(trxCtx, group.ID, candidates); err != nil {
 			return err
 		}
-		return s.drawRepo.Create(trxCtx, draw)
+		if err := s.drawRepo.Create(trxCtx, draw); err != nil {
+			return err
+		}
+		groupTitle = group.Title
+		if member.User != nil {
+			creatorName = member.User.Name
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
 	response := dto.ToLuckyDrawResponse(draw, false, draw.CreatedByMemberID)
+	snapshots := make([]event.LuckyDrawCandidateSnapshot, len(response.Candidates))
+	for i, c := range response.Candidates {
+		snapshots[i] = event.LuckyDrawCandidateSnapshot{Type: c.Type, Value: c.Value}
+	}
+	if err := event.Publish(ctx, s.eventPub, event.LuckyDrawCreated{
+		BaseEvent:     event.BaseEvent{At: response.CreatedAt},
+		DrawID:        response.ID,
+		GroupID:       groupID,
+		GroupTitle:    groupTitle,
+		CreatorUserID: userID,
+		CreatorName:   creatorName,
+		Title:         response.Title,
+		Candidates:    snapshots,
+	}); err != nil {
+		log.Printf("[EVENTBUS WARNING] failed to publish LuckyDrawCreated for draw %d: %v", response.ID, err)
+	}
 	return &response, nil
 }
 
@@ -171,6 +199,8 @@ func (s *luckyDrawService) Delete(ctx context.Context, userID, groupID, drawID i
 
 func (s *luckyDrawService) Run(ctx context.Context, userID, groupID, drawID int64) (*dto.LuckyDrawResponse, error) {
 	var response dto.LuckyDrawResponse
+	var groupTitle string
+	var completedNow bool
 	err := s.withDrawAccess(ctx, userID, groupID, drawID, true, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember, draw *entity.LuckyDraw) error {
 		if draw.Status == enum.LuckyDrawStatusCompleted {
 			response = dto.ToLuckyDrawResponse(draw, false, member.ID)
@@ -188,10 +218,32 @@ func (s *luckyDrawService) Run(ctx context.Context, userID, groupID, drawID int6
 			return err
 		}
 		response = dto.ToLuckyDrawResponse(draw, false, member.ID)
+		groupTitle = group.Title
+		completedNow = true
 		return nil
 	})
 	if err != nil {
 		return nil, err
+	}
+	if completedNow && response.Result != nil {
+		drawnAt := time.Now().UTC()
+		if response.CompletedAt != nil {
+			drawnAt = *response.CompletedAt
+		}
+		if err := event.Publish(ctx, s.eventPub, event.LuckyDrawCompleted{
+			BaseEvent:   event.BaseEvent{At: drawnAt},
+			DrawID:      response.ID,
+			GroupID:     groupID,
+			GroupTitle:  groupTitle,
+			ActorUserID: userID,
+			Title:       response.Title,
+			Winner: event.LuckyDrawCandidateSnapshot{
+				Type:  response.Result.Type,
+				Value: response.Result.Value,
+			},
+		}); err != nil {
+			log.Printf("[EVENTBUS WARNING] failed to publish LuckyDrawCompleted for draw %d: %v", response.ID, err)
+		}
 	}
 	return &response, nil
 }

@@ -2,6 +2,7 @@ package subscriber_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -102,6 +103,11 @@ func setupNotificationBus(t *testing.T, notif adapter.NotificationService, group
 		event.GroupMemberLeft{},
 		event.GroupInviteSent{},
 		event.GroupMemberJoined{},
+		event.PollCreated{},
+		event.PollClosed{},
+		event.LuckyDrawCreated{},
+		event.LuckyDrawCompleted{},
+		event.ChecklistUpdated{},
 	)
 	subs, err := subscriber.RegisterNotificationSubscribers(bus, notif, groups, users)
 	if err != nil {
@@ -373,5 +379,111 @@ func TestHamyarSubscriberRegistration(t *testing.T) {
 	}
 	if len(notif.calls) != 1 || notif.calls[0].event != payload.WSEventHamyarTripSuggestionReady {
 		t.Fatalf("unexpected hamyar call: %+v", notif.calls)
+	}
+}
+
+func TestNotificationSubscriber_PollsLuckyDrawsAndChecklist(t *testing.T) {
+	ctx := context.Background()
+	users := &mockUserRepo{users: map[int64]*entity.User{
+		1: {Name: "Mina"},
+		2: {Name: "Tara"},
+	}}
+	groups := &mockGroupRepo{groups: map[int64]*entity.Group{
+		3: {Title: "Campus"},
+		5: {Title: "Friends"},
+		9: {Title: "Hiking"},
+	}}
+	notif := &mockNotifService{}
+	bus := setupNotificationBus(t, notif, groups, users)
+	now := time.Now().UTC()
+
+	if err := bus.Publish(ctx,
+		event.PollCreated{
+			BaseEvent:     event.BaseEvent{At: now},
+			PollID:        40,
+			GroupID:       3,
+			GroupTitle:    "Campus",
+			CreatorUserID: 1,
+			CreatorName:   "Mina",
+			Question:      "Dinner?",
+			Options:       []string{"Pizza", "Burger"},
+		},
+		event.PollClosed{
+			BaseEvent:      event.BaseEvent{At: now},
+			PollID:         40,
+			GroupID:        3,
+			GroupTitle:     "Campus",
+			ClosedByUserID: 1,
+			Question:       "Dinner?",
+			TotalVotes:     4,
+			Results: []event.PollOptionTally{
+				{OptionID: 1, Text: "Pizza", VoteCount: 3, Percentage: 75},
+				{OptionID: 2, Text: "Burger", VoteCount: 1, Percentage: 25},
+			},
+			WinningOptions: []event.PollOptionTally{
+				{OptionID: 1, Text: "Pizza", VoteCount: 3, Percentage: 75},
+			},
+		},
+		event.LuckyDrawCreated{
+			BaseEvent:     event.BaseEvent{At: now},
+			DrawID:        12,
+			GroupID:       5,
+			GroupTitle:    "Friends",
+			CreatorUserID: 1,
+			Title:         "Who pays?",
+			Candidates: []event.LuckyDrawCandidateSnapshot{
+				{Type: enum.LuckyDrawCandidateTypeUser, Value: json.RawMessage("2")},
+				{Type: enum.LuckyDrawCandidateTypeText, Value: json.RawMessage(`"Coffee"`)},
+			},
+		},
+		event.LuckyDrawCompleted{
+			BaseEvent:   event.BaseEvent{At: now},
+			DrawID:      12,
+			GroupID:     5,
+			GroupTitle:  "Friends",
+			ActorUserID: 1,
+			Title:       "Who pays?",
+			Winner:      event.LuckyDrawCandidateSnapshot{Type: enum.LuckyDrawCandidateTypeUser, Value: json.RawMessage("2")},
+		},
+		event.ChecklistUpdated{
+			BaseEvent:   event.BaseEvent{At: now},
+			GroupID:     9,
+			GroupTitle:  "Hiking",
+			ItemID:      50,
+			ActorUserID: 1,
+			ActorName:   "Mina",
+			Action:      "claimed",
+		},
+	); err != nil {
+		t.Fatalf("unexpected publish error: %v", err)
+	}
+
+	if len(notif.calls) != 5 {
+		t.Fatalf("expected 5 activity dispatches, got %d", len(notif.calls))
+	}
+
+	pCreated := notif.calls[0].data.(payload.PollCreatedData)
+	if notif.calls[0].event != payload.WSEventPollCreated || pCreated.GroupName != "Campus" || len(pCreated.Options) != 2 {
+		t.Errorf("unexpected PollCreated: %+v", pCreated)
+	}
+
+	pClosed := notif.calls[1].data.(payload.PollClosedData)
+	if notif.calls[1].event != payload.WSEventPollClosed || pClosed.TotalVotes != 4 || pClosed.WinningOptions[0].Text != "Pizza" || pClosed.Results[0].Percentage != 75 {
+		t.Errorf("unexpected PollClosed: %+v", pClosed)
+	}
+
+	dCreated := notif.calls[2].data.(payload.DrawCreatedData)
+	if notif.calls[2].event != payload.WSEventDrawCreated || dCreated.CreatorName != "Mina" || len(dCreated.Candidates) != 2 || dCreated.Candidates[0] != "Tara" || dCreated.Candidates[1] != "Coffee" {
+		t.Errorf("unexpected DrawCreated: %+v", dCreated)
+	}
+
+	dResult := notif.calls[3].data.(payload.DrawResultData)
+	if notif.calls[3].event != payload.WSEventDrawResult || dResult.WinnerID != "2" || dResult.WinnerName != "Tara" {
+		t.Errorf("unexpected DrawResult: %+v", dResult)
+	}
+
+	cUpdated := notif.calls[4].data.(payload.ChecklistUpdatedData)
+	if notif.calls[4].event != payload.WSEventChecklistUpdated || cUpdated.GroupName != "Hiking" || cUpdated.UpdatedByName != "Mina" {
+		t.Errorf("unexpected ChecklistUpdated: %+v", cUpdated)
 	}
 }

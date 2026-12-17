@@ -73,6 +73,21 @@ func RegisterNotificationSubscribers(
 	if err := add(event.Subscribe(sub, h.onGroupMemberJoined)); err != nil {
 		return nil, err
 	}
+	if err := add(event.Subscribe(sub, h.onPollCreated)); err != nil {
+		return nil, err
+	}
+	if err := add(event.Subscribe(sub, h.onPollClosed)); err != nil {
+		return nil, err
+	}
+	if err := add(event.Subscribe(sub, h.onLuckyDrawCreated)); err != nil {
+		return nil, err
+	}
+	if err := add(event.Subscribe(sub, h.onLuckyDrawCompleted)); err != nil {
+		return nil, err
+	}
+	if err := add(event.Subscribe(sub, h.onChecklistUpdated)); err != nil {
+		return nil, err
+	}
 
 	return subs, nil
 }
