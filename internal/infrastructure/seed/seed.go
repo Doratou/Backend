@@ -46,6 +46,9 @@ func Run(
 		if err := SeedManualTestData(ctx, db, h, cfg); err != nil {
 			log.Printf("[SEED NOTICE] SeedManualTestData note: %v", err)
 		}
+		if err := SeedNotificationPreferences(ctx, db, cfg); err != nil {
+			log.Printf("[SEED NOTICE] SeedNotificationPreferences note: %v", err)
+		}
 		if err := SeedPollTestData(ctx, db); err != nil {
 			log.Printf("[SEED NOTICE] SeedPollTestData note: %v", err)
 		}
