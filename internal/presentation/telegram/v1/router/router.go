@@ -49,6 +49,8 @@ func Register(b *bot.Bot, cmdHandler *handler.BotCommandHandler) {
 	// Inline button callbacks
 	b.RegisterHandler(bot.HandlerTypeCallbackQueryData, "cfg:toggle:", bot.MatchTypePrefix, cmdHandler.SettingsToggleCallback)
 	b.RegisterHandler(bot.HandlerTypeCallbackQueryData, "unlink:", bot.MatchTypePrefix, cmdHandler.UnlinkCallback)
+	b.RegisterHandler(bot.HandlerTypeCallbackQueryData, "fr:", bot.MatchTypePrefix, cmdHandler.FriendActionCallback)
+	b.RegisterHandler(bot.HandlerTypeCallbackQueryData, "gi:", bot.MatchTypePrefix, cmdHandler.GroupInviteActionCallback)
 	b.RegisterHandler(bot.HandlerTypeCallbackQueryData, "test:", bot.MatchTypePrefix, cmdHandler.TestCallback)
 }
 

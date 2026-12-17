@@ -45,6 +45,10 @@ func (f *fakeBotService) HandleTestCallback(context.Context, dto.TelegramIncomin
 	return &dto.TelegramCallbackAckResponse{Message: "ok"}, nil
 }
 
+func (f *fakeBotService) RespondFriendRequest(context.Context, dto.TelegramIncomingActor, int64, bool) (*dto.TelegramActionResult, error) {
+	return &dto.TelegramActionResult{Accepted: true, CallbackAlert: "ok"}, nil
+}
+
 func TestRouter_CommandAndCallbackDispatchAndPanicRecovery(t *testing.T) {
 	var mu sync.Mutex
 	sentTexts := make([]string, 0)
@@ -139,5 +143,22 @@ func TestRouter_CommandAndCallbackDispatchAndPanicRecovery(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for callback answer")
+	}
+
+	// 4. CallbackQuery prefixed with "fr:" routes to FriendActionCallback
+	req4 := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader([]byte(`{"update_id":4,"callback_query":{"id":"cb-fr","from":{"id":10},"data":"fr:accept:12"}}`)))
+	rec4 := httptest.NewRecorder()
+	wh.ServeHTTP(rec4, req4)
+	if rec4.Code != http.StatusOK {
+		t.Fatalf("expected 200 on fr callback update, got %d", rec4.Code)
+	}
+
+	select {
+	case cbID := <-answeredCB:
+		if cbID != "cb-fr" {
+			t.Fatalf("expected callback_query_id cb-fr, got %q", cbID)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for fr callback answer")
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -315,6 +316,64 @@ func (h *BotCommandHandler) Ping(ctx context.Context, b *bot.Bot, update *models
 	h.sendTemplateReply(ctx, b, update.Message.Chat.ID, templates.PingData{}, nil)
 }
 
+// FriendActionCallback handles one-click friend request accept/reject callbacks ("fr:accept:<id>" / "fr:reject:<id>").
+func (h *BotCommandHandler) FriendActionCallback(ctx context.Context, b *bot.Bot, update *models.Update) {
+	if update == nil || update.CallbackQuery == nil {
+		return
+	}
+
+	accept, requestID, ok := parseActionCallback(update.CallbackQuery.Data, "fr:")
+	if !ok {
+		h.answerCallback(ctx, b, update.CallbackQuery.ID, "درخواست نامعتبر است.", true)
+		return
+	}
+
+	actor := actorFromUpdate(update)
+	res, err := h.botSvc.RespondFriendRequest(ctx, actor, requestID, accept)
+	if err != nil {
+		h.logger.Errorf("[TELEGRAM HANDLER ERROR] friend action failed for data=%q: %v", update.CallbackQuery.Data, err)
+		h.answerCallback(ctx, b, update.CallbackQuery.ID, formatActionError(err), true)
+		return
+	}
+
+	if text, renderErr := h.renderer.RenderCommand(templates.FriendActionResultData{
+		Accepted:   res.Accepted,
+		SenderName: res.TargetName,
+	}); renderErr == nil {
+		h.editCallbackMessage(ctx, b, update.CallbackQuery, text, nil)
+	}
+	h.answerCallback(ctx, b, update.CallbackQuery.ID, res.CallbackAlert, false)
+}
+
+// GroupInviteActionCallback handles one-click group invite accept/reject callbacks ("gi:accept:<id>" / "gi:reject:<id>").
+func (h *BotCommandHandler) GroupInviteActionCallback(ctx context.Context, b *bot.Bot, update *models.Update) {
+	if update == nil || update.CallbackQuery == nil {
+		return
+	}
+
+	accept, inviteID, ok := parseActionCallback(update.CallbackQuery.Data, "gi:")
+	if !ok {
+		h.answerCallback(ctx, b, update.CallbackQuery.ID, "درخواست نامعتبر است.", true)
+		return
+	}
+
+	actor := actorFromUpdate(update)
+	res, err := h.botSvc.RespondGroupInvite(ctx, actor, inviteID, accept)
+	if err != nil {
+		h.logger.Errorf("[TELEGRAM HANDLER ERROR] group invite action failed for data=%q: %v", update.CallbackQuery.Data, err)
+		h.answerCallback(ctx, b, update.CallbackQuery.ID, formatActionError(err), true)
+		return
+	}
+
+	if text, renderErr := h.renderer.RenderCommand(templates.InviteActionResultData{
+		Accepted:  res.Accepted,
+		GroupName: res.TargetName,
+	}); renderErr == nil {
+		h.editCallbackMessage(ctx, b, update.CallbackQuery, text, nil)
+	}
+	h.answerCallback(ctx, b, update.CallbackQuery.ID, res.CallbackAlert, false)
+}
+
 // TestCallback handles inline test button callbacks prefixed with "test:".
 func (h *BotCommandHandler) TestCallback(ctx context.Context, b *bot.Bot, update *models.Update) {
 	if update == nil || update.CallbackQuery == nil {
@@ -511,4 +570,39 @@ func formatLinkError(err error) string {
 	default:
 		return "خطایی در پردازش درخواست رخ داد. لطفاً دوباره تلاش کنید."
 	}
+}
+
+func parseActionCallback(data, prefix string) (accept bool, id int64, ok bool) {
+	trimmed := strings.TrimSpace(data)
+	if !strings.HasPrefix(trimmed, prefix) {
+		return false, 0, false
+	}
+	parts := strings.Split(strings.TrimPrefix(trimmed, prefix), ":")
+	if len(parts) != 2 {
+		return false, 0, false
+	}
+	switch parts[0] {
+	case "accept":
+		accept = true
+	case "reject":
+		accept = false
+	default:
+		return false, 0, false
+	}
+	parsedID, err := strconv.ParseInt(parts[1], 10, 64)
+	if err != nil || parsedID <= 0 {
+		return false, 0, false
+	}
+	return accept, parsedID, true
+}
+
+func formatActionError(err error) string {
+	if errors.Is(err, exception.ErrTelegramNotLinked) {
+		return "حساب تلگرام شما به دوراتو متصل نیست."
+	}
+	var appErr *exception.AppError
+	if errors.As(err, &appErr) && appErr.Message != "" {
+		return appErr.Message
+	}
+	return "انجام عملیات با خطا مواجه شد."
 }

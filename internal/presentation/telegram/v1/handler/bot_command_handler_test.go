@@ -36,8 +36,12 @@ type stubTelegramBotService struct {
 	toggleNext   bool
 	unlinkResp   *dto.TelegramUnlinkResponse
 	unlinkErr    error
+	actionResp   *dto.TelegramActionResult
+	actionErr    error
 	lastArgs     string
 	lastEvent    payload.NotificationEvent
+	lastActionID int64
+	lastAccept   bool
 }
 
 func (s *stubTelegramBotService) GetTelegramSettings(_ context.Context, _ dto.TelegramIncomingActor) (*dto.TelegramSettingsResponse, error) {
@@ -51,6 +55,18 @@ func (s *stubTelegramBotService) ToggleTelegramSetting(_ context.Context, _ dto.
 
 func (s *stubTelegramBotService) UnlinkAccount(_ context.Context, _ dto.TelegramIncomingActor) (*dto.TelegramUnlinkResponse, error) {
 	return s.unlinkResp, s.unlinkErr
+}
+
+func (s *stubTelegramBotService) RespondFriendRequest(_ context.Context, _ dto.TelegramIncomingActor, requestID int64, accept bool) (*dto.TelegramActionResult, error) {
+	s.lastActionID = requestID
+	s.lastAccept = accept
+	return s.actionResp, s.actionErr
+}
+
+func (s *stubTelegramBotService) RespondGroupInvite(_ context.Context, _ dto.TelegramIncomingActor, inviteID int64, accept bool) (*dto.TelegramActionResult, error) {
+	s.lastActionID = inviteID
+	s.lastAccept = accept
+	return s.actionResp, s.actionErr
 }
 
 func (s *stubTelegramBotService) GetStart(_ context.Context, _ dto.TelegramIncomingActor, args string) (*dto.TelegramStartResponse, error) {
@@ -392,5 +408,77 @@ func TestCommandHandler_SettingsSupportMaramAndUnlink(t *testing.T) {
 	}
 	if (*calls)[6].method != "editMessageText" || !strings.Contains((*calls)[6].fields["text"], "قطع شد") {
 		t.Errorf("expected editMessageText with unlink success, got %+v", (*calls)[6])
+	}
+}
+
+func TestCommandHandler_OneClickActionCallbacks(t *testing.T) {
+	ctx := context.Background()
+	b, calls, mu := newRecordingBot(t)
+
+	svc := &stubTelegramBotService{
+		actionResp: &dto.TelegramActionResult{
+			Accepted:      true,
+			TargetName:    "سفر شمال",
+			CallbackAlert: "انجام شد ✅",
+		},
+	}
+	h := NewBotCommandHandler(svc, BotConfig{UpdateMode: "polling"}, nil)
+
+	// 1. Friend accept
+	h.FriendActionCallback(ctx, b, &models.Update{
+		ID: 30,
+		CallbackQuery: &models.CallbackQuery{
+			ID:      "cb-fr-1",
+			From:    models.User{ID: 555},
+			Data:    "fr:accept:77",
+			Message: models.MaybeInaccessibleMessage{Message: &models.Message{ID: 201, Chat: models.Chat{ID: 555}}},
+		},
+	})
+	if svc.lastActionID != 77 || !svc.lastAccept {
+		t.Fatalf("expected fr:accept:77, got id=%d accept=%v", svc.lastActionID, svc.lastAccept)
+	}
+
+	// 2. Group invite reject
+	svc.actionResp = &dto.TelegramActionResult{
+		Accepted:      false,
+		TargetName:    "سفر شمال",
+		CallbackAlert: "رد شد ❌",
+	}
+	h.GroupInviteActionCallback(ctx, b, &models.Update{
+		ID: 31,
+		CallbackQuery: &models.CallbackQuery{
+			ID:      "cb-gi-1",
+			From:    models.User{ID: 555},
+			Data:    "gi:reject:88",
+			Message: models.MaybeInaccessibleMessage{Message: &models.Message{ID: 202, Chat: models.Chat{ID: 555}}},
+		},
+	})
+	if svc.lastActionID != 88 || svc.lastAccept {
+		t.Fatalf("expected gi:reject:88, got id=%d accept=%v", svc.lastActionID, svc.lastAccept)
+	}
+
+	// 3. Invalid callback data -> alert only
+	h.FriendActionCallback(ctx, b, &models.Update{
+		ID: 32,
+		CallbackQuery: &models.CallbackQuery{
+			ID:   "cb-fr-bad",
+			From: models.User{ID: 555},
+			Data: "fr:accept:notanumber",
+		},
+	})
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(*calls) != 5 {
+		t.Fatalf("expected 5 Telegram API calls, got %d", len(*calls))
+	}
+	if (*calls)[0].method != "editMessageText" || !strings.Contains((*calls)[0].fields["text"], "پذیرفته شد") {
+		t.Errorf("expected friend accept editMessageText, got %+v", (*calls)[0])
+	}
+	if (*calls)[2].method != "editMessageText" || !strings.Contains((*calls)[2].fields["text"], "سفر شمال") {
+		t.Errorf("expected group invite reject editMessageText, got %+v", (*calls)[2])
+	}
+	if (*calls)[4].method != "answerCallbackQuery" || (*calls)[4].fields["show_alert"] != "true" {
+		t.Errorf("expected alert for invalid action callback, got %+v", (*calls)[4])
 	}
 }
