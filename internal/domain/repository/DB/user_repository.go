@@ -66,6 +66,9 @@ type UserRepository interface {
 	UpdateProfile(ctx context.Context, userID int64, name string, cardNumber *string, cardVisibility enum.CardVisibility) error
 	UpdateEmail(ctx context.Context, userID int64, email string) error
 	UpdatePhone(ctx context.Context, userID int64, phone string) error
+	RecordLogin(ctx context.Context, id, authVersion int64) error
+	CheckAccountSession(ctx context.Context, id, authVersion int64) error
+	BlockAccount(ctx context.Context, id int64) (*entity.User, error)
 	UpdateStatus(ctx context.Context, userID int64, status enum.UserStatus) error
 
 	// UpdatePassword updates only the password_hash column for the given user.
