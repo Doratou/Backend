@@ -94,6 +94,17 @@ func (s *userService) UpdateProfile(ctx context.Context, userID int64, req dto.U
 	return s.GetMe(ctx, userID)
 }
 
+func (s *userService) BlockAccount(ctx context.Context, adminID, targetID int64) (*dto.BlockAccountResponse, error) {
+	if adminID == targetID {
+		return nil, exception.ErrAdminSelfBlock
+	}
+	user, err := s.userRepo.BlockAccount(ctx, targetID)
+	if err != nil {
+		return nil, err
+	}
+	return &dto.BlockAccountResponse{UserResponse: dto.ToUserResponse(user), BlockedAt: user.BlockedAt}, nil
+}
+
 func (s *userService) ActivateUserStatus(ctx context.Context, userID int64) (*dto.UserResponse, error) {
 	if err := s.userRepo.UpdateStatus(ctx, userID, enum.UserStatusActive); err != nil {
 		return nil, err

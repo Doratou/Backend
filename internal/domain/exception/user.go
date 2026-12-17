@@ -34,6 +34,12 @@ var ErrFriendCodeInvalid = &AppError{
 	Err:        ErrDomainFriendCodeInvalid,
 }
 
+var ErrAdminSelfBlock = &AppError{
+	Code:       "CANNOT_BLOCK_OWN_ACCOUNT",
+	Message:    "administrators cannot block their own account",
+	HTTPStatus: http.StatusForbidden,
+}
+
 var ErrAdminSelfRoleChange = &AppError{
 	Code:       "CANNOT_CHANGE_OWN_ROLE",
 	Message:    "administrators cannot change their own role",

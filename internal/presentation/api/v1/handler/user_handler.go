@@ -101,6 +101,26 @@ func (h *UserHandler) ChangePhone(c *gin.Context) {
 	success(c, http.StatusOK, response)
 }
 
+// BlockAccount handles POST /api/v1/admin/users/status/block/:id.
+func (h *UserHandler) BlockAccount(c *gin.Context) {
+	adminID, ok := tokencontext.GetUserID(c)
+	if !ok {
+		fail(c, exception.ErrMissingToken)
+		return
+	}
+	targetID, err := parseIDParam(c, "id")
+	if err != nil || targetID <= 0 {
+		fail(c, exception.ErrBadRequest)
+		return
+	}
+	response, err := h.userService.BlockAccount(c.Request.Context(), adminID, targetID)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	success(c, http.StatusOK, response)
+}
+
 // ActivateUserStatus handles POST /api/v1/admin/users/status/activate/:id
 func (h *UserHandler) ActivateUserStatus(c *gin.Context) {
 	targetUserID, err := parseIDParam(c, "id")
