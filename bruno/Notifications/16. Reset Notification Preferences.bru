@@ -1,0 +1,53 @@
+meta {
+  name: 16. Reset Notification Preferences
+  type: http
+  seq: 16
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/notifications/preferences
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~platform: {{prefPlatform}}
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+vars:pre-request {
+  prefPlatform: TELEGRAM
+}
+
+docs {
+  # Reset Notification Preferences
+
+  **Method:** `DELETE`
+  **Endpoint:** `/api/v1/notifications/preferences`
+  **Auth:** Required
+
+  ## Description
+
+  Deletes all stored notification preference overrides for the authenticated user (or only those matching `?platform={{prefPlatform}}`), restoring all toggleable events to their default `enabled: true` state.
+
+  ## Query Parameters
+
+  | Param | Type | Required | Description |
+  | --- | --- | --- | --- |
+  | `platform` | `string` | No | Optional uppercase filter: `WEBSOCKET` or `TELEGRAM` (`{{prefPlatform}}` in Vars) |
+
+  ## Response
+
+  **`200 OK`**
+  ```json
+  {
+    "success": true,
+    "data": {
+      "reset": true
+    }
+  }
+  ```
+}

@@ -24,7 +24,39 @@ docs {
   | `POST` | `/api/v1/notifications/:id/read` | Mark a specific single notification as read |
   | `DELETE` | `/api/v1/notifications/:id` | Soft-delete a single notification |
   | `DELETE` | `/api/v1/notifications` | Clear all or only read notifications from inbox |
+  | `POST` | `/api/v1/notifications/preferences` | Create a per-(platform, event) preference override |
+  | `GET` | `/api/v1/notifications/preferences` | Get full notification preference catalog grouped by platform |
+  | `GET` | `/api/v1/notifications/preferences/:platform/:event` | Get effective preference for a specific `(platform, event)` |
+  | `PUT` | `/api/v1/notifications/preferences/:platform/:event` | Upsert a single `(platform, event)` preference |
+  | `PATCH` | `/api/v1/notifications/preferences` | Batch update multiple preferences atomically |
+  | `DELETE` | `/api/v1/notifications/preferences/:platform/:event` | Delete override and restore default (`enabled: true`) |
+  | `DELETE` | `/api/v1/notifications/preferences` | Reset all (or one platform's) preferences to defaults |
   | `POST` | `/api/v1/groups/:groupID/announcements` | Group owner manual broadcast announcement |
+
+  ## Notification Preferences (Configurable `platform` & `event` Reference)
+
+  - **`platform` enum (uppercase):** `WEBSOCKET`, `TELEGRAM`
+  - **Default:** All toggleable events default to `enabled: true` when no override exists.
+
+  | `event` | `WEBSOCKET` | `TELEGRAM` | Notes |
+  | --- | :---: | :---: | --- |
+  | `friend_request.received` | Toggleable | Toggleable | Can be turned On/Off per platform |
+  | `friend_request.responded` | Toggleable | Toggleable | Can be turned On/Off per platform |
+  | `poll.created` | Toggleable | Toggleable | Can be turned On/Off per platform |
+  | `admin_report.answered` | Toggleable | Toggleable | Can be turned On/Off per platform |
+  | `group.invite_received` | Toggleable | Toggleable | Can be turned On/Off per platform |
+  | `poll.closed` | Toggleable | Unsupported | WebSocket only |
+  | `draw.created` | Toggleable | Unsupported | WebSocket only |
+  | `draw.result` | Toggleable | Unsupported | WebSocket only |
+  | `checklist.updated` | Toggleable | Unsupported | WebSocket only |
+  | `group.member_joined` | Toggleable | Unsupported | WebSocket only |
+  | `group.member_left` | Toggleable | Unsupported | WebSocket only |
+  | `hamyar.trip_suggestion_ready` | Toggleable | Unsupported | WebSocket only |
+  | `settlement.paid` | Mandatory | Mandatory | Always enabled (400 if modified) |
+  | `settlement.debt_reminder` | Mandatory | Mandatory | Always enabled (400 if modified) |
+  | `settlement.review_reminder` | Mandatory | Mandatory | Always enabled (400 if modified) |
+  | `group.announcement` | Mandatory | Mandatory | Always enabled (400 if modified) |
+  | `token.price_updated` | Mandatory | Unsupported | System WS broadcast (400 if modified) |
   
   ## Settlement reminders
   

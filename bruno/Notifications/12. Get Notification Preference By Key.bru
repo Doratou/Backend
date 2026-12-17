@@ -1,0 +1,62 @@
+meta {
+  name: 12. Get Notification Preference By Key
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{baseUrl}}/api/v1/notifications/preferences/:prefPlatform/:prefEvent
+  body: none
+  auth: bearer
+}
+
+params:path {
+  prefEvent: {{prefEvent}}
+  prefPlatform: {{prefPlatform}}
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+vars:pre-request {
+  prefPlatform: WEBSOCKET
+  prefEvent: poll.created
+}
+
+docs {
+  # Get Notification Preference By Key
+  
+  **Method:** `GET`
+  **Endpoint:** `/api/v1/notifications/preferences/:platform/:event`
+  **Auth:** Required
+  
+  ## Description
+  
+  Returns the effective preference state for a single supported `(platform, event)` pair, including mandatory events (`mandatory: true`, `toggleable: false`, `enabled: true`).
+  
+  Use the **Vars** tab (`prefPlatform`, `prefEvent`) to inspect any supported `(platform, event)`.
+  
+  ## Supported Values
+  
+  - **`prefPlatform`:** `WEBSOCKET` | `TELEGRAM`
+  - **`prefEvent` (`WEBSOCKET`):** `friend_request.received`, `friend_request.responded`, `poll.created`, `poll.closed`, `draw.created`, `draw.result`, `checklist.updated`, `admin_report.answered`, `group.member_joined`, `group.member_left`, `group.invite_received`, `hamyar.trip_suggestion_ready`, `settlement.paid`, `settlement.debt_reminder`, `settlement.review_reminder`, `group.announcement`, `token.price_updated`
+  - **`prefEvent` (`TELEGRAM`):** `friend_request.received`, `friend_request.responded`, `poll.created`, `admin_report.answered`, `group.invite_received`, `settlement.paid`, `settlement.debt_reminder`, `settlement.review_reminder`, `group.announcement`
+  
+  ## Response
+  
+  **`200 OK`**
+  ```json
+  {
+    "success": true,
+    "data": {
+      "platform": "WEBSOCKET",
+      "event": "poll.created",
+      "enabled": true,
+      "toggleable": true,
+      "mandatory": false,
+      "is_default": true
+    }
+  }
+  ```
+}
