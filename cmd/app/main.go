@@ -434,6 +434,10 @@ func main() {
 	notificationHandler := handler.NewNotificationHandler(notificationService)
 	tokenPriceHandler := handler.NewTokenPriceHandler(tokenPriceService)
 	walletHandler := handler.NewWalletHandler(walletService)
+	tgResolved, _ := cfg.ResolveTelegram()
+	telegramLinkRepo := redisRepo.NewTelegramLinkRepository(redisCache)
+	telegramLinkService := service.NewTelegramLinkService(userRepo, telegramLinkRepo, tgResolved.BotUsername, tgResolved.LinkCodeTTL)
+	telegramLinkHandler := handler.NewTelegramLinkHandler(telegramLinkService)
 	var wsHandler *handler.WSHandler
 	if wsRuntime != nil {
 		wsHandler = handler.NewWSHandler(wsRuntime.HTTPHandler(), wsRuntime.Monitor())
@@ -449,6 +453,7 @@ func main() {
 		TokenPriceHandler:      tokenPriceHandler,
 		WalletHandler:          walletHandler,
 		WSHandler:              wsHandler,
+		TelegramLinkHandler:    telegramLinkHandler,
 		GroupHandler:           groupHandler,
 		GroupPlanHandler:       handler.NewGroupPlanHandler(groupPlanService),
 		InviteHandler:          inviteHandler,

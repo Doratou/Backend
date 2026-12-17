@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"html"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/Doratou/Backend/internal/application/adapter"
 	"github.com/Doratou/Backend/internal/application/dto"
+	"github.com/Doratou/Backend/internal/domain/exception"
 	"github.com/Doratou/Backend/pkg/tellogger"
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
@@ -32,29 +34,36 @@ func NewCommandHandler(botSvc adapter.TelegramBotService, updateMode string, log
 	}
 }
 
-// Start handles the /start command and displays an interactive test keyboard.
+// Start handles the /start command (including deep-link /start <otp>) and displays an interactive test keyboard.
 func (h *CommandHandler) Start(ctx context.Context, b *bot.Bot, update *models.Update) {
 	if update == nil || update.Message == nil {
 		return
 	}
 
 	actor := actorFromUpdate(update)
-	resp, err := h.botSvc.GetStart(ctx, actor, extractCommandArgs(update.Message.Text))
+	args := extractCommandArgs(update.Message.Text)
+	resp, err := h.botSvc.GetStart(ctx, actor, args)
 	if err != nil {
 		h.logger.Errorf("[TELEGRAM HANDLER ERROR] /start failed for tg_user=%d: %v", actor.TelegramUserID, err)
-		h.sendHTMLReply(ctx, b, update.Message.Chat.ID, "⚠️ خطایی در پردازش درخواست رخ داد. لطفاً دوباره تلاش کنید.", nil)
+		h.sendHTMLReply(ctx, b, update.Message.Chat.ID, formatLinkError(err), nil)
 		return
 	}
 
 	var greeting string
-	if resp.IsLinked {
+	if resp.JustLinked {
+		greeting = fmt.Sprintf(
+			"✅ حساب تلگرام شما با موفقیت به اکانت <b>%s</b> (شناسه <code>%d</code>) متصل شد!\n\nاز این پس اعلان‌های دوراتو را اینجا دریافت می‌کنید.",
+			html.EscapeString(resp.UserName),
+			resp.UserID,
+		)
+	} else if resp.IsLinked {
 		greeting = fmt.Sprintf(
 			"سلام <b>%s</b> 👋\nبه بات <b>دوراتو</b> خوش اومدی!\nحساب شما با شناسهٔ <code>%d</code> متصل است.",
 			html.EscapeString(resp.UserName),
 			resp.UserID,
 		)
 	} else {
-		greeting = "سلام 👋\nبه بات <b>دوراتو</b> خوش اومدی!\n\nبرای مشاهده دستورات آزمایشی از /help و برای بررسی وضعیت اتصال حساب از /me استفاده کن."
+		greeting = "سلام 👋\nبه بات <b>دوراتو</b> خوش اومدی!\n\nبرای اتصال حساب، از لینک داخل پنل دوراتو یا دستور <code>/link &lt;کد&gt;</code> استفاده کن. برای دستورات بیشتر /help را بزن."
 	}
 
 	markup := &models.InlineKeyboardMarkup{
@@ -69,6 +78,34 @@ func (h *CommandHandler) Start(ctx context.Context, b *bot.Bot, update *models.U
 	h.sendHTMLReply(ctx, b, update.Message.Chat.ID, greeting, markup)
 }
 
+// Link handles /link <otp> and /link<otp> as a fallback when deep links are unavailable.
+func (h *CommandHandler) Link(ctx context.Context, b *bot.Bot, update *models.Update) {
+	if update == nil || update.Message == nil {
+		return
+	}
+
+	code := extractLinkCommandCode(update.Message.Text)
+	if code == "" {
+		h.sendHTMLReply(ctx, b, update.Message.Chat.ID, "ℹ️ لطفاً کد اتصال را همراه دستور ارسال کنید:\n<code>/link &lt;کد-اتصال&gt;</code>", nil)
+		return
+	}
+
+	actor := actorFromUpdate(update)
+	resp, err := h.botSvc.LinkByCode(ctx, actor, code)
+	if err != nil {
+		h.logger.Errorf("[TELEGRAM HANDLER ERROR] /link failed for tg_user=%d: %v", actor.TelegramUserID, err)
+		h.sendHTMLReply(ctx, b, update.Message.Chat.ID, formatLinkError(err), nil)
+		return
+	}
+
+	text := fmt.Sprintf(
+		"✅ حساب تلگرام شما با موفقیت به اکانت <b>%s</b> (شناسه <code>%d</code>) متصل شد!\n\nبرای مشاهده اطلاعات حساب می‌توانید /me را بزنید.",
+		html.EscapeString(resp.UserName),
+		resp.UserID,
+	)
+	h.sendHTMLReply(ctx, b, update.Message.Chat.ID, text, nil)
+}
+
 // Help handles the /help command.
 func (h *CommandHandler) Help(ctx context.Context, b *bot.Bot, update *models.Update) {
 	if update == nil || update.Message == nil {
@@ -79,6 +116,7 @@ func (h *CommandHandler) Help(ctx context.Context, b *bot.Bot, update *models.Up
 		"🤖 <b>دستورات در دسترس بات دوراتو (v1):</b>",
 		"",
 		"/start — شروع و نمایش دکمه‌های آزمایشی",
+		"/link &lt;کد&gt; — اتصال حساب دوراتو با کد یک‌بارمصرف",
 		"/help — نمایش فهرست دستورات",
 		"/ping — بررسی وضعیت سرویس، دیتابیس و Redis",
 		"/me — مشاهده وضعیت اتصال حساب دوراتو",
@@ -240,6 +278,37 @@ func extractCommandArgs(text string) string {
 		return ""
 	}
 	return strings.TrimSpace(strings.TrimPrefix(trimmed, fields[0]))
+}
+
+func extractLinkCommandCode(text string) string {
+	trimmed := strings.TrimSpace(text)
+	lower := strings.ToLower(trimmed)
+	if !strings.HasPrefix(lower, "/link") {
+		return ""
+	}
+	rest := trimmed[len("/link"):]
+	if strings.HasPrefix(rest, "@") {
+		// Handle /link@bot_username <code>
+		if idx := strings.IndexAny(rest, " \t\r\n"); idx >= 0 {
+			rest = rest[idx:]
+		} else {
+			return ""
+		}
+	}
+	return strings.TrimSpace(rest)
+}
+
+func formatLinkError(err error) string {
+	switch {
+	case errors.Is(err, exception.ErrTelegramLinkCodeInvalid):
+		return "❌ کد اتصال نامعتبر یا منقضی شده است. لطفاً از پنل دوراتو کد جدید دریافت کنید."
+	case errors.Is(err, exception.ErrTelegramAlreadyLinkedToOtherUser):
+		return "⚠️ این اکانت تلگرام قبلاً به یک حساب دوراتو دیگر متصل شده است."
+	case errors.Is(err, exception.ErrUserAlreadyLinkedToOtherTelegram):
+		return "⚠️ حساب دوراتو شما قبلاً به یک اکانت تلگرام دیگر متصل است. ابتدا از سایت اتصال قبلی را قطع کنید."
+	default:
+		return "⚠️ خطایی در پردازش درخواست رخ داد. لطفاً دوباره تلاش کنید."
+	}
 }
 
 func boolBadge(ok bool) string {

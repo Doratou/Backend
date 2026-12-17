@@ -35,6 +35,7 @@ type Dependencies struct {
 	TokenPriceHandler      *handler.TokenPriceHandler
 	WalletHandler          *handler.WalletHandler
 	WSHandler              *handler.WSHandler
+	TelegramLinkHandler    *handler.TelegramLinkHandler
 	CaptchaService         adapter.CaptchaService
 	CaptchaEnabled         bool
 	TokenMaker             jwt.TokenMaker
@@ -87,6 +88,14 @@ func New(deps Dependencies) *gin.Engine {
 	RegisterAuthRoutes(v1, deps.AuthHandler, authMiddleware, captchaMiddleware)
 	if deps.UserHandler != nil {
 		RegisterUserRoutes(v1, deps.UserHandler, authMiddleware)
+	}
+	if deps.TelegramLinkHandler != nil {
+		tg := v1.Group("/users/me/telegram", authMiddleware)
+		{
+			tg.GET("", deps.TelegramLinkHandler.GetLinkStatus)
+			tg.POST("/link-token", deps.TelegramLinkHandler.CreateLinkToken)
+			tg.DELETE("", deps.TelegramLinkHandler.UnlinkTelegram)
+		}
 	}
 	RegisterCaptchaRoutes(v1, deps.CaptchaHandler)
 	RegisterAttachmentRoutes(v1, deps.AttachmentHandler, authMiddleware, optionalAuthMiddleware)

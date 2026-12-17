@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/Doratou/Backend/internal/application/dto"
+	"github.com/Doratou/Backend/internal/domain/exception"
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
 )
@@ -219,5 +220,63 @@ func TestCommandHandler_CallbacksAndFallback(t *testing.T) {
 	}
 	if (*calls)[2].method != "sendMessage" || !strings.Contains((*calls)[2].fields["text"], "/help") {
 		t.Errorf("unexpected private fallback message: %+v", (*calls)[2])
+	}
+}
+
+func TestCommandHandler_LinkFormatsAndErrors(t *testing.T) {
+	ctx := context.Background()
+	svc := &stubTelegramBotService{
+		startResp: &dto.TelegramStartResponse{IsLinked: true, JustLinked: true, UserID: 40, UserName: "Matin"},
+	}
+	b, calls, mu := newRecordingBot(t)
+	h := NewCommandHandler(svc, "polling", nil)
+
+	// 1. /link <code> (with space)
+	h.Link(ctx, b, &models.Update{
+		ID: 10,
+		Message: &models.Message{
+			From: &models.User{ID: 555},
+			Chat: models.Chat{ID: 555, Type: models.ChatTypePrivate},
+			Text: "/link ABCD2345",
+		},
+	})
+	if svc.lastArgs != "ABCD2345" {
+		t.Fatalf("expected /link code ABCD2345, got %q", svc.lastArgs)
+	}
+
+	// 2. /link<code> (without space)
+	h.Link(ctx, b, &models.Update{
+		ID: 11,
+		Message: &models.Message{
+			From: &models.User{ID: 555},
+			Chat: models.Chat{ID: 555, Type: models.ChatTypePrivate},
+			Text: "/linkXYZ98765",
+		},
+	})
+	if svc.lastArgs != "XYZ98765" {
+		t.Fatalf("expected /link<code> XYZ98765, got %q", svc.lastArgs)
+	}
+
+	// 3. Invalid code error reply
+	svc.startErr = exception.ErrTelegramLinkCodeInvalid
+	h.Link(ctx, b, &models.Update{
+		ID: 12,
+		Message: &models.Message{
+			From: &models.User{ID: 555},
+			Chat: models.Chat{ID: 555, Type: models.ChatTypePrivate},
+			Text: "/link BADCODE",
+		},
+	})
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(*calls) != 3 {
+		t.Fatalf("expected 3 sendMessage calls, got %d", len(*calls))
+	}
+	if !strings.Contains((*calls)[0].fields["text"], "متصل شد") {
+		t.Errorf("expected link success confirmation, got %s", (*calls)[0].fields["text"])
+	}
+	if !strings.Contains((*calls)[2].fields["text"], "نامعتبر") {
+		t.Errorf("expected invalid code message, got %s", (*calls)[2].fields["text"])
 	}
 }
