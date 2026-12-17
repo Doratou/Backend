@@ -129,7 +129,8 @@ docs {
 
   | Command / Callback | Behavior |
   | --- | --- |
-  | `/start` | Greets the user, checks whether `telegram_user_id` is linked in `users`, and attaches inline test callback buttons (`test:ping`, `test:status`). |
+  | `/start` | Greets the user, or consumes `<otp_code>` from deep links (`/start <otp_code>`) to link `telegram_user_id` and `telegram_chat_id`. |
+  | `/link <otp_code>` | Manual fallback command (also supports `/link<otp_code>` without space) to link an account using a one-time code. |
   | `/help` | Lists available v1 bot commands. |
   | `/ping` | Reports active `TELEGRAM_UPDATE_MODE` and live PostgreSQL / Redis connectivity. |
   | `/me` | Looks up the user by `telegram_user_id` and displays linked status and minimal account details if linked. |
@@ -138,7 +139,7 @@ docs {
 
   ## 6. Enabled Events & Upcoming Frontend Features
 
-  **User notification preference CRUD endpoints are live under `/api/v1/notifications/preferences`.** Existing Web Engine business flows publish these **9 notification events** to `q.telegram.classic` in addition to in-app notifications / WebSocket:
+  Account linking is live via `GET/DELETE /api/v1/users/me/telegram` and `POST /api/v1/users/me/telegram/link-token` (plus interactive testbench at `GET /telegram-link-test`), and notification preferences are live under `/api/v1/notifications/preferences`. Existing Web Engine business flows publish these **9 notification events** to `q.telegram.classic` in addition to in-app notifications / WebSocket:
 
   * `friend_request.received`, `friend_request.responded`
   * `group.invite_received`, `group.announcement`
