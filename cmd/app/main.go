@@ -414,6 +414,8 @@ func main() {
 
 	// 8. Presentation Handlers & Routers
 	userHandler := handler.NewUserHandler(userService)
+	statisticsService := service.NewAdminStatisticsService(postgresRepo.NewAdminStatisticsRepository(postgresDB), redisRepo.NewAdminStatisticsCache(redisCache))
+	statisticsHandler := handler.NewAdminStatisticsHandler(statisticsService)
 	authHandler := handler.NewAuthHandler(&cfg.Environment.OAuth, authService)
 	captchaHandler := handler.NewCaptchaHandler(captchaService)
 
@@ -442,6 +444,7 @@ func main() {
 	engine := router.New(router.Dependencies{
 		AuthHandler:            authHandler,
 		UserHandler:            userHandler,
+		AdminStatisticsHandler: statisticsHandler,
 		CaptchaHandler:         captchaHandler,
 		AttachmentHandler:      attachmentHandler,
 		AdminReportHandler:     adminReportHandler,

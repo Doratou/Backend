@@ -17,6 +17,7 @@ type Dependencies struct {
 	AttachmentHandler      *handler.AttachmentHandler
 	AuthHandler            *handler.AuthHandler
 	UserHandler            *handler.UserHandler
+	AdminStatisticsHandler *handler.AdminStatisticsHandler
 	CaptchaHandler         *handler.CaptchaHandler
 	AdminReportHandler     *handler.AdminReportHandler
 	FriendshipHandler      *handler.FriendshipHandler
@@ -87,6 +88,9 @@ func New(deps Dependencies) *gin.Engine {
 	RegisterAuthRoutes(v1, deps.AuthHandler, authMiddleware, captchaMiddleware)
 	if deps.UserHandler != nil {
 		RegisterUserRoutes(v1, deps.UserHandler, authMiddleware)
+	}
+	if deps.AdminStatisticsHandler != nil {
+		registerAdminStatisticsRoutes(v1, deps.AdminStatisticsHandler, authMiddleware)
 	}
 	RegisterCaptchaRoutes(v1, deps.CaptchaHandler)
 	RegisterAttachmentRoutes(v1, deps.AttachmentHandler, authMiddleware, optionalAuthMiddleware)
