@@ -18,6 +18,7 @@ var (
 	ErrDomainTelegramLinkCodeInvalid    = errors.New("telegram link code is invalid or expired")
 	ErrDomainTelegramAlreadyLinkedOther = errors.New("telegram account is already linked to another user")
 	ErrDomainUserAlreadyLinkedOtherTG   = errors.New("user is already linked to another telegram account")
+	ErrDomainTelegramNotLinked          = errors.New("telegram account is not linked to any doratou user")
 )
 
 // User
@@ -62,5 +63,11 @@ var (
 		Message:    "your account is already linked to another telegram account; unlink it first",
 		HTTPStatus: http.StatusConflict,
 		Err:        ErrDomainUserAlreadyLinkedOtherTG,
+	}
+	ErrTelegramNotLinked = &AppError{
+		Code:       "TELEGRAM_NOT_LINKED",
+		Message:    "telegram account is not linked to a doratou account",
+		HTTPStatus: http.StatusForbidden,
+		Err:        ErrDomainTelegramNotLinked,
 	}
 )

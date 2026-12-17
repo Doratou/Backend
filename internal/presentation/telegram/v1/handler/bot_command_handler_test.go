@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/Doratou/Backend/internal/application/adapter"
 	"github.com/Doratou/Backend/internal/application/dto"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	"github.com/go-telegram/bot"
@@ -20,6 +21,7 @@ type recordedAPICall struct {
 }
 
 type stubTelegramBotService struct {
+	adapter.TelegramBotCommandService
 	startResp    *dto.TelegramStartResponse
 	startErr     error
 	pingResp     *dto.TelegramPingResponse

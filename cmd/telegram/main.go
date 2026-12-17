@@ -157,7 +157,7 @@ func run() error {
 		}
 		return sqlDB.PingContext(pingCtx)
 	}
-	tgBotService := service.NewTelegramBotCommandService(userRepo, deliveryRepo, linkRepo, dbPing)
+	tgBotService := service.NewTelegramBotCommandService(userRepo, deliveryRepo, linkRepo, dbPing, nil, nil, nil)
 	cmdHandler := tgHandler.NewBotCommandHandler(tgBotService, tgCfg.UpdateMode, tgLogger)
 
 	// 5. Single Shared Telegram Bot Client (used by both update receiver and queue workers)

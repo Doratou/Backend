@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Doratou/Backend/internal/application/adapter"
 	"github.com/Doratou/Backend/internal/application/dto"
 	"github.com/Doratou/Backend/internal/presentation/telegram/v1/handler"
 	"github.com/Doratou/Backend/internal/presentation/telegram/v1/router"
@@ -17,6 +18,7 @@ import (
 )
 
 type fakeBotService struct {
+	adapter.TelegramBotCommandService
 	panicOnStart bool
 }
 
