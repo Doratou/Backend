@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"log"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -11,6 +12,7 @@ import (
 	"github.com/Doratou/Backend/internal/application/dto"
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
+	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	"github.com/Doratou/Backend/internal/domain/finance"
 	domainDB "github.com/Doratou/Backend/internal/domain/repository/DB"
@@ -24,10 +26,12 @@ type settlementService struct {
 	trx      database.TrxManager
 	urls     adapter.AttachmentURLResolver
 	plans    *GroupPlanService
+	eventPub event.Publisher
 }
 
-func NewSettlementService(repo domainDB.SettlementRepository, balances domainDB.FinancialBalanceRepository, users domainDB.UserRepository, trx database.TrxManager, urls adapter.AttachmentURLResolver, plans *GroupPlanService) adapter.SettlementService {
-	return &settlementService{repo: repo, balances: balances, users: users, trx: trx, urls: urls, plans: plans}
+func NewSettlementService(repo domainDB.SettlementRepository, balances domainDB.FinancialBalanceRepository, users domainDB.UserRepository, trx database.TrxManager, urls adapter.AttachmentURLResolver, plans *GroupPlanService, eventPub event.Publisher) adapter.SettlementService {
+	event.Register(eventPub, event.SettlementCreated{})
+	return &settlementService{repo: repo, balances: balances, users: users, trx: trx, urls: urls, plans: plans, eventPub: eventPub}
 }
 
 func (s *settlementService) withGroup(ctx context.Context, userID, groupID int64, write bool, fn func(context.Context, *entity.Group, *entity.GroupMember) error) error {
@@ -65,6 +69,7 @@ func (s *settlementService) Create(ctx context.Context, userID, groupID int64, r
 		return nil, exception.ErrBadRequest
 	}
 	var res dto.SettlementResponse
+	var groupTitle string
 	err := s.withGroup(ctx, userID, groupID, true, func(tx context.Context, group *entity.Group, member *entity.GroupMember) error {
 		if member.ID == req.ToMemberID {
 			return exception.ErrSettlementSelfPayment
@@ -121,6 +126,7 @@ func (s *settlementService) Create(ctx context.Context, userID, groupID int64, r
 			return err
 		}
 		res = dto.ToSettlementResponse(stored, group, member)
+		groupTitle = group.Title
 		if req.AmountToman > debt {
 			res.Warnings = append(res.Warnings, dto.SettlementWarning{Code: "PAYMENT_EXCEEDS_CURRENT_DEBT", Message: "payment exceeds your current net debt in this group; registration is allowed"})
 		}
@@ -128,6 +134,19 @@ func (s *settlementService) Create(ctx context.Context, userID, groupID int64, r
 	})
 	if err != nil {
 		return nil, err
+	}
+	if err := event.Publish(ctx, s.eventPub, event.SettlementCreated{
+		BaseEvent:    event.BaseEvent{At: res.PaidAt},
+		SettlementID: res.ID,
+		GroupID:      res.GroupID,
+		GroupTitle:   groupTitle,
+		FromUserID:   res.FromMember.UserID,
+		FromUserName: res.FromMember.Name,
+		ToUserID:     res.ToMember.UserID,
+		ToUserName:   res.ToMember.Name,
+		AmountToman:  res.AmountToman,
+	}); err != nil {
+		log.Printf("[EVENTBUS WARNING] failed to publish SettlementCreated for settlement %d: %v", res.ID, err)
 	}
 	return &res, nil
 }

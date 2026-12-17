@@ -15,7 +15,6 @@ import (
 	"github.com/Doratou/Backend/bootstrap"
 	"github.com/Doratou/Backend/internal/application/adapter"
 	"github.com/Doratou/Backend/internal/application/service"
-	"github.com/Doratou/Backend/internal/application/service/decorator"
 	"github.com/Doratou/Backend/internal/application/subscriber"
 	"github.com/Doratou/Backend/internal/infrastructure/ai"
 	brokerInfra "github.com/Doratou/Backend/internal/infrastructure/broker/rabbitmq"
@@ -301,7 +300,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("initialize AI client: %v", err)
 	}
-	settlementService := service.NewSettlementService(settlementRepo, financialReportRepo, userRepo, dbTrxManager, attachmentService, groupPlanService)
+	settlementService := service.NewSettlementService(settlementRepo, financialReportRepo, userRepo, dbTrxManager, attachmentService, groupPlanService, eventBus)
 	expenseService := service.NewExpenseService(expenseRepo, userRepo, dbTrxManager, attachmentService)
 	readTrxManager := database.NewReadSnapshotTrxManager(postgresDB)
 	walletCfg := cfg.Environment.Wallet
@@ -320,6 +319,7 @@ func main() {
 			RequestCooldown: cfg.Environment.Friendship.RequestCooldown,
 		},
 		cfg.Constant,
+		eventBus,
 	)
 
 	userService := service.NewUserService(
@@ -364,10 +364,6 @@ func main() {
 	tripSuggestionService := service.NewTripSuggestionService(
 		llmClient, weatherService, tripSuggestionRepo, checklistRepo, aiModel, groupPlanService, dbTrxManager, rmqPublisher, eventBus,
 	)
-
-	// Decorate domain services with real-time & persistent event notification dispatching.
-	friendshipService = decorator.NewFriendshipNotificationDecorator(friendshipService, notificationService, friendshipRepo, userRepo)
-	settlementService = decorator.NewSettlementNotificationDecorator(settlementService, notificationService, groupRepo)
 
 	if _, err := subscriber.RegisterNotificationSubscribers(eventBus, notificationService, groupRepo, userRepo); err != nil {
 		panic(err)

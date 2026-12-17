@@ -88,6 +88,15 @@ func RegisterNotificationSubscribers(
 	if err := add(event.Subscribe(sub, h.onChecklistUpdated)); err != nil {
 		return nil, err
 	}
+	if err := add(event.Subscribe(sub, h.onFriendRequestSent)); err != nil {
+		return nil, err
+	}
+	if err := add(event.Subscribe(sub, h.onFriendRequestResponded)); err != nil {
+		return nil, err
+	}
+	if err := add(event.Subscribe(sub, h.onSettlementCreated)); err != nil {
+		return nil, err
+	}
 
 	return subs, nil
 }

@@ -108,6 +108,9 @@ func setupNotificationBus(t *testing.T, notif adapter.NotificationService, group
 		event.LuckyDrawCreated{},
 		event.LuckyDrawCompleted{},
 		event.ChecklistUpdated{},
+		event.FriendRequestSent{},
+		event.FriendRequestResponded{},
+		event.SettlementCreated{},
 	)
 	subs, err := subscriber.RegisterNotificationSubscribers(bus, notif, groups, users)
 	if err != nil {
@@ -485,5 +488,81 @@ func TestNotificationSubscriber_PollsLuckyDrawsAndChecklist(t *testing.T) {
 	cUpdated := notif.calls[4].data.(payload.ChecklistUpdatedData)
 	if notif.calls[4].event != payload.WSEventChecklistUpdated || cUpdated.GroupName != "Hiking" || cUpdated.UpdatedByName != "Mina" {
 		t.Errorf("unexpected ChecklistUpdated: %+v", cUpdated)
+	}
+}
+
+func TestNotificationSubscriber_FriendshipAndSettlement(t *testing.T) {
+	ctx := context.Background()
+	avReq := int64(42)
+	avResp := int64(84)
+	users := &mockUserRepo{users: map[int64]*entity.User{
+		1: {Name: "Ali", AvatarAttachmentID: &avReq},
+		2: {Name: "Sara", AvatarAttachmentID: &avResp},
+		3: {Name: "Reza"},
+	}}
+	groups := &mockGroupRepo{groups: map[int64]*entity.Group{
+		15: {Title: "Yazd Roadtrip"},
+	}}
+	notif := &mockNotifService{}
+	bus := setupNotificationBus(t, notif, groups, users)
+	now := time.Now().UTC()
+
+	if err := bus.Publish(ctx,
+		event.FriendRequestSent{
+			BaseEvent:       event.BaseEvent{At: now},
+			RequestID:       301,
+			RequesterUserID: 1,
+			ReceiverUserID:  2,
+		},
+		event.FriendRequestResponded{
+			BaseEvent:       event.BaseEvent{At: now},
+			RequestID:       301,
+			RequesterUserID: 1,
+			ResponderUserID: 2,
+			Status:          enum.FriendshipStatusAccepted,
+		},
+		event.FriendRequestResponded{
+			BaseEvent:       event.BaseEvent{At: now},
+			RequestID:       302,
+			RequesterUserID: 1,
+			ResponderUserID: 3,
+			Status:          enum.FriendshipStatusRejected,
+		},
+		event.SettlementCreated{
+			BaseEvent:    event.BaseEvent{At: now},
+			SettlementID: 901,
+			GroupID:      15,
+			FromUserID:   1,
+			FromUserName: "Ali",
+			ToUserID:     2,
+			ToUserName:   "Sara",
+			AmountToman:  250000,
+		},
+	); err != nil {
+		t.Fatalf("unexpected publish error: %v", err)
+	}
+
+	if len(notif.calls) != 4 {
+		t.Fatalf("expected 4 dispatches, got %d", len(notif.calls))
+	}
+
+	reqSent := notif.calls[0].data.(payload.FriendRequestReceivedData)
+	if notif.calls[0].event != payload.WSEventFriendRequestReceived || notif.calls[0].recipientID != 2 || reqSent.SenderName != "Ali" || reqSent.SenderAvatarID != 42 || reqSent.RequestID != 301 {
+		t.Errorf("unexpected FriendRequestReceived: call=%+v data=%+v", notif.calls[0], reqSent)
+	}
+
+	reqAcc := notif.calls[1].data.(payload.FriendRequestRespondedData)
+	if notif.calls[1].event != payload.WSEventFriendRequestResponded || notif.calls[1].recipientID != 1 || reqAcc.Status != "accepted" || reqAcc.ResponderName != "Sara" || reqAcc.ResponderAvatarID != 84 {
+		t.Errorf("unexpected FriendRequestResponded (accepted): call=%+v data=%+v", notif.calls[1], reqAcc)
+	}
+
+	reqRej := notif.calls[2].data.(payload.FriendRequestRespondedData)
+	if notif.calls[2].event != payload.WSEventFriendRequestResponded || notif.calls[2].recipientID != 1 || reqRej.Status != "rejected" || reqRej.ResponderName != "Reza" || reqRej.ResponderID != "3" {
+		t.Errorf("unexpected FriendRequestResponded (rejected): call=%+v data=%+v", notif.calls[2], reqRej)
+	}
+
+	settled := notif.calls[3].data.(payload.SettlementPaidData)
+	if notif.calls[3].event != payload.WSEventSettlementPaid || notif.calls[3].recipientID != 2 || settled.GroupName != "Yazd Roadtrip" || settled.DebtorID != "1" || settled.CreditorID != "2" || settled.AmountToman != 250000 {
+		t.Errorf("unexpected SettlementPaid: call=%+v data=%+v", notif.calls[3], settled)
 	}
 }
