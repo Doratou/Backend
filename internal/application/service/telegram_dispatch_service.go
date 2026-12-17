@@ -63,9 +63,6 @@ func (s *telegramDispatchService) DispatchNotification(ctx context.Context, mess
 	if s.formatter == nil {
 		return errors.New("telegram dispatch: notification formatter is nil")
 	}
-	if s.userRepo == nil {
-		return errors.New("telegram dispatch: user repository is nil")
-	}
 	if s.bot == nil {
 		return errors.New("telegram dispatch: bot client is nil")
 	}
@@ -73,6 +70,23 @@ func (s *telegramDispatchService) DispatchNotification(ctx context.Context, mess
 	formatted, err := s.formatter.Format(p.Event, p.Data)
 	if err != nil {
 		return fmt.Errorf("%w: %v", domain_broker.ErrReject, err)
+	}
+
+	// Fast stateless path: use pre-resolved (user_id, chat_id) targets without querying PostgreSQL.
+	if len(p.Targets) > 0 {
+		targets := make([]domain_repo.UserTelegramTarget, 0, len(p.Targets))
+		for _, t := range p.Targets {
+			chatID := t.ChatID
+			targets = append(targets, domain_repo.UserTelegramTarget{
+				UserID:         t.UserID,
+				TelegramChatID: &chatID,
+			})
+		}
+		return s.deliverTargets(ctx, messageID, formatted, targets)
+	}
+
+	if s.userRepo == nil {
+		return errors.New("telegram dispatch: user repository is nil")
 	}
 
 	switch p.TargetType {

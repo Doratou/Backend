@@ -12,6 +12,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	domain_repo "github.com/Doratou/Backend/internal/domain/repository/DB"
+	domain_ws "github.com/Doratou/Backend/internal/domain/websocket"
 )
 
 type prefKey struct {
@@ -298,5 +299,62 @@ func TestNotificationPreferenceService_MandatoryUnsupportedAndNilRepo(t *testing
 	}
 	if !check.IsDefault {
 		t.Fatalf("expected no partial write on rejected batch, got %+v", check)
+	}
+}
+
+type stubWSRelay struct {
+	msgs []domain_ws.RelayMessage
+}
+
+func (s *stubWSRelay) Publish(_ context.Context, msg domain_ws.RelayMessage) error {
+	s.msgs = append(s.msgs, msg)
+	return nil
+}
+
+func TestNotificationService_DispatchFiltersDisabledWebSocketPreferences(t *testing.T) {
+	ctx := context.Background()
+	prefRepo := newStubPrefRepo()
+	// Disable poll.created on WEBSOCKET for user 2; user 3 stays default enabled.
+	_, err := prefRepo.UpsertBatch(ctx, 2, []domain_repo.NotificationPreferenceUpsert{
+		{Platform: enum.NotificationPlatformWebSocket, Event: payload.NotificationEventPollCreated, Enabled: false},
+	})
+	if err != nil {
+		t.Fatalf("seed pref error: %v", err)
+	}
+
+	notifRepo := &stubNotifRepo{}
+	wsRelay := &stubWSRelay{}
+	groupRepo := &stubAnnouncementGroupRepo{
+		members: []entity.GroupMember{{UserID: 2}, {UserID: 3}},
+	}
+	svc := NewNotificationService(notifRepo, groupRepo, nil, wsRelay, NotificationServiceConfig{
+		PreferenceRepo: prefRepo,
+	})
+
+	// 1. DispatchToGroup: user 2 excluded from BOTH DB and WS; only user 3 receives.
+	if err := svc.DispatchToGroup(ctx, 55, nil, nil, payload.NotificationEventPollCreated, payload.PollCreatedData{PollID: 1}); err != nil {
+		t.Fatalf("DispatchToGroup() unexpected error: %v", err)
+	}
+	if len(notifRepo.batched) != 1 || notifRepo.batched[0].RecipientID != 3 {
+		t.Fatalf("expected only user 3 in DB notifications, got %+v", notifRepo.batched)
+	}
+	if len(wsRelay.msgs) != 1 || len(wsRelay.msgs[0].TargetIDs) != 1 || wsRelay.msgs[0].TargetIDs[0] != 3 {
+		t.Fatalf("expected only user 3 in WS relay targets, got %+v", wsRelay.msgs)
+	}
+
+	// 2. DispatchToUser for disabled user 2: neither DB nor WS called.
+	if err := svc.DispatchToUser(ctx, 2, nil, nil, payload.NotificationEventPollCreated, payload.PollCreatedData{PollID: 2}); err != nil {
+		t.Fatalf("DispatchToUser() unexpected error: %v", err)
+	}
+	if len(notifRepo.batched) != 1 || len(wsRelay.msgs) != 1 {
+		t.Fatalf("expected muted user 2 dispatch to be skipped completely")
+	}
+
+	// 3. Mandatory event (group.announcement) always delivers to both user 2 and user 3.
+	if err := svc.DispatchToGroup(ctx, 55, nil, []int64{2, 3}, payload.NotificationEventGroupAnnouncement, payload.GroupAnnouncementData{GroupID: 55}); err != nil {
+		t.Fatalf("DispatchToGroup(mandatory) unexpected error: %v", err)
+	}
+	if len(notifRepo.batched) != 3 || len(wsRelay.msgs) != 2 || len(wsRelay.msgs[1].TargetIDs) != 2 {
+		t.Fatalf("expected mandatory announcement to deliver to all targets, batched=%d ws=%+v", len(notifRepo.batched), wsRelay.msgs)
 	}
 }

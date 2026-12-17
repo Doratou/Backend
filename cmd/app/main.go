@@ -355,9 +355,8 @@ func main() {
 		}, redisCache.GetClient(), jwtMaker, tokenRepo)
 	}
 
-	telegramNotificationService := service.NewTelegramNotificationService(rmqPublisher)
-
 	notificationPreferenceRepo := postgresRepo.NewNotificationPreferenceRepository(postgresDB)
+	telegramNotificationService := service.NewTelegramNotificationService(rmqPublisher, userRepo, notificationPreferenceRepo)
 
 	notificationService := service.NewNotificationService(
 		notificationRepo,

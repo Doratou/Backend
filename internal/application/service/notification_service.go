@@ -11,6 +11,7 @@ import (
 	"github.com/Doratou/Backend/internal/application/dto"
 	"github.com/Doratou/Backend/internal/domain/broker/payload"
 	"github.com/Doratou/Backend/internal/domain/entity"
+	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	domain_repo "github.com/Doratou/Backend/internal/domain/repository/DB"
@@ -391,9 +392,50 @@ func (s *notificationService) CreateGroupAnnouncement(ctx context.Context, owner
 	}, nil
 }
 
+func (s *notificationService) filterEnabledRecipients(
+	ctx context.Context,
+	recipientIDs []int64,
+	ev payload.NotificationEvent,
+) ([]int64, error) {
+	if len(recipientIDs) == 0 {
+		return nil, nil
+	}
+	if !payload.IsEventToggleableOnPlatform(enum.NotificationPlatformWebSocket, ev) {
+		return recipientIDs, nil
+	}
+	if err := s.requirePrefRepo(); err != nil {
+		return nil, err
+	}
+
+	disabled, err := s.prefRepo.FindDisabledUserIDs(ctx, recipientIDs, enum.NotificationPlatformWebSocket, ev)
+	if err != nil {
+		return nil, err
+	}
+	if len(disabled) == 0 {
+		return recipientIDs, nil
+	}
+
+	filtered := make([]int64, 0, len(recipientIDs))
+	for _, id := range recipientIDs {
+		if disabled[id] {
+			continue
+		}
+		filtered = append(filtered, id)
+	}
+	return filtered, nil
+}
+
 func (s *notificationService) DispatchToUser(ctx context.Context, recipientID int64, actorID *int64, groupID *int64, event payload.NotificationEvent, data any, opts ...adapter.DispatchOption) error {
 	if recipientID <= 0 {
 		return exception.ErrBadRequest
+	}
+
+	filtered, err := s.filterEnabledRecipients(ctx, []int64{recipientID}, event)
+	if err != nil {
+		return err
+	}
+	if len(filtered) == 0 {
+		return nil
 	}
 
 	notif := &entity.Notification{
@@ -458,7 +500,15 @@ func (s *notificationService) DispatchToUsers(ctx context.Context, recipientIDs 
 		return nil
 	}
 
-	if err := s.createBatchNotifications(ctx, recipientIDs, actorID, groupID, event, data); err != nil {
+	filtered, err := s.filterEnabledRecipients(ctx, recipientIDs, event)
+	if err != nil {
+		return err
+	}
+	if len(filtered) == 0 {
+		return nil
+	}
+
+	if err := s.createBatchNotifications(ctx, filtered, actorID, groupID, event, data); err != nil {
 		return err
 	}
 
@@ -473,7 +523,7 @@ func (s *notificationService) DispatchToUsers(ctx context.Context, recipientIDs 
 	s.publishWS(ctx, domain_ws.RelayMessage{
 		Event:      string(event),
 		TargetType: domain_ws.RelayTargetUsers,
-		TargetIDs:  recipientIDs,
+		TargetIDs:  filtered,
 		Channel:    ch,
 		SenderID:   senderID,
 	}, data)
@@ -497,11 +547,15 @@ func (s *notificationService) DispatchToGroup(ctx context.Context, groupID int64
 		}
 	}
 
-	if len(recipientUserIDs) == 0 {
+	filtered, err := s.filterEnabledRecipients(ctx, recipientUserIDs, event)
+	if err != nil {
+		return err
+	}
+	if len(filtered) == 0 {
 		return nil
 	}
 
-	if err := s.createBatchNotifications(ctx, recipientUserIDs, actorID, &groupID, event, data); err != nil {
+	if err := s.createBatchNotifications(ctx, filtered, actorID, &groupID, event, data); err != nil {
 		return err
 	}
 
@@ -512,7 +566,7 @@ func (s *notificationService) DispatchToGroup(ctx context.Context, groupID int64
 	s.publishWS(ctx, domain_ws.RelayMessage{
 		Event:      string(event),
 		TargetType: domain_ws.RelayTargetUsers,
-		TargetIDs:  recipientUserIDs,
+		TargetIDs:  filtered,
 		Channel:    fmt.Sprintf("group:%d", groupID),
 		SenderID:   senderID,
 	}, data)
