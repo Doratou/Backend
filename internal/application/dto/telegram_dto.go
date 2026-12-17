@@ -11,11 +11,12 @@ type TelegramIncomingActor struct {
 	LastName       string
 }
 
-// TelegramStartResponse contains the resolved account state for the /start command.
+// TelegramStartResponse contains the resolved account state for the /start and /link commands.
 type TelegramStartResponse struct {
-	IsLinked bool
-	UserID   int64
-	UserName string
+	IsLinked   bool
+	JustLinked bool
+	UserID     int64
+	UserName   string
 }
 
 // TelegramPingResponse reports Telegram Engine runtime health and active update mode.

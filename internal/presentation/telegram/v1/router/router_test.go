@@ -27,6 +27,10 @@ func (f *fakeBotService) GetStart(context.Context, dto.TelegramIncomingActor, st
 	return &dto.TelegramStartResponse{IsLinked: false}, nil
 }
 
+func (f *fakeBotService) LinkByCode(context.Context, dto.TelegramIncomingActor, string) (*dto.TelegramStartResponse, error) {
+	return &dto.TelegramStartResponse{IsLinked: false}, nil
+}
+
 func (f *fakeBotService) GetPing(_ context.Context, mode string) (*dto.TelegramPingResponse, error) {
 	return &dto.TelegramPingResponse{UpdateMode: mode, DatabaseOK: true, RedisOK: true}, nil
 }

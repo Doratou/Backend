@@ -18,6 +18,7 @@ import (
 type telegramBotService struct {
 	userRepo     domain_repo.UserRepository
 	deliveryRepo domain_cache.TelegramDeliveryRepository
+	linkRepo     domain_cache.TelegramLinkRepository
 	dbPing       func(context.Context) error
 }
 
@@ -25,16 +26,22 @@ type telegramBotService struct {
 func NewTelegramBotService(
 	userRepo domain_repo.UserRepository,
 	deliveryRepo domain_cache.TelegramDeliveryRepository,
+	linkRepo domain_cache.TelegramLinkRepository,
 	dbPing func(context.Context) error,
 ) adapter.TelegramBotService {
 	return &telegramBotService{
 		userRepo:     userRepo,
 		deliveryRepo: deliveryRepo,
+		linkRepo:     linkRepo,
 		dbPing:       dbPing,
 	}
 }
 
-func (s *telegramBotService) GetStart(ctx context.Context, actor dto.TelegramIncomingActor, _ string) (*dto.TelegramStartResponse, error) {
+func (s *telegramBotService) GetStart(ctx context.Context, actor dto.TelegramIncomingActor, args string) (*dto.TelegramStartResponse, error) {
+	if code := strings.TrimSpace(args); code != "" {
+		return s.LinkByCode(ctx, actor, code)
+	}
+
 	user, err := s.findLinkedUser(ctx, actor)
 	if err != nil {
 		return nil, err
@@ -48,6 +55,51 @@ func (s *telegramBotService) GetStart(ctx context.Context, actor dto.TelegramInc
 		IsLinked: true,
 		UserID:   user.ID,
 		UserName: user.Name,
+	}, nil
+}
+
+func (s *telegramBotService) LinkByCode(ctx context.Context, actor dto.TelegramIncomingActor, rawCode string) (*dto.TelegramStartResponse, error) {
+	code := strings.TrimSpace(rawCode)
+	if code == "" {
+		return nil, exception.ErrTelegramLinkCodeInvalid
+	}
+	if actor.TelegramUserID <= 0 || actor.ChatID == 0 {
+		return nil, exception.ErrBadRequest
+	}
+	if s.linkRepo == nil || s.userRepo == nil {
+		return nil, exception.Wrap(exception.ErrInternal, errors.New("telegram bot: link dependencies are not configured"))
+	}
+
+	targetUserID, err := s.linkRepo.ConsumeLinkCode(ctx, code)
+	if err != nil {
+		return nil, err
+	}
+
+	existingByTg, err := s.userRepo.FindByTelegramUserID(ctx, actor.TelegramUserID)
+	if err != nil && !errors.Is(err, exception.ErrUserNotFound) {
+		return nil, err
+	}
+	if err == nil && existingByTg != nil && existingByTg.ID != targetUserID {
+		return nil, exception.ErrTelegramAlreadyLinkedToOtherUser
+	}
+
+	targetUser, err := s.userRepo.FindByID(ctx, targetUserID)
+	if err != nil {
+		return nil, err
+	}
+	if targetUser.TelegramUserID != nil && *targetUser.TelegramUserID != actor.TelegramUserID {
+		return nil, exception.ErrUserAlreadyLinkedToOtherTelegram
+	}
+
+	if err := s.userRepo.UpdateTelegramIDs(ctx, targetUserID, actor.TelegramUserID, actor.ChatID); err != nil {
+		return nil, err
+	}
+
+	return &dto.TelegramStartResponse{
+		IsLinked:   true,
+		JustLinked: true,
+		UserID:     targetUser.ID,
+		UserName:   targetUser.Name,
 	}, nil
 }
 

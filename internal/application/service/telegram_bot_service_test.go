@@ -162,7 +162,7 @@ func TestTelegramBotService_StartAndProfile(t *testing.T) {
 		byTgUserID: map[int64]*entity.User{1001: linkedUser},
 		byTgChatID: map[int64]*entity.User{2002: linkedUser},
 	}
-	svc := NewTelegramBotService(userRepo, newStubTelegramDeliveryRepo(), nil)
+	svc := NewTelegramBotService(userRepo, newStubTelegramDeliveryRepo(), nil, nil)
 
 	// Linked by TelegramUserID
 	startLinked, err := svc.GetStart(ctx, dto.TelegramIncomingActor{TelegramUserID: 1001, ChatID: 9999}, "")
@@ -209,7 +209,7 @@ func TestTelegramBotService_PingAndCallbacks(t *testing.T) {
 	}
 	deliveryRepo := newStubTelegramDeliveryRepo()
 
-	svc := NewTelegramBotService(userRepo, deliveryRepo, func(context.Context) error { return nil })
+	svc := NewTelegramBotService(userRepo, deliveryRepo, nil, func(context.Context) error { return nil })
 
 	pingResp, err := svc.GetPing(ctx, "polling")
 	if err != nil {
@@ -221,7 +221,7 @@ func TestTelegramBotService_PingAndCallbacks(t *testing.T) {
 
 	// Unhealthy DB & Redis reported accurately without failing
 	deliveryRepo.pingErr = errors.New("redis down")
-	svcDown := NewTelegramBotService(userRepo, deliveryRepo, func(context.Context) error { return errors.New("db down") })
+	svcDown := NewTelegramBotService(userRepo, deliveryRepo, nil, func(context.Context) error { return errors.New("db down") })
 	pingDown, err := svcDown.GetPing(ctx, "webhook")
 	if err != nil {
 		t.Fatalf("GetPing(down) unexpected error: %v", err)

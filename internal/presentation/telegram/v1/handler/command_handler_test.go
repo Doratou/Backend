@@ -35,6 +35,11 @@ func (s *stubTelegramBotService) GetStart(_ context.Context, _ dto.TelegramIncom
 	return s.startResp, s.startErr
 }
 
+func (s *stubTelegramBotService) LinkByCode(_ context.Context, _ dto.TelegramIncomingActor, code string) (*dto.TelegramStartResponse, error) {
+	s.lastArgs = code
+	return s.startResp, s.startErr
+}
+
 func (s *stubTelegramBotService) GetPing(_ context.Context, updateMode string) (*dto.TelegramPingResponse, error) {
 	if s.pingResp != nil {
 		return s.pingResp, s.pingErr

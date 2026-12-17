@@ -149,6 +149,7 @@ func run() error {
 	// 4. Repositories, Application Services & Presentation Handlers
 	userRepo := postgresRepo.NewUserRepository(postgresDB)
 	deliveryRepo := redisRepo.NewTelegramDeliveryRepository(redisCache)
+	linkRepo := redisRepo.NewTelegramLinkRepository(redisCache)
 
 	dbPing := func(pingCtx context.Context) error {
 		if sqlDB == nil {
@@ -156,7 +157,7 @@ func run() error {
 		}
 		return sqlDB.PingContext(pingCtx)
 	}
-	tgBotService := service.NewTelegramBotService(userRepo, deliveryRepo, dbPing)
+	tgBotService := service.NewTelegramBotService(userRepo, deliveryRepo, linkRepo, dbPing)
 	cmdHandler := tgHandler.NewCommandHandler(tgBotService, tgCfg.UpdateMode, tgLogger)
 
 	// 5. Single Shared Telegram Bot Client (used by both update receiver and queue workers)
