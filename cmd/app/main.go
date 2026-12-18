@@ -417,6 +417,7 @@ func main() {
 	userHandler := handler.NewUserHandler(userService)
 	statisticsService := service.NewAdminStatisticsService(postgresRepo.NewAdminStatisticsRepository(postgresDB), redisRepo.NewAdminStatisticsCache(redisCache))
 	statisticsHandler := handler.NewAdminStatisticsHandler(statisticsService)
+	pricingHandler := handler.NewAdminPricingHandler(service.NewAdminPricingService(pricingRepo, tokenPriceRepo, readTrxManager, dbTrxManager))
 	authHandler := handler.NewAuthHandler(&cfg.Environment.OAuth, authService)
 	captchaHandler := handler.NewCaptchaHandler(captchaService)
 
@@ -446,6 +447,7 @@ func main() {
 		AuthHandler:            authHandler,
 		UserHandler:            userHandler,
 		AdminStatisticsHandler: statisticsHandler,
+		AdminPricingHandler:    pricingHandler,
 		CaptchaHandler:         captchaHandler,
 		AttachmentHandler:      attachmentHandler,
 		AdminReportHandler:     adminReportHandler,
