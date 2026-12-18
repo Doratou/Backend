@@ -29,13 +29,21 @@ docs {
   
   ## Description
   
-  Updates the singleton platform token price in Toman. When the price actually changes, broadcasts a `token.price_updated` event via Redis Pub/Sub to notify all active WebSocket sessions. See `WebSocket -> 02. Event Catalog & Payloads` for the exact WebSocket payload contract.
+  Updates the singleton platform token price in Toman. Active token package prices are recomputed from their stored quantities and discounts. Completed wallet and premium payment records retain their historical values. Preview proposed changes through Admin Pricing / Preview Pricing. When the price actually changes, broadcasts a `token.price_updated` event via Redis Pub/Sub to notify all active WebSocket sessions. See `WebSocket -> 02. Event Catalog & Payloads` for the exact WebSocket payload contract.
   
   ## Request
-  
+
+  Use the `ADMIN` access token as a Bearer token and `Content-Type: application/json`. No path parameters, query parameters, or additional headers are required. The body is a single object.
+
+  ```json
+  {
+    "price_toman": 12500
+  }
+  ```
+
   | Field | Type | Required | Description |
   | --- | --- | --- | --- |
-  | `price_toman` | `integer` | Yes | New token price in Toman (must be greater than 0) |
+  | `price_toman` | `integer` | Yes | New token price in Toman (positive whole amount, at most floor(MaxInt64/1000)) |
   
   ## Response
   
