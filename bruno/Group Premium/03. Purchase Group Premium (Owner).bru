@@ -179,7 +179,7 @@ docs {
   | `plan.settlement_deadline_at` | `RFC 3339 timestamp \| null` | Scheduled end of the payment window. Null before settlement starts. A group can close before this timestamp. |
   | `plan.active_members` | `integer` | Number of active group memberships at purchase time. |
   | `plan.member_limit` | `integer` | Maximum active memberships. Free groups have a limit of 100. Premium groups use the purchased limit. |
-  | `plan.storage_limit_bytes` | `integer` | Regular group capacity in bytes, including the 100 MiB base and any purchased storage. |
+  | `plan.storage_limit_bytes` | `integer` | Regular group capacity in bytes, including the group's original base allowance and any purchased storage. |
   | `plan.storage_used_bytes` | `integer` | Confirmed, non-deleted files in the regular storage pool, measured in bytes. |
   | `plan.settlement_receipt_limit_bytes` | `integer` | Capacity of the separate payment receipt pool in bytes. Zero before settlement starts. |
   | `plan.settlement_receipt_used_bytes` | `integer` | Confirmed, non-deleted files in the settlement receipt pool, measured in bytes. |
@@ -189,9 +189,9 @@ docs {
   | `plan.premium_started_at` | `RFC 3339 timestamp \| null` | Timestamp of the first recorded purchase. Null before the first purchase or when no purchase record is available. |
   | `plan.premium_total_days` | `integer` | Total days in the purchased period, including extensions. Zero if the period start is unavailable. |
   | `plan.premium_remaining_days` | `integer` | Whole days remaining, rounded up. Use group status and management flags before offering actions. |
-  | `plan.storage_base_bytes` | `integer` | Regular storage included with the group, 100 MiB in bytes. |
-  | `plan.storage_purchased_bytes` | `integer` | Purchased storage added to the 100 MiB base and retained in group history. |
-  | `plan.hamyar_uses_total` | `integer` | Initially granted uses plus all uses purchased for the plan. Zero before activation. |
+  | `plan.storage_base_bytes` | `integer` | Regular storage allocated at group creation, in bytes. The default is configurable by an admin. |
+  | `plan.storage_purchased_bytes` | `integer` | Purchased storage added to the group's original base and retained in group history. |
+  | `plan.hamyar_uses_total` | `integer` | Originally granted uses plus all uses purchased for the plan. Later changes to the initial allowance do not modify this amount. Zero before activation. |
   | `plan.can_use_hamyar` | `boolean` | True for the owner of an active premium group with uses remaining. |
 
   ### Fields of `wallet_transaction`
