@@ -146,7 +146,7 @@ docs {
   | `data.profile_completion.completed_steps` | `integer` | Completed steps from `0` to `6`. |
   | `data.profile_completion.total_steps` | `integer` | Required number of steps. Currently `6`. |
   | `data.profile_completion.progress_percent` | `integer` | Progress from `0` to `100` (`100 * completed_steps / total_steps`). |
-  | `data.profile_completion.reward_tokens` | `integer` | Reward amount in tokens. Currently `3`. |
+  | `data.profile_completion.reward_tokens` | `integer` | Current configured reward in tokens for an account that has yet to receive it, or the actual previously granted amount. |
   | `data.profile_completion.reward_granted` | `boolean` | True once the account has received the reward. Stays true if a step later becomes incomplete. |
 
   ### Profile completion steps
@@ -160,7 +160,7 @@ docs {
   | `telegram_connected` | `boolean` | The Telegram integration has stored a positive `telegram_user_id`. |
   | `card_number` | `boolean` | The user has stored a valid 16-digit bank card number (`card_visibility` does not affect eligibility). |
 
-  Once all six steps are complete, the backend credits 3 tokens once and records a `REWARD` transaction with `reward_code: PROFILE_COMPLETION`. Refresh the summary after a profile update has been saved or after the Telegram connection completes. Refresh transaction history to show the new reward entry.
+  Once all six steps are complete, the backend credits the configured reward (default 3 tokens) once and records a `REWARD` transaction with `reward_code: PROFILE_COMPLETION`. Refresh the summary after a profile update has been saved or after the Telegram connection completes. Refresh transaction history to show the new reward entry.
 
   ## Errors
 

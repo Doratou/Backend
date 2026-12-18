@@ -23,20 +23,20 @@ docs {
 
   ## Description
 
-  Returns the current base token price, preset packages, and allowed quantities for custom purchases. Fetch this before checkout and after a `409 WALLET_PRICE_CHANGED` response from Purchase Tokens. An active account is required.
+  Returns the current base token price, active packages configured by the administrator, and allowed quantities for custom purchases. Fetch this before checkout and after a `409 WALLET_PRICE_CHANGED` or `400 WALLET_INVALID_PURCHASE` response from Purchase Tokens. A removed, disabled or replaced package no longer appears in this list. An active account is required.
 
   ### Pricing rules
 
   Package totals are calculated as `ceil(base price × token quantity × (100 − discount) / 100)`. The backend rounds up to a whole toman. Custom quantities use the base price with a 0% discount. Choosing a custom quantity equal to a package's quantity still uses the custom rate.
 
-  At the initial base price of 1,000 toman, the 50-token package costs 44,000 toman after its 12% discount. A custom purchase of 50 tokens costs 50,000 toman. Display `packages[].amount_toman` for a package and `token_price_toman × token_amount` for a custom quantity.
+  With the initial catalog and a base price of 1,000 toman, the 50-token package costs 44,000 toman after its 12% discount. A custom purchase of 50 tokens costs 50,000 toman. Display `packages[].amount_toman` for a package and `token_price_toman × token_amount` for a custom quantity.
 
   ## Enum values
 
   | Field | Values | Meaning |
   | --- | --- | --- |
   | `currency` | `TOMAN` | All monetary values are whole toman. |
-  | `packages[].id` | `TOKEN_10`, `TOKEN_25`, `TOKEN_50`, `TOKEN_100` | Use the selected package ID as `package_id` in Purchase Tokens. |
+  | `packages[].id` | Opaque string | Use the returned ID as `package_id` in Purchase Tokens. Default IDs are TOKEN_10, TOKEN_25, TOKEN_50 and TOKEN_100. |
 
   ## Request
 
@@ -124,8 +124,8 @@ docs {
   | `data.packages[].id` | `string` | Case-sensitive ID used at checkout. |
   | `data.packages[].token_amount` | `integer` | Number of tokens included. |
   | `data.packages[].amount_toman` | `integer` | Total after package discount and whole-toman rounding. |
-  | `data.packages[].discount_percent` | `integer` | Package discount. Current values are `0`, `8`, `12`, and `20`. |
-  | `data.packages[].is_popular` | `boolean` | Display flag for the featured package. Currently true for `TOKEN_50`. |
+  | `data.packages[].discount_percent` | `integer` | Configured package discount in the range 0-99 percent. |
+  | `data.packages[].is_popular` | `boolean` | Display flag for the featured package. At most one active package is featured. |
 
   ## Errors
 
