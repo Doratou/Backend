@@ -10,10 +10,8 @@ import (
 
 const (
 	FreeGroupMemberLimit      = 100
-	GroupBaseStorageBytes     = 100 << 20
 	GroupStoragePurchaseBytes = 1 << 30
 	PremiumStorageStepMiB     = 100
-	InitialHamyarUses         = 4
 )
 
 type GroupPremiumQuote struct {

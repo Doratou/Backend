@@ -76,6 +76,7 @@ func main() {
 		financialReportRepo := postgresRepo.NewFinancialReportRepository(postgresDB)
 		walletRepo := postgresRepo.NewWalletRepository(postgresDB)
 		tokenPriceRepo := postgresRepo.NewTokenPriceRepository(postgresDB)
+		pricingRepo := postgresRepo.NewPricingRepository(postgresDB)
 		expenseRepo := postgresRepo.NewExpenseRepository(postgresDB)
 		groupPlanRepo := postgresRepo.NewGroupPlanRepository(postgresDB)
 		tripSuggestionRepo := postgresRepo.NewTripSuggestionRepository(postgresDB)
@@ -91,7 +92,7 @@ func main() {
 			ShutdownTimeout: ebCfg.ShutdownTimeout,
 		})
 
-		groupPlanService := service.NewGroupPlanService(groupPlanRepo, groupRepo, userRepo, walletRepo, tokenPriceRepo, expenseRepo, financialReportRepo, dbTrxManager, eventBus)
+		groupPlanService := service.NewGroupPlanService(groupPlanRepo, groupRepo, userRepo, walletRepo, tokenPriceRepo, pricingRepo, expenseRepo, financialReportRepo, dbTrxManager, eventBus)
 		weatherService := service.NewWeatherService(weatherInfra.NewCachedWeatherProvider(weatherInfra.NewOpenMeteoClient(), redisCache))
 		llmClient, aiModel, err := ai.NewClientFromEnv(cfg.Environment.AI, cfg.Environment.AvalAI, cfg.Environment.TokenRouter)
 		if err != nil {

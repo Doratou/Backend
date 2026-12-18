@@ -126,7 +126,7 @@ func (s *GalleryService) ListAlbums(ctx context.Context, userID, groupID int64, 
 		if err != nil {
 			return err
 		}
-		capacity := entity.GroupBaseStorageBytes + g.PremiumStorageBytes
+		capacity := g.BaseStorageBytes + g.PremiumStorageBytes
 		out = &dto.GalleryAlbumsResponse{GroupID: g.ID, ViewerMemberID: m.ID, IsFrozen: !g.IsActiveAt(time.Now()), CanCreateAlbum: g.IsActiveAt(time.Now()), Items: make([]dto.GalleryAlbumResponse, 0, len(albums)), Pagination: dto.GalleryPaginationResponse{Page: f.Offset/f.Limit + 1, Limit: f.Limit, Total: total}, Storage: dto.GalleryStorageResponse{LimitBytes: capacity, UsedBytes: usage.StorageUsedBytes, AvailableBytes: max(0, capacity-usage.StorageUsedBytes), MaxImageBytes: s.limits.Attachment.MaxGalleryImageSize, MaxVideoBytes: s.limits.Attachment.MaxGalleryVideoSize}}
 		for _, c := range counts {
 			out.Summary.AlbumCount++

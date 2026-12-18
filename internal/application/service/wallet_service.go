@@ -19,23 +19,9 @@ import (
 
 const (
 	walletCurrency        = "TOMAN"
-	walletCustomMinTokens = 1
-	walletCustomMaxTokens = 1000
+	walletCustomMinTokens = entity.WalletMinTokens
+	walletCustomMaxTokens = entity.WalletMaxTokens
 )
-
-type walletPackage struct {
-	id       string
-	tokens   int64
-	discount int64
-	popular  bool
-}
-
-var walletPackages = [...]walletPackage{
-	{id: "TOKEN_10", tokens: 10},
-	{id: "TOKEN_25", tokens: 25, discount: 8},
-	{id: "TOKEN_50", tokens: 50, discount: 12, popular: true},
-	{id: "TOKEN_100", tokens: 100, discount: 20},
-}
 
 type WalletServiceConfig struct {
 	MockRandomEnabled  bool
@@ -43,17 +29,18 @@ type WalletServiceConfig struct {
 }
 
 type walletService struct {
-	repo   domainDB.WalletRepository
-	users  domainDB.UserRepository
-	prices domainDB.TokenPriceRepository
-	write  database.TrxManager
-	read   database.TrxManager
-	random adapter.RandomGenerator
-	config WalletServiceConfig
+	repo    domainDB.WalletRepository
+	users   domainDB.UserRepository
+	prices  domainDB.TokenPriceRepository
+	pricing domainDB.PricingRepository
+	write   database.TrxManager
+	read    database.TrxManager
+	random  adapter.RandomGenerator
+	config  WalletServiceConfig
 }
 
-func NewWalletService(repo domainDB.WalletRepository, users domainDB.UserRepository, prices domainDB.TokenPriceRepository, write, read database.TrxManager, random adapter.RandomGenerator, config WalletServiceConfig) adapter.WalletService {
-	return &walletService{repo: repo, users: users, prices: prices, write: write, read: read, random: random, config: config}
+func NewWalletService(repo domainDB.WalletRepository, users domainDB.UserRepository, prices domainDB.TokenPriceRepository, pricing domainDB.PricingRepository, write, read database.TrxManager, random adapter.RandomGenerator, config WalletServiceConfig) adapter.WalletService {
+	return &walletService{repo: repo, users: users, prices: prices, pricing: pricing, write: write, read: read, random: random, config: config}
 }
 
 func (s *walletService) Summary(ctx context.Context, userID int64) (*dto.WalletSummaryResponse, error) {
@@ -133,34 +120,44 @@ func (s *walletService) Offers(ctx context.Context, userID int64) (*dto.WalletOf
 	if _, err := s.activeAccount(ctx, userID); err != nil {
 		return nil, err
 	}
-	price, err := s.availablePrice(ctx)
-	if err != nil {
-		return nil, err
-	}
-	packages := make([]dto.WalletPackageResponse, 0, len(walletPackages))
-	for _, pkg := range walletPackages {
-		packages = append(packages, dto.WalletPackageResponse{
-			ID: pkg.id, TokenAmount: pkg.tokens, AmountToman: walletAmount(price.PriceToman, pkg),
-			DiscountPercent: pkg.discount, IsPopular: pkg.popular,
-		})
-	}
-	return &dto.WalletOffersResponse{
-		Currency: walletCurrency, TokenPriceToman: price.PriceToman, PriceUpdatedAt: price.UpdatedAt,
-		CustomMinTokens: walletCustomMinTokens, CustomMaxTokens: walletCustomMaxTokens, Packages: packages,
-	}, nil
+	var response *dto.WalletOffersResponse
+	err := s.read.WithTransaction(ctx, func(tx context.Context) error {
+		price, err := s.availablePrice(tx)
+		if err != nil {
+			return err
+		}
+		catalog, err := s.pricing.ListPackages(tx)
+		if err != nil {
+			return err
+		}
+		packages := make([]dto.WalletPackageResponse, 0, len(catalog))
+		for _, pkg := range catalog {
+			if pkg.IsActive {
+				packages = append(packages, dto.WalletPackageResponse{
+					ID: pkg.ID, TokenAmount: pkg.TokenAmount, AmountToman: walletAmount(price.PriceToman, pkg),
+					DiscountPercent: pkg.DiscountPercent, IsPopular: pkg.IsPopular,
+				})
+			}
+		}
+		response = &dto.WalletOffersResponse{
+			Currency: walletCurrency, TokenPriceToman: price.PriceToman, PriceUpdatedAt: price.UpdatedAt,
+			CustomMinTokens: walletCustomMinTokens, CustomMaxTokens: walletCustomMaxTokens, Packages: packages,
+		}
+		return nil
+	})
+	return response, err
 }
 
 func (s *walletService) Purchase(ctx context.Context, userID int64, key string, request dto.WalletPurchaseRequest) (*dto.WalletTransactionResponse, bool, error) {
 	if userID <= 0 || len(key) == 0 || len(key) > 128 || strings.ContainsFunc(key, func(c rune) bool { return c < '!' || c > '~' }) {
 		return nil, false, exception.ErrBadRequest
 	}
-	pkg, err := walletPurchasePackage(request)
-	if err != nil {
-		return nil, false, err
+	if !validWalletPurchase(request) {
+		return nil, false, exception.ErrWalletInvalidPurchase
 	}
 	var transaction *entity.WalletTransaction
 	var created bool
-	err = s.write.WithTransaction(ctx, func(txCtx context.Context) error {
+	err := s.write.WithTransaction(ctx, func(txCtx context.Context) error {
 		account, err := s.repo.LockAccount(txCtx, userID)
 		if err != nil {
 			return err
@@ -173,12 +170,24 @@ func (s *walletService) Purchase(ctx context.Context, userID int64, key string, 
 			return err
 		}
 		if transaction != nil {
-			if !matchesWalletPurchase(transaction, pkg, request.ExpectedAmountToman) {
+			if !matchesWalletPurchase(transaction, request) {
 				return exception.ErrWalletIdempotencyConflict
 			}
 			return nil
 		}
 
+		var pkg entity.TokenPackage
+		if request.PackageID != nil {
+			if _, err := s.pricing.Settings(txCtx, true); err != nil {
+				return err
+			}
+			pkg, err = s.pricing.FindActivePackage(txCtx, *request.PackageID)
+			if err != nil {
+				return err
+			}
+		} else {
+			pkg.TokenAmount = *request.TokenAmount
+		}
 		transaction, err = s.createPurchase(txCtx, account, key, pkg, request.ExpectedAmountToman)
 		created = err == nil
 		return err
@@ -190,10 +199,7 @@ func (s *walletService) Purchase(ctx context.Context, userID int64, key string, 
 	return &response, created, nil
 }
 
-func (s *walletService) createPurchase(ctx context.Context, account *entity.User, key string, pkg walletPackage, expectedAmount *int64) (*entity.WalletTransaction, error) {
-	if pkg.id == "" && pkg.tokens > walletCustomMaxTokens {
-		return nil, exception.ErrWalletInvalidPurchase
-	}
+func (s *walletService) createPurchase(ctx context.Context, account *entity.User, key string, pkg entity.TokenPackage, expectedAmount *int64) (*entity.WalletTransaction, error) {
 	price, err := s.availablePrice(ctx)
 	if err != nil {
 		return nil, err
@@ -208,13 +214,13 @@ func (s *walletService) createPurchase(ctx context.Context, account *entity.User
 	}
 	transaction := &entity.WalletTransaction{
 		UserID: account.ID, Type: enum.WalletTransactionPurchase, Status: status,
-		Description: fmt.Sprintf("Purchase of %d tokens", pkg.tokens),
-		TokenAmount: pkg.tokens, BalanceAfter: account.Wallet, AmountToman: &amount,
-		BaseUnitPriceToman: &price.PriceToman, DiscountPercent: pkg.discount, IdempotencyKey: &key,
+		Description: fmt.Sprintf("Purchase of %d tokens", pkg.TokenAmount),
+		TokenAmount: pkg.TokenAmount, BalanceAfter: account.Wallet, AmountToman: &amount,
+		BaseUnitPriceToman: &price.PriceToman, DiscountPercent: pkg.DiscountPercent, IdempotencyKey: &key,
 		CreatedAt: time.Now().UTC().Truncate(time.Microsecond),
 	}
-	if pkg.id != "" {
-		transaction.PackageID = &pkg.id
+	if pkg.ID != "" {
+		transaction.PackageID = &pkg.ID
 	}
 	if delta := transaction.TokenDelta(); delta > 0 {
 		if account.Wallet > math.MaxInt64-delta {
@@ -305,43 +311,37 @@ func (s *walletService) availablePrice(ctx context.Context) (*entity.TokenPrice,
 	if err != nil {
 		return nil, err
 	}
-	if price.PriceToman <= 0 || price.PriceToman > math.MaxInt64/walletCustomMaxTokens {
+	if !validBaseTokenPrice(price.PriceToman) {
 		return nil, exception.ErrWalletPriceUnavailable
 	}
 	return price, nil
 }
 
-func walletPurchasePackage(request dto.WalletPurchaseRequest) (walletPackage, error) {
+func validWalletPurchase(request dto.WalletPurchaseRequest) bool {
 	if request.PackageID != nil && request.TokenAmount == nil {
-		for _, pkg := range walletPackages {
-			if pkg.id == *request.PackageID {
-				return pkg, nil
-			}
-		}
+		return len(*request.PackageID) > 0 && len(*request.PackageID) <= 32
 	}
-	if request.PackageID == nil && request.TokenAmount != nil && *request.TokenAmount >= walletCustomMinTokens {
-		return walletPackage{tokens: *request.TokenAmount}, nil
-	}
-	return walletPackage{}, exception.ErrWalletInvalidPurchase
+	return request.PackageID == nil && request.TokenAmount != nil &&
+		*request.TokenAmount >= walletCustomMinTokens && *request.TokenAmount <= walletCustomMaxTokens
 }
 
-func walletAmount(unitPrice int64, pkg walletPackage) int64 {
-	subtotal := unitPrice * pkg.tokens
-	percentage := 100 - pkg.discount
+func walletAmount(unitPrice int64, pkg entity.TokenPackage) int64 {
+	subtotal := unitPrice * pkg.TokenAmount
+	percentage := 100 - pkg.DiscountPercent
 	return subtotal/100*percentage + (subtotal%100*percentage+99)/100
 }
 
-func matchesWalletPurchase(transaction *entity.WalletTransaction, pkg walletPackage, expectedAmount *int64) bool {
-	if transaction.Type != enum.WalletTransactionPurchase || transaction.TokenAmount != pkg.tokens {
+func matchesWalletPurchase(transaction *entity.WalletTransaction, request dto.WalletPurchaseRequest) bool {
+	if transaction.Type != enum.WalletTransactionPurchase {
 		return false
 	}
-	if expectedAmount != nil && (transaction.AmountToman == nil || *transaction.AmountToman != *expectedAmount) {
+	if request.ExpectedAmountToman != nil && (transaction.AmountToman == nil || *transaction.AmountToman != *request.ExpectedAmountToman) {
 		return false
 	}
-	if transaction.PackageID == nil {
-		return pkg.id == ""
+	if request.PackageID != nil {
+		return transaction.PackageID != nil && *transaction.PackageID == *request.PackageID
 	}
-	return *transaction.PackageID == pkg.id
+	return transaction.PackageID == nil && request.TokenAmount != nil && transaction.TokenAmount == *request.TokenAmount
 }
 
 func walletTransactionResponse(transaction entity.WalletTransaction) dto.WalletTransactionResponse {

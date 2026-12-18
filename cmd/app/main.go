@@ -157,6 +157,7 @@ func main() {
 	luckyDrawRepo := postgresRepo.NewLuckyDrawRepository(postgresDB)
 	notificationRepo := postgresRepo.NewNotificationRepository(postgresDB)
 	tokenPriceRepo := postgresRepo.NewTokenPriceRepository(postgresDB)
+	pricingRepo := postgresRepo.NewPricingRepository(postgresDB)
 	walletRepo := postgresRepo.NewWalletRepository(postgresDB)
 	groupPlanRepo := postgresRepo.NewGroupPlanRepository(postgresDB)
 	tripSuggestionRepo := postgresRepo.NewTripSuggestionRepository(postgresDB)
@@ -270,7 +271,7 @@ func main() {
 		ShutdownTimeout: ebCfg.ShutdownTimeout,
 	})
 
-	groupPlanService := service.NewGroupPlanService(groupPlanRepo, groupRepo, userRepo, walletRepo, tokenPriceRepo, expenseRepo, financialReportRepo, dbTrxManager, eventBus)
+	groupPlanService := service.NewGroupPlanService(groupPlanRepo, groupRepo, userRepo, walletRepo, tokenPriceRepo, pricingRepo, expenseRepo, financialReportRepo, dbTrxManager, eventBus)
 	attachmentService := service.NewAttachmentService(
 		attachmentRepo,
 		groupRepo,
@@ -308,7 +309,7 @@ func main() {
 	expenseService := service.NewExpenseService(expenseRepo, userRepo, dbTrxManager, attachmentService)
 	readTrxManager := database.NewReadSnapshotTrxManager(postgresDB)
 	walletCfg := cfg.Environment.Wallet
-	walletService := service.NewWalletService(walletRepo, userRepo, tokenPriceRepo, dbTrxManager, readTrxManager, randomInfra.NewCryptoGenerator(), service.WalletServiceConfig{
+	walletService := service.NewWalletService(walletRepo, userRepo, tokenPriceRepo, pricingRepo, dbTrxManager, readTrxManager, randomInfra.NewCryptoGenerator(), service.WalletServiceConfig{
 		MockRandomEnabled: walletCfg.MockRandomEnabled, MockSuccessPercent: walletCfg.MockSuccessPercent,
 	})
 	financialReportService := service.NewFinancialReportService(financialReportRepo, userRepo, readTrxManager, attachmentService, groupPlanRepo, friendshipRepo)

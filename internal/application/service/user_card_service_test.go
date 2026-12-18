@@ -438,7 +438,7 @@ func TestWalletService_ProfileCompletionSixSteps(t *testing.T) {
 			RewardGranted:     false,
 		},
 	}
-	svc := NewWalletService(walletRepo, users, mockTokenPriceCardRepo{}, &pubTestTrxManager{}, &pubTestTrxManager{}, nil, WalletServiceConfig{})
+	svc := NewWalletService(walletRepo, users, mockTokenPriceCardRepo{}, nil, &pubTestTrxManager{}, &pubTestTrxManager{}, nil, WalletServiceConfig{})
 
 	summary, err := svc.Summary(ctx, 1)
 	if err != nil {
