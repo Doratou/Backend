@@ -222,9 +222,9 @@ SELECT (SELECT COALESCE(sum(wallet), 0)::bigint FROM users WHERE deleted_at IS N
  WHERE q.is_initial AND w.type = 'SPEND' AND w.status = 'SUCCEEDED'`
 
 const adminBestSellingPackage = `
-SELECT package_id, max(token_amount) AS token_amount, count(*) AS sales FROM wallet_transactions
+SELECT package_id, token_amount, count(*) AS sales FROM wallet_transactions
  WHERE type = 'PURCHASE' AND status = 'SUCCEEDED' AND package_id IS NOT NULL
- GROUP BY package_id ORDER BY sales DESC, package_id LIMIT 1`
+ GROUP BY package_id, token_amount ORDER BY sales DESC, package_id, token_amount LIMIT 1`
 
 const adminReportOverview = `
 SELECT count(*) FILTER (WHERE status IN ('PENDING','UNDER_REVIEW')) AS open,
