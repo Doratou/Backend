@@ -31,7 +31,11 @@ docs {
 
   ## Description
 
-  Dispatches a one-time verification code (OTP) via SMS to the specified mobile phone number. The backend automatically determines the channel from the identifier. Protected by CaptchaGuard when captcha is enabled.
+  Generates an OTP, stores it in Redis and queues delivery through the existing RabbitMQ SMS queue. The SMS worker submits the same code to Ferzz. The channel is inferred from `identifier`: an identifier containing `@` selects email; otherwise it selects phone.
+
+  A successful response means the code was stored and queued. It does not confirm delivery to the handset. Ferzz delivery failures happen asynchronously and are visible in worker logs and the provider panel. Do not send the provider access token from the frontend or store it in this collection.
+
+  The API and SMS worker must both have `FERZZ_ACCESS_TOKEN` configured and use the same Redis database. RabbitMQ and the SMS worker must be running. No mock SMS sender is used. Email delivery is controlled separately by its existing settings.
 
   ## Request
 
@@ -39,30 +43,88 @@ docs {
 
   | Field | Type | Required | Description |
   | --- | --- | --- | --- |
-  | `X-Captcha-ID` | `string` | Conditional | Captcha challenge ID (required when `CAPTCHA_ENABLED=true`) |
-  | `X-Captcha-Code` | `string` | Conditional | Solved captcha answer (required when `CAPTCHA_ENABLED=true`) |
+  | `Content-Type` | `string` | Yes | `application/json`. |
+  | `X-Captcha-ID` | `string` | Conditional | Captcha challenge ID when `CAPTCHA_ENABLED=true`. |
+  | `X-Captcha-Code` | `string` | Conditional | Matching captcha answer when captcha is enabled. |
+
+  Existing global PoW/rate-limiter middleware may also challenge or reject requests. See the Rate Limiter (PoW) folder for its flow.
 
   ### Body
 
   | Field | Type | Required | Description |
   | --- | --- | --- | --- |
-  | `identifier` | `string` | Yes | Target mobile phone number |
+  | `identifier` | `string` | Yes | Mobile phone number. Iranian examples: `09123456789`, `989123456789`, `+989123456789`, `00989123456789`. International numbers must include their country code. Persian/Arabic digits are supported. |
+
+  ```json
+  {
+    "identifier": "09123456789"
+  }
+  ```
+
+  `seedUserPhone` in the executable request must be replaced with a phone number you control for a live test. The SMS gateway receives country-code-prefixed digits without `+` or `00`; existing account phone numbers and Redis identifiers are not rewritten. Use the same original `identifier` when verifying and registering/logging in.
 
   ## Response
 
   **`200 OK`**
+
   ```json
   {
     "success": true,
     "data": {
       "expires_in_seconds": 180,
-      "message": "verification code sent to 09120000001"
+      "message": "verification code sent to 09123456789"
     }
   }
   ```
 
+  | Field | Type | Meaning |
+  | --- | --- | --- |
+  | `success` | `boolean` | Whether the API completed the operation. |
+  | `data.expires_in_seconds` | `integer` | OTP validity from `OTP_TTL`, in seconds; default 180. The validity starts when the API stores the code, not when the SMS arrives. |
+  | `data.message` | `string` | Existing confirmation message containing the original identifier. Neither OTP nor provider token is returned. |
+
+  ## Verify the received code
+
+  Send the SMS code to `POST /api/v1/auth/otp/verify` using the exact same identifier:
+
+  ```json
+  {
+    "identifier": "09123456789",
+    "code": "12345"
+  }
+  ```
+
+  Codes are strings and can contain leading zeroes. The default length is five digits; SMS configuration must stay within the existing verify endpoint's 4-8 digit limit. Verification consumes the code and opens the existing verified session (default 15 minutes). Use Verify OTP's documentation for the full verification response and errors.
+
+  A resend replaces the stored code. The worker skips queued/retried messages whose code is no longer current, has expired or was consumed. Retrying an accepted send request can generate another SMS; this endpoint has no idempotency key.
+
   ## Errors
 
-  * `400 Bad Request` — Invalid phone number or missing captcha headers
-  * `429 Too Many Requests` — Rate limit exceeded
+  | HTTP | `code` | `error` / condition |
+  | --- | --- | --- |
+  | 400 | `BAD_REQUEST` | `bad request payload or parameters` - missing identifier or invalid phone syntax. |
+  | 400 | `CAPTCHA_REQUIRED` | `captcha headers X-Captcha-ID and X-Captcha-Code are required` - when captcha is enabled. |
+  | 400 | `CAPTCHA_INVALID` | `captcha verification failed`. |
+  | 404 | `CAPTCHA_NOT_FOUND` | `captcha not found or expired`. |
+  | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` - SMS is unconfigured, OTP length is incompatible, Redis fails or queue publishing fails. |
+
+  ```json
+  {
+    "success": false,
+    "code": "BAD_REQUEST",
+    "error": "bad request payload or parameters"
+  }
+  ```
+
+  Ferzz's own invalid-key, no-credit, cooldown and outage responses are handled by the worker; they are not returned retroactively to a request that was already queued. Permanent failures use the broker's rejection/dead-letter handling; transient failures use its configured retry policy while the code remains valid.
+
+  ## Manual test
+
+  1. Set the real provider key only in the API and SMS worker environments, then restart both.
+  2. Run the existing dependencies and `go run ./cmd/worker/sms` (or `make workers`).
+  3. Set `seedUserPhone` to your own number. Supply valid captcha headers if enabled.
+  4. Send this request, receive the SMS and enter its code in Verify OTP with the same phone identifier (replace that request's email example).
+  5. Verify once successfully. Reusing the consumed code must fail. Sending a new OTP makes an older code invalid.
+
+  If no SMS arrives, inspect SMS worker configuration/logs and Ferzz delivery reports. A `200` from this API alone is not delivery confirmation.
 }

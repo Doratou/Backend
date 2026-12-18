@@ -17,6 +17,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/exception"
 	"github.com/Doratou/Backend/internal/domain/repository/cache"
 	redisInfra "github.com/Doratou/Backend/internal/infrastructure/redis"
+	"github.com/Doratou/Backend/pkg/phone"
 	"github.com/Doratou/Backend/pkg/random"
 	mail "github.com/Doratou/Backend/pkg/wneessen-go-mail"
 )
@@ -27,6 +28,7 @@ type OTPServiceConfig struct {
 	Digits               int
 	EmailDeliveryEnabled bool
 	EmailDeliveryMode    string
+	SMSConfigured        bool
 }
 
 type otpService struct {
@@ -88,6 +90,18 @@ func (s *otpService) SendOTP(ctx context.Context, identifier string, otpType enu
 		address, err := netmail.ParseAddress(identifier)
 		if err != nil || address.Address != identifier {
 			return nil, exception.ErrBadRequest
+		}
+	}
+	if otpType == enum.OTPTypePhone {
+		if _, err := phone.NormalizeMobile(identifier); err != nil {
+			return nil, exception.ErrBadRequest
+		}
+		if !s.cfg.SMSConfigured || s.brokerPub == nil {
+			return nil, exception.Wrap(exception.ErrInternal, fmt.Errorf("SMS delivery requires FERZZ_ACCESS_TOKEN and a broker publisher"))
+		}
+		// VerifyOTP's existing HTTP contract accepts codes of 4 through 8 digits.
+		if s.cfg.Digits < 4 || s.cfg.Digits > 8 {
+			return nil, exception.Wrap(exception.ErrInternal, fmt.Errorf("SMS OTP_DIGITS must be between 4 and 8"))
 		}
 	}
 	if otpType == enum.OTPTypeEmail && s.cfg.EmailDeliveryEnabled {
@@ -162,8 +176,6 @@ func (s *otpService) SendOTP(ctx context.Context, identifier string, otpType enu
 			); err != nil {
 				log.Printf("failed to publish OTP sms to rabbitmq: %v", err)
 				return nil, exception.Wrap(exception.ErrInternal, err)
-			} else {
-				// use syncSmsSender
 			}
 		}
 	} else {
