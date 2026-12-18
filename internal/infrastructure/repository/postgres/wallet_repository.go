@@ -101,12 +101,13 @@ func (r *walletRepository) Totals(ctx context.Context, userID int64) (domainDB.W
 func (r *walletRepository) ProfileCompletion(ctx context.Context, userID int64) (entity.ProfileCompletion, error) {
 	var completion entity.ProfileCompletion
 	result := r.getDB(ctx).Raw(`
-		SELECT steps.*, EXISTS (
-			SELECT 1 FROM wallet_transactions
-			WHERE user_id = account.id AND type = ? AND idempotency_key = ?
-		) AS reward_granted
+		SELECT steps.full_name, steps.profile_photo, steps.verified_email, steps.verified_phone,
+			steps.telegram_connected, steps.card_number,
+			COALESCE(reward.token_amount, steps.reward_tokens) AS reward_tokens,
+			(reward.id IS NOT NULL) AS reward_granted
 		FROM users AS account
 		CROSS JOIN LATERAL profile_completion_steps(account) AS steps
+		LEFT JOIN wallet_transactions reward ON reward.user_id = account.id AND reward.type = ? AND reward.idempotency_key = ?
 		WHERE account.id = ? AND account.deleted_at IS NULL`,
 		enum.WalletTransactionReward, entity.ProfileCompletionRewardKey, userID).Scan(&completion)
 	if result.Error != nil {
