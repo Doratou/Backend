@@ -57,6 +57,9 @@ run_migrate() {
   port="$(env_get PDB_PORT 5432)"
   ssl="$(env_get PDB_SSL_MODE disable)"
   url="postgres://${user}:${pass}@${host}:${port}/${name}?sslmode=${ssl}"
+  if [ "${1:-}" = "reset" ]; then
+    url+="&doratou.full_reset=on"
+  fi
   goose "${flags[@]}" postgres "$url" "$@"
 }
 

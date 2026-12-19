@@ -1,4 +1,4 @@
-.PHONY: up down run stop migrate-up migrate-down db-reset workers telegram
+.PHONY: up down run stop migrate-up migrate-down migrate-reset db-reset workers telegram
 
 # Pick the script folder that matches the OS.
 #   Windows     -> scripts/windows/<target>.ps1
