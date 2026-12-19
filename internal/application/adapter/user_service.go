@@ -19,6 +19,7 @@ type UserService interface {
 	RegenerateFriendCode(ctx context.Context, userID int64) (*dto.UserResponse, error)
 
 	// Admin operations
+	BlockAccount(ctx context.Context, adminID, targetID int64) (*dto.BlockAccountResponse, error)
 	ActivateUserStatus(ctx context.Context, userID int64) (*dto.UserResponse, error)
 	AdminListUsers(ctx context.Context, filter dto.AdminUserFilterRequest, page, limit, offset int) (*dto.PaginatedResponse[dto.UserResponse], error)
 	AdminGetUserByID(ctx context.Context, targetUserID int64) (*dto.UserResponse, error)

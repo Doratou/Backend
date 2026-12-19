@@ -1,0 +1,14 @@
+meta {
+  name: Admin Statistics
+  seq: 27
+}
+
+docs {
+  # Admin Statistics
+
+  Sign in as a system `ADMIN` and use the access token saved by Auth. The three statistics requests are read-only. For the calendar controls on the dashboard, reload Performance only. Overview and Rankings are independent of the selected period.
+
+  Responses include `data.calculated_at` in UTC and `data.statistics` with the requested results. Snapshots are cached for five minutes. Under concurrent refresh or temporary query failure, a previous snapshot can be served for up to 30 minutes from calculation. Read `calculated_at` to show when the numbers were generated. Each section refreshes independently.
+
+  Apply the migrations before serving the new requests. The successful-login count starts collecting from this version. Demo accounts and transactions are included.
+}

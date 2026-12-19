@@ -94,6 +94,17 @@ func (s *userService) UpdateProfile(ctx context.Context, userID int64, req dto.U
 	return s.GetMe(ctx, userID)
 }
 
+func (s *userService) BlockAccount(ctx context.Context, adminID, targetID int64) (*dto.BlockAccountResponse, error) {
+	if adminID == targetID {
+		return nil, exception.ErrAdminSelfBlock
+	}
+	user, err := s.userRepo.BlockAccount(ctx, targetID)
+	if err != nil {
+		return nil, err
+	}
+	return &dto.BlockAccountResponse{UserResponse: dto.ToUserResponse(user), BlockedAt: user.BlockedAt}, nil
+}
+
 func (s *userService) ActivateUserStatus(ctx context.Context, userID int64) (*dto.UserResponse, error) {
 	if err := s.userRepo.UpdateStatus(ctx, userID, enum.UserStatusActive); err != nil {
 		return nil, err
@@ -205,6 +216,7 @@ func (s *userService) DeleteAccount(ctx context.Context, userID int64, tokenStri
 		return err
 	}
 
+	claims, tokenErr := s.jwtMaker.VerifyToken(ctx, tokenString)
 	_ = s.userRepo.UpdateStatus(ctx, userID, enum.UserStatusInactive)
 
 	if err := s.userRepo.DeleteByID(ctx, userID); err != nil {
@@ -214,8 +226,7 @@ func (s *userService) DeleteAccount(ctx context.Context, userID int64, tokenStri
 	userIDStr := strconv.FormatInt(userID, 10)
 	_ = s.tokenRepo.DeleteUserRefreshSessions(ctx, userIDStr)
 
-	claims, err := s.jwtMaker.VerifyToken(tokenString)
-	if err == nil && claims != nil {
+	if tokenErr == nil && claims != nil {
 		remaining := time.Until(claims.ExpiresAt.Time)
 		if remaining > 0 {
 			_ = s.tokenRepo.BlacklistAccessToken(ctx, claims.ID, remaining)

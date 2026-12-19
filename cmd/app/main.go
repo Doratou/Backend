@@ -164,6 +164,7 @@ func main() {
 	luckyDrawRepo := postgresRepo.NewLuckyDrawRepository(postgresDB)
 	notificationRepo := postgresRepo.NewNotificationRepository(postgresDB)
 	tokenPriceRepo := postgresRepo.NewTokenPriceRepository(postgresDB)
+	pricingRepo := postgresRepo.NewPricingRepository(postgresDB)
 	walletRepo := postgresRepo.NewWalletRepository(postgresDB)
 	groupPlanRepo := postgresRepo.NewGroupPlanRepository(postgresDB)
 	tripSuggestionRepo := postgresRepo.NewTripSuggestionRepository(postgresDB)
@@ -177,7 +178,7 @@ func main() {
 	// 6. Crypto & Security Utilities
 	passwordHasher := hasher.NewBcryptHasher()
 	captchaMan := captcha.NewDigitCaptcha(nil)
-	jwtMaker, err := jwt.NewJWTMaker(cfg.Environment.JWT.SecretKey)
+	jwtMaker, err := jwt.NewJWTMaker(cfg.Environment.JWT.SecretKey, userRepo)
 	if err != nil {
 		log.Fatalf("failed to initialize JWT maker: %v", err)
 	}
@@ -278,7 +279,7 @@ func main() {
 		ShutdownTimeout: ebCfg.ShutdownTimeout,
 	})
 
-	groupPlanService := service.NewGroupPlanService(groupPlanRepo, groupRepo, userRepo, walletRepo, tokenPriceRepo, expenseRepo, financialReportRepo, dbTrxManager, eventBus)
+	groupPlanService := service.NewGroupPlanService(groupPlanRepo, groupRepo, userRepo, walletRepo, tokenPriceRepo, pricingRepo, expenseRepo, financialReportRepo, dbTrxManager, eventBus)
 	attachmentService := service.NewAttachmentService(
 		attachmentRepo,
 		groupRepo,
@@ -316,7 +317,7 @@ func main() {
 	expenseService := service.NewExpenseService(expenseRepo, userRepo, dbTrxManager, attachmentService)
 	readTrxManager := database.NewReadSnapshotTrxManager(postgresDB)
 	walletCfg := cfg.Environment.Wallet
-	walletService := service.NewWalletService(walletRepo, userRepo, tokenPriceRepo, dbTrxManager, readTrxManager, randomInfra.NewCryptoGenerator(), service.WalletServiceConfig{
+	walletService := service.NewWalletService(walletRepo, userRepo, tokenPriceRepo, pricingRepo, dbTrxManager, readTrxManager, randomInfra.NewCryptoGenerator(), service.WalletServiceConfig{
 		MockRandomEnabled: walletCfg.MockRandomEnabled, MockSuccessPercent: walletCfg.MockSuccessPercent,
 	})
 	financialReportService := service.NewFinancialReportService(financialReportRepo, userRepo, readTrxManager, attachmentService, groupPlanRepo, friendshipRepo)
@@ -422,6 +423,9 @@ func main() {
 
 	// 8. Presentation Handlers & Routers
 	userHandler := handler.NewUserHandler(userService)
+	statisticsService := service.NewAdminStatisticsService(postgresRepo.NewAdminStatisticsRepository(postgresDB), redisRepo.NewAdminStatisticsCache(redisCache))
+	statisticsHandler := handler.NewAdminStatisticsHandler(statisticsService)
+	pricingHandler := handler.NewAdminPricingHandler(service.NewAdminPricingService(pricingRepo, tokenPriceRepo, readTrxManager, dbTrxManager))
 	authHandler := handler.NewAuthHandler(&cfg.Environment.OAuth, authService)
 	captchaHandler := handler.NewCaptchaHandler(captchaService)
 
@@ -454,6 +458,8 @@ func main() {
 	engine := router.New(router.Dependencies{
 		AuthHandler:                authHandler,
 		UserHandler:                userHandler,
+		AdminStatisticsHandler:     statisticsHandler,
+		AdminPricingHandler:        pricingHandler,
 		CaptchaHandler:             captchaHandler,
 		AttachmentHandler:          attachmentHandler,
 		AdminReportHandler:         adminReportHandler,

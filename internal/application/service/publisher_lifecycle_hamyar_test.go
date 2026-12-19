@@ -54,7 +54,7 @@ func TestPublishers_AllRegistrationsValidateWithNotificationSubscribers(t *testi
 	_ = NewGroupService(nil, nil, nil, nil, nil, appBus)
 	_ = NewInviteService(nil, nil, nil, nil, mockHasher{}, "", 0, appBus)
 	_ = NewTokenPriceService(nil, appBus)
-	_ = NewGroupPlanService(nil, nil, nil, nil, nil, nil, nil, nil, appBus)
+	_ = NewGroupPlanService(nil, nil, nil, nil, nil, nil, nil, nil, nil, appBus)
 	_ = NewTripSuggestionService(nil, nil, nil, nil, "model", nil, nil, nil, appBus)
 	_ = NewNotificationService(nil, nil, nil, nil, NotificationServiceConfig{EventPublisher: appBus})
 
@@ -160,7 +160,7 @@ func TestGroupPlanService_SendGroupReminders_PostCommitAndRollback(t *testing.T)
 	bus := newSyncBus()
 
 	var captured []capturedPubEvent
-	plans := NewGroupPlanService(planRepo, groups, &pubTestUserRepo{}, nil, nil, nil, balances, trx, bus)
+	plans := NewGroupPlanService(planRepo, groups, &pubTestUserRepo{}, nil, nil, nil, nil, balances, trx, bus)
 	subscribeCaptured[event.SettlementDebtReminderDue](t, bus, trx, &captured)
 	subscribeCaptured[event.SettlementReviewReminderDue](t, bus, trx, &captured)
 	if err := bus.Validate(); err != nil {
@@ -267,7 +267,7 @@ func TestTripSuggestionService_ProcessTripSuggestion_CompletedAndFailed(t *testi
 
 	trx := &pubTestTrxManager{}
 	bus := newSyncBus()
-	plans := NewGroupPlanService(planRepo, activeGroupRepo{groups}, users, nil, nil, nil, nil, trx, bus)
+	plans := NewGroupPlanService(planRepo, activeGroupRepo{groups}, users, nil, nil, nil, nil, nil, trx, bus)
 
 	tripRepo := &mockTripRepo{
 		suggestion: &entity.TripSuggestion{

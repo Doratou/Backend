@@ -17,6 +17,8 @@ type Dependencies struct {
 	AttachmentHandler          *handler.AttachmentHandler
 	AuthHandler                *handler.AuthHandler
 	UserHandler                *handler.UserHandler
+	AdminStatisticsHandler     *handler.AdminStatisticsHandler
+	AdminPricingHandler        *handler.AdminPricingHandler
 	CaptchaHandler             *handler.CaptchaHandler
 	AdminReportHandler         *handler.AdminReportHandler
 	FriendshipHandler          *handler.FriendshipHandler
@@ -98,6 +100,10 @@ func New(deps Dependencies) *gin.Engine {
 			tg.DELETE("", deps.TelegramAccountLinkHandler.UnlinkTelegram)
 		}
 	}
+	if deps.AdminStatisticsHandler != nil {
+		registerAdminStatisticsRoutes(v1, deps.AdminStatisticsHandler, authMiddleware)
+	}
+	registerAdminPricingRoutes(v1, deps.AdminPricingHandler, authMiddleware)
 	RegisterCaptchaRoutes(v1, deps.CaptchaHandler)
 	RegisterAttachmentRoutes(v1, deps.AttachmentHandler, authMiddleware, optionalAuthMiddleware)
 	RegisterAdminReportRoutes(v1, deps.AdminReportHandler, authMiddleware)

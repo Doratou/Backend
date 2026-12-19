@@ -1,0 +1,209 @@
+meta {
+  name: 03. Get Rankings
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/v1/admin/statistics/rankings
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  # Get Rankings
+
+  - **Method** `GET`
+  - **Endpoint** `/api/v1/admin/statistics/rankings`
+  - **Auth** Bearer access token with system role `ADMIN`
+
+  ## Description
+
+  Returns the dashboard?s five independent top-five lists. Token purchases and premium spend are all-time figures. Member counts and storage are current at calculation time. Longest trips use completed Hamyar plans. Results are ordered by `value` descending and then `id` ascending for ties. Overview and Performance can be loaded independently.
+
+  ## Request
+
+  ### Headers
+
+  | Field | Type | Required | Description |
+  | --- | --- | --- | --- |
+  | `Authorization` | `string` | Yes | Bearer access token (`Bearer <token>`). Bruno uses `{{token}}`. |
+
+  ### Path parameters
+
+  None.
+
+  ### Query parameters
+
+  None.
+
+  ### Body
+
+  Send an empty body.
+
+  ### Example
+
+  ```http
+  GET /api/v1/admin/statistics/rankings
+  Authorization: Bearer <access-token>
+  ```
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "calculated_at": "2026-12-17T20:30:00Z",
+      "statistics": {
+        "token_buyers": [
+          {
+            "id": 30,
+            "name": "Sara Ahmadi",
+            "value": 420
+          },
+          {
+            "id": 31,
+            "name": "Ali Rezaei",
+            "value": 350
+          },
+          {
+            "id": 36,
+            "name": "Reza Mousavi",
+            "value": 350
+          }
+        ],
+        "group_sizes": [
+          {
+            "id": 10,
+            "name": "Northern trip",
+            "value": 13
+          },
+          {
+            "id": 18,
+            "name": "Desert weekend",
+            "value": 9
+          }
+        ],
+        "premium_spend": [
+          {
+            "id": 10,
+            "name": "Northern trip",
+            "value": 240
+          }
+        ],
+        "group_storage": [
+          {
+            "id": 10,
+            "name": "Northern trip",
+            "value": 713031680
+          },
+          {
+            "id": 18,
+            "name": "Desert weekend",
+            "value": 534773760
+          }
+        ],
+        "longest_trips": [
+          {
+            "id": 18,
+            "name": "Desert weekend",
+            "value": 21
+          },
+          {
+            "id": 10,
+            "name": "Northern trip",
+            "value": 14
+          }
+        ]
+      }
+    }
+  }
+  ```
+
+  ### Response fields
+
+  | Field | Type | Meaning |
+  | --- | --- | --- |
+  | `success` | `boolean` | True for a successful response. |
+  | `data` | `object` | The snapshot envelope. |
+  | `data.calculated_at` | `RFC 3339 timestamp` | UTC snapshot time. Cached responses retain this timestamp. |
+  | `data.statistics` | `object` | The metrics for this request. All field paths below are relative to this object. |
+
+  | Field | Type | Meaning |
+  | --- | --- | --- |
+  | `token_buyers` | `array` | Non-deleted users ranked by total tokens acquired through successful purchases over their lifetime. |
+  | `group_sizes` | `array` | Non-deleted groups ranked by current memberships that are active and have no departure timestamp. Groups with no qualifying members are absent. |
+  | `premium_spend` | `array` | Non-deleted groups ranked by the total tokens spent on successful premium purchases and renewals. |
+  | `group_storage` | `array` | Non-deleted groups ranked by current bytes in their non-deleted attachments. Groups with zero recorded bytes are absent. |
+  | `longest_trips` | `array` | Non-deleted groups ranked by their longest completed, non-deleted Hamyar trip plan. One row per group. |
+
+  ### Ranking row fields
+
+  | Field | Type | Meaning |
+  | --- | --- | --- |
+  | `id` | `integer` | Global user ID in `token_buyers`. Group ID in the other four lists. |
+  | `name` | `string` | Current account name in `token_buyers`. Current group title in the other four lists. |
+  | `value` | `integer` | Ranking metric in the unit shown below. |
+
+  | Ranking | Unit | Calculation |
+  | --- | --- | --- |
+  | `token_buyers` | Tokens | Sum of quantities across wallet transactions with type `PURCHASE` and status `SUCCEEDED`. |
+  | `group_sizes` | Members | Count of current active memberships with no departure timestamp. |
+  | `premium_spend` | Tokens | Sum of successful `SPEND` transactions linked to premium purchases. |
+  | `group_storage` | Bytes | Sum of current non-deleted attachment sizes for the group. |
+  | `longest_trips` | Days | Maximum `end_date - start_date + 1` among `COMPLETED` plans for the group. A one-day plan contributes 1. |
+
+  ### Frontend display and empty results
+
+  Use the order provided by the API to number the rows. A list can have fewer than five entries and is an empty array when nobody qualifies. Format bytes as the storage unit shown in the design. Demo records are included in the applicable rankings.
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "calculated_at": "2026-12-17T20:30:00Z",
+      "statistics": {
+        "token_buyers": [],
+        "group_sizes": [],
+        "premium_spend": [],
+        "group_storage": [],
+        "longest_trips": []
+      }
+    }
+  }
+  ```
+
+  ### Cache and retries
+
+  Responses served by the handler include `Cache-Control: no-store`. The server reuses a Redis snapshot for five minutes. It can return a cached result up to 30 minutes old during a concurrent refresh or if a refresh fails. Read `data.calculated_at` for the result?s age. If the server cannot provide a snapshot, it returns `503` with `Retry-After: 5`.
+
+  ## Errors
+
+  | HTTP | code | error | When it happens |
+  | --- | --- | --- | --- |
+  | 401 | `MISSING_TOKEN` | authorization token is missing | The Authorization header is absent or does not use a valid Bearer format. |
+  | 401 | `TOKEN_INVALID` | authorization token is invalid | The JWT is invalid or a refresh token was passed as an access token. |
+  | 401 | `TOKEN_EXPIRED` | authorization token has expired | The access token has expired. Refresh the session or sign in again. |
+  | 401 | `TOKEN_REVOKED` | authorization token has been revoked | The session was revoked, the token predates a block, or the caller account was deleted. |
+  | 403 | `USER_INACTIVE` | user account is deactivated | The caller account is inactive. |
+  | 403 | `FORBIDDEN_ROLE` | you do not have permission to access this resource | The caller lacks the system ADMIN role. |
+  | 500 | `INTERNAL_SERVER_ERROR` | an internal server error occurred | Account or token verification could not complete because an authentication dependency failed. |
+  | 503 | `ADMIN_STATISTICS_UNAVAILABLE` | statistics are temporarily unavailable, please retry | The backend could not serve a usable snapshot. This can happen during a concurrent first calculation or when Redis or the statistics query fails. |
+
+  ### `401 TOKEN_EXPIRED` example
+
+  ```json
+  {
+    "success": false,
+    "code": "TOKEN_EXPIRED",
+    "error": "authorization token has expired"
+  }
+  ```
+}

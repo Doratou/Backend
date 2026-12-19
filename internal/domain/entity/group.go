@@ -18,6 +18,8 @@ type Group struct {
 	IsPremium                   bool             `gorm:"column:is_premium;not null;default:false" json:"is_premium"`
 	PremiumUntil                *time.Time       `json:"-"`
 	PremiumMemberLimit          int64            `json:"-"`
+	BaseStorageBytes            int64            `gorm:"default:(-)" json:"-"`
+	InitialHamyarUses           int64            `json:"-"`
 	PremiumStorageBytes         int64            `json:"-"`
 	HamyarUsesRemaining         int64            `json:"-"`
 	PlanVersion                 int64            `json:"-"`

@@ -23,7 +23,7 @@ func NewTokenPriceService(repo domain_repo.TokenPriceRepository, eventPub event.
 }
 
 func (s *tokenPriceService) UpdatePrice(ctx context.Context, adminUserID int64, req dto.UpdateTokenPriceRequest) (*dto.TokenPriceResponse, error) {
-	if adminUserID <= 0 || req.PriceToman <= 0 {
+	if adminUserID <= 0 || !validBaseTokenPrice(req.PriceToman) {
 		return nil, exception.ErrBadRequest
 	}
 

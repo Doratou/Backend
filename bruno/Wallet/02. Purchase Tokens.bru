@@ -34,7 +34,7 @@ docs {
 
   ## Description
 
-  Creates a simulated purchase for the active account identified by the access token. The server calculates the price from the current base rate and immediately records a final outcome. `SUCCEEDED` adds the tokens once. `FAILED` records a purchase attempt with a zero change to the balance. Both appear in history.
+  Creates a simulated purchase for the active account identified by the access token. The server calculates the price from the current base rate and immediately records a final outcome. `SUCCEEDED` adds the tokens once. `FAILED` records a purchase attempt with a zero change to the balance. Both appear in history. New package purchases require an active offer from List Wallet Offers. A disabled or deleted offer cannot be purchased. A completed purchase can still be replayed using its original request and idempotency key. A quantity edit creates a new package ID.
 
   ## Enum values
 
@@ -43,7 +43,7 @@ docs {
   | `type` | `PURCHASE` | Transaction type returned by this endpoint. |
   | `status` | `SUCCEEDED`, `FAILED` | Final recorded outcome. |
   | `currency` | `TOMAN` | All monetary values are whole toman. |
-  | `package_id` | `TOKEN_10`, `TOKEN_25`, `TOKEN_50`, `TOKEN_100` or `null` | Preset package identifier. Null for a custom purchase. |
+  | `package_id` | Opaque string or null | Preset package identifier. Null for a custom purchase. |
   | `payment_mode` | `MOCK` | Simulated payment. |
 
   ## Request

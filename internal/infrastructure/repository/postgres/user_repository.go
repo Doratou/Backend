@@ -334,7 +334,11 @@ func (r *userRepository) UpdatePhone(ctx context.Context, userID int64, phone st
 }
 
 func (r *userRepository) UpdateStatus(ctx context.Context, userID int64, status enum.UserStatus) error {
-	return r.updateFields(ctx, userID, map[string]any{"status": status})
+	fields := map[string]any{"status": status}
+	if status == enum.UserStatusActive {
+		fields["blocked_at"] = nil
+	}
+	return r.updateFields(ctx, userID, fields)
 }
 
 func (r *userRepository) updateFields(ctx context.Context, userID int64, fields map[string]any) error {

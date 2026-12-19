@@ -1,6 +1,15 @@
 package dto
 
-import "github.com/Doratou/Backend/internal/domain/enum"
+import (
+	"time"
+
+	"github.com/Doratou/Backend/internal/domain/enum"
+)
+
+type BlockAccountResponse struct {
+	UserResponse
+	BlockedAt *time.Time `json:"blocked_at"`
+}
 
 type UserPreviewResponse struct {
 	ID                 int64   `json:"id"`

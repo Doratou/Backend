@@ -35,7 +35,7 @@ docs {
 
   If `missing_tokens` is greater than zero, show the required top-up and link to Wallet / Purchase Tokens. After a successful wallet purchase, request a fresh premium quote with the selected resources and show the updated price before checkout. A quote with insufficient wallet funds still returns `200 OK`, with `wallet_after_tokens: null`.
 
-  The quote belongs to the current owner and group plan revision. A change to the base token rate requires a fresh quote. It lasts up to five minutes. For an existing premium plan, the quote expires at the plan deadline if that deadline comes sooner.
+  The quote belongs to the current owner and group plan revision. A change to the base token rate, premium tariff or initial Hamyar allowance requires a fresh quote. It lasts up to five minutes. For an existing premium plan, the quote expires at the plan deadline if that deadline comes sooner.
 
   ## Enum values
 
@@ -65,9 +65,9 @@ docs {
   | --- | --- | --- | --- |
   | `member_limit` | `integer \| null` | First purchase of a premium period | Total seat limit, at least one. It must cover the current active members. For an active premium plan, it can only increase. Omit it or send null to keep the current premium limit. |
   | `extra_days` | `integer` | First purchase of a premium period | Number of days to add. The first purchase needs at least one day. Omit or send 0 to keep the current expiry. |
-  | `extra_storage_mib` | `integer` | No | Additional capacity in increments of 100 MiB. Added space is on top of the free 100 MiB and any earlier purchases. Storage already purchased is retained at expiry. |
+  | `extra_storage_mib` | `integer` | No | Additional capacity in increments of 100 MiB. Added space is on top of the group's original free allowance and any earlier purchases. Storage already purchased is retained at expiry. |
   | `extra_storage_gib` | `integer` | No | Legacy input for whole GiB. Send a positive value in only one storage field. Each started 100 MiB of a legacy GiB purchase is charged one storage block. |
-  | `extra_hamyar_uses` | `integer` | No | Additional nonnegative uses. 5 tokens per use. The first purchase of a premium period grants four uses automatically. Omit or send 0 on that purchase. |
+  | `extra_hamyar_uses` | `integer` | No | Additional nonnegative uses. Charged at the current Hamyar tariff (default 5 tokens per use). Initial activation grants the configured allowance (default four uses) automatically. Omit or send 0 on that purchase. |
 
   The plan has no fixed product cap on paid seats, days, or storage. Values must fit the supported integer and timestamp ranges.
 
@@ -83,9 +83,9 @@ docs {
 
   ### How the price is calculated
 
-  The first purchase of a premium period includes a 10-token base. Each seat-day costs 2 tokens and each additional 100 MiB costs 7 tokens. For a premium top-up, new seats are billed for the days remaining at quote time. Added days are billed for the resulting total seats. A partial remaining day counts as one day.
+  The first purchase includes the configured base charge, seat-day rate and 100 MiB storage rate. Defaults are 10 tokens, 2 tokens and 7 tokens respectively. Admin Pricing can change these rates. The examples below use the default tariff. For a premium top-up, new seats are billed for the days remaining at quote time. Added days are billed for the resulting total seats. A partial remaining day counts as one day.
 
-  Let `x` be the subtotal for the base, seat-days and storage in this purchase. There is no discount at or below 30 tokens. For a subtotal between 30 and 120, the discount rate is `0.30 * (1 - exp(-(x - 30) / 20)) / (1 - exp(-90 / 20))`. The discount reaches 30% at 120 tokens and stays at 30% for higher subtotals. Apply it to the full subtotal and round the discounted price up to a whole token. Then add 5 tokens per paid Hamyar use. Each top-up starts with its own subtotal.
+  Let `x` be the subtotal for the base, seat-days and storage in this purchase. With default settings, there is no discount at or below 30 tokens. The start, full-discount threshold and maximum percentage are configurable. For a subtotal between 30 and 120, the discount rate is `0.30 * (1 - exp(-(x - 30) / 20)) / (1 - exp(-90 / 20))`. The discount reaches 30% at 120 tokens and stays at 30% for higher subtotals. Apply it to the full subtotal and round the discounted price up to a whole token. Then add the configured charge per paid Hamyar use (default 5 tokens). Each top-up starts with its own subtotal.
 
   | Subtotal before Hamyar | Final charge before Hamyar |
   | --- | --- |
@@ -174,12 +174,12 @@ docs {
   | `expires_at` | `RFC 3339 timestamp` | Time after which the quote can no longer be purchased. |
   | `price_tokens` | `integer` | Final whole-token charge if the purchase succeeds. |
   | `base_tokens` | `integer` | 10 on the first purchase of a premium period. Zero for top-ups during an active period. |
-  | `capacity_tokens` | `integer` | Seat-day charge before discount at 2 tokens per seat-day. |
+  | `capacity_tokens` | `integer` | Seat-day charge before discount at the current seat-day tariff. |
   | `capacity_tenths_of_token` | `integer` | The same raw capacity charge in tenths of a token. |
   | `subtotal_tokens` | `integer` | Raw total including any paid Hamyar uses. |
   | `discount_tokens` | `integer` | Whole tokens saved after rounding the final charge. |
   | `storage_tokens` | `integer` | Charge for added storage, in tokens. |
-  | `hamyar_tokens` | `integer` | Charge for paid Hamyar uses, in tokens. The initial four uses are already included in the upgrade. |
+  | `hamyar_tokens` | `integer` | Charge for paid Hamyar uses, in tokens. The initial configurable allowance is included only on the first activation. |
   | `token_price_toman` | `integer` | Current base price of one token in toman. Saved with the purchase for future registration in Dang. |
   | `amount_toman` | `integer` | Quoted tokens multiplied by the base token rate. Checkout spends tokens. |
   | `wallet_balance_tokens` | `integer` | Owner's wallet balance at quote time. |
@@ -199,7 +199,7 @@ docs {
   | `resulting_plan.settlement_deadline_at` | `RFC 3339 timestamp \| null` | Scheduled end of the payment window. Null before settlement starts. A group can close before this timestamp. |
   | `resulting_plan.active_members` | `integer` | Number of active group memberships at quote time. |
   | `resulting_plan.member_limit` | `integer` | Maximum active memberships. Free groups have a limit of 100. Premium groups use the purchased limit. |
-  | `resulting_plan.storage_limit_bytes` | `integer` | Regular group capacity in bytes, including the 100 MiB base and any purchased storage. |
+  | `resulting_plan.storage_limit_bytes` | `integer` | Regular group capacity in bytes, including the group's original base allowance and any purchased storage. |
   | `resulting_plan.storage_used_bytes` | `integer` | Confirmed, non-deleted files in the regular storage pool, measured in bytes. |
   | `resulting_plan.settlement_receipt_limit_bytes` | `integer` | Capacity of the separate payment receipt pool in bytes. Zero before settlement starts. |
   | `resulting_plan.settlement_receipt_used_bytes` | `integer` | Confirmed, non-deleted files in the settlement receipt pool, measured in bytes. |
@@ -209,9 +209,9 @@ docs {
   | `resulting_plan.premium_started_at` | `RFC 3339 timestamp \| null` | Timestamp of the first recorded purchase. Null before the first purchase or when no purchase record is available. |
   | `resulting_plan.premium_total_days` | `integer` | Total days in the purchased period, including extensions. Zero if the period start is unavailable. |
   | `resulting_plan.premium_remaining_days` | `integer` | Whole days remaining, rounded up. Use group status and management flags before offering actions. |
-  | `resulting_plan.storage_base_bytes` | `integer` | Regular storage included with the group, 100 MiB in bytes. |
-  | `resulting_plan.storage_purchased_bytes` | `integer` | Purchased storage added to the 100 MiB base and retained in group history. |
-  | `resulting_plan.hamyar_uses_total` | `integer` | Initially granted uses plus all uses purchased for the plan. Zero before activation. |
+  | `resulting_plan.storage_base_bytes` | `integer` | Regular storage allocated at group creation, in bytes. The default is configurable by an admin. |
+  | `resulting_plan.storage_purchased_bytes` | `integer` | Purchased storage added to the group's original base and retained in group history. |
+  | `resulting_plan.hamyar_uses_total` | `integer` | Originally granted uses plus all uses purchased for the plan. Later changes to the initial allowance do not modify this amount. Zero before activation. |
   | `resulting_plan.can_use_hamyar` | `boolean` | True for the owner of an active premium group with uses remaining. |
 
   The initial `resulting_plan.premium_until` is calculated from quote time. The purchased plan starts at purchase time. Extensions add days to the existing expiry. Read the purchase response for the final plan and expiry.

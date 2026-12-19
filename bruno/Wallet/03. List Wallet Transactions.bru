@@ -38,7 +38,7 @@ docs {
   | `type` | `PURCHASE`, `SPEND`, `REWARD` | Purchase, spending, and reward records. Values are uppercase and case-sensitive. |
   | `status` | `SUCCEEDED`, `FAILED` | Final recorded outcome. |
   | `currency` | `TOMAN` | All monetary values are whole toman. |
-  | `package_id` | `TOKEN_10`, `TOKEN_25`, `TOKEN_50`, `TOKEN_100` or `null` | Case-sensitive preset package ID. Null for custom purchases, spending, and rewards. |
+  | `package_id` | Opaque string or null | Case-sensitive preset package ID. Null for custom purchases, spending, and rewards. |
   | `payment_mode` | `MOCK` or `null` | MOCK for purchases. Null for spending and rewards. |
   | `reward_code` | `PROFILE_COMPLETION` when present | Identifies the one-time profile completion reward. |
 
@@ -217,7 +217,7 @@ docs {
 
   ### Displaying history
 
-  Use `type` for the row label and `status` for the purchase outcome. On a failed purchase, show `amount_toman` as the requested order total. A profile completion reward appears as a three-token credit with null payment fields. Use `items[].id` to open a transaction.
+  Use `type` for the row label and `status` for the purchase outcome. On a failed purchase, show `amount_toman` as the requested order total. A profile completion reward appears as the token credit recorded when it was granted, with null payment fields. Use `items[].id` to open a transaction.
 
   ## Errors
 

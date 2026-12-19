@@ -1,0 +1,196 @@
+meta {
+  name: 01. Get Performance
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/v1/admin/statistics/performance?period=month
+  body: none
+  auth: bearer
+}
+
+params:query {
+  period: month
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  # Get Performance
+
+  - **Method** `GET`
+  - **Endpoint** `/api/v1/admin/statistics/performance`
+  - **Auth** Bearer access token with system role `ADMIN`
+
+  ## Description
+
+  Returns the four time-filtered dashboard figures and the new-user chart. Week, month and year are rolling windows measured back from the snapshot time. Use this request when the admin changes the time filter. Overview and Rankings are separate requests.
+
+  ## Enum values
+
+  | Field or source | Values | Meaning |
+  | --- | --- | --- |
+  | `period` | `week`, `month`, `year`, `all` | Case-sensitive. The first three cover 7, 30 and 365 days. All covers available history. |
+  | `bucket` | `day`, `month` | Week and month use daily rows. Year and all use monthly rows. |
+  | `payment_mode` | `MOCK` | The current purchase flow is simulated. The toman totals come from saved purchases. |
+
+  ## Request
+
+  ### Headers
+
+  | Field | Type | Required | Description |
+  | --- | --- | --- | --- |
+  | `Authorization` | `string` | Yes | Bearer access token (`Bearer <token>`). Bruno uses `{{token}}`. |
+
+  ### Path parameters
+
+  None.
+
+  ### Query parameters
+
+  | Field | Type | Required | Description |
+  | --- | --- | --- | --- |
+  | `period` | `string` | No | Supported values are `week`, `month`, `year` and `all`. Omit the parameter to use `month`. |
+
+  ### Body
+
+  Send an empty body.
+
+  ### Example
+
+  ```http
+  GET /api/v1/admin/statistics/performance?period=week
+  Authorization: Bearer <access-token>
+  ```
+
+  ## Response
+
+  **`200 OK`**
+
+  This example shows a complete week. Its boundaries are midnight in Tehran, so it has seven daily rows.
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "calculated_at": "2026-12-17T20:30:00Z",
+      "statistics": {
+        "period": "week",
+        "from": "2026-12-10T20:30:00Z",
+        "until": "2026-12-17T20:30:00Z",
+        "bucket": "day",
+        "timezone": "Asia/Tehran",
+        "payment_mode": "MOCK",
+        "new_users": 26,
+        "new_groups": 4,
+        "tokens_sold": 75,
+        "purchase_amount_toman": 67000,
+        "premium_tokens_spent": 14,
+        "user_growth": [
+          {
+            "date": "2026-12-11",
+            "count": 3
+          },
+          {
+            "date": "2026-12-12",
+            "count": 0
+          },
+          {
+            "date": "2026-12-13",
+            "count": 4
+          },
+          {
+            "date": "2026-12-14",
+            "count": 2
+          },
+          {
+            "date": "2026-12-15",
+            "count": 7
+          },
+          {
+            "date": "2026-12-16",
+            "count": 5
+          },
+          {
+            "date": "2026-12-17",
+            "count": 5
+          }
+        ]
+      }
+    }
+  }
+  ```
+
+  ### Response fields
+
+  | Field | Type | Meaning |
+  | --- | --- | --- |
+  | `success` | `boolean` | True for a successful response. |
+  | `data` | `object` | The snapshot envelope. |
+  | `data.calculated_at` | `RFC 3339 timestamp` | UTC snapshot time. Cached responses retain this timestamp. |
+  | `data.statistics` | `object` | The metrics for this request. All field paths below are relative to this object. |
+
+  | Field | Type | Meaning |
+  | --- | --- | --- |
+  | `period` | `string` | The selected period, including the default when the query parameter was omitted. |
+  | `from` | `RFC 3339 timestamp \| null` | Inclusive UTC lower bound. `null` for `all`. |
+  | `until` | `RFC 3339 timestamp` | Exclusive UTC upper bound, equal to the snapshot time. |
+  | `bucket` | `string` | Granularity of the growth series. |
+  | `timezone` | `string` | Timezone used to label growth rows. The current value is `Asia/Tehran`. |
+  | `payment_mode` | `string` | Purchase mode for the reported totals. |
+  | `new_users` | `integer` | Number of non-deleted user accounts created in the window. |
+  | `new_groups` | `integer` | Number of non-deleted groups created in the window. |
+  | `tokens_sold` | `integer` | Sum of token quantities for `SUCCEEDED` purchases in the window, including package and custom purchases. |
+  | `purchase_amount_toman` | `integer` | Sum of the whole-toman amounts saved when those purchases were recorded. Historical figures use each purchase?s stored amount. |
+  | `premium_tokens_spent` | `integer` | Sum of token amounts from successful premium purchase and renewal transactions in the window. |
+  | `user_growth` | `array` | Rows in ascending date order. Zero-count rows are included across the window. |
+  | `user_growth[].date` | `string` | Gregorian `YYYY-MM-DD` in the response timezone. A monthly row uses the first day of that month. |
+  | `user_growth[].count` | `integer` | Number of non-deleted accounts created within both this bucket and the selected window. |
+
+  ### Chart and empty results
+
+  The first and last chart rows may be partial because the window starts and ends at the snapshot's time of day. The rows sum to `new_users`. For `all`, the chart begins at the earliest month with an eligible signup. When there are no eligible signups, `all` returns `user_growth: []`. A bounded window still returns its zero-count rows. Counts and totals with no matching records are zero. Demo records follow the same counting rules.
+
+  For example, two successful purchases of 50 and 25 tokens with saved amounts of 44,000 and 23,000 toman give `tokens_sold: 75` and `purchase_amount_toman: 67000`. A later price update leaves those amounts intact.
+
+  ### Cache and retries
+
+  Responses served by the handler include `Cache-Control: no-store`. The server reuses a Redis snapshot for five minutes. It can return a cached result up to 30 minutes old during a concurrent refresh or if a refresh fails. Read `data.calculated_at` for the result?s age. If the server cannot provide a snapshot, it returns `503` with `Retry-After: 5`.
+
+  ## Errors
+
+  | HTTP | code | error | When it happens |
+  | --- | --- | --- | --- |
+  | 400 | `BAD_REQUEST` | bad request payload or parameters | The provided `period` is empty or outside the supported lowercase values. |
+  | 401 | `MISSING_TOKEN` | authorization token is missing | The Authorization header is absent or does not use a valid Bearer format. |
+  | 401 | `TOKEN_INVALID` | authorization token is invalid | The JWT is invalid or a refresh token was passed as an access token. |
+  | 401 | `TOKEN_EXPIRED` | authorization token has expired | The access token has expired. Refresh the session or sign in again. |
+  | 401 | `TOKEN_REVOKED` | authorization token has been revoked | The session was revoked, the token predates a block, or the caller account was deleted. |
+  | 403 | `USER_INACTIVE` | user account is deactivated | The caller account is inactive. |
+  | 403 | `FORBIDDEN_ROLE` | you do not have permission to access this resource | The caller lacks the system ADMIN role. |
+  | 500 | `INTERNAL_SERVER_ERROR` | an internal server error occurred | Account or token verification could not complete because an authentication dependency failed. |
+  | 503 | `ADMIN_STATISTICS_UNAVAILABLE` | statistics are temporarily unavailable, please retry | The backend could not serve a usable snapshot. This can happen during a concurrent first calculation or when Redis or the statistics query fails. |
+
+  ### `400 BAD_REQUEST` example
+
+  ```json
+  {
+    "success": false,
+    "code": "BAD_REQUEST",
+    "error": "bad request payload or parameters"
+  }
+  ```
+
+  ### `503 ADMIN_STATISTICS_UNAVAILABLE` example
+
+  ```json
+  {
+    "success": false,
+    "code": "ADMIN_STATISTICS_UNAVAILABLE",
+    "error": "statistics are temporarily unavailable, please retry"
+  }
+  ```
+}

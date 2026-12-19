@@ -1,0 +1,20 @@
+meta {
+  name: Admin Pricing
+  seq: 28
+}
+
+docs {
+  # Admin Pricing
+
+  Use an ADMIN access token and fetch 01 Get Pricing Settings. The page has a separate save operation for each section.
+
+  - Base rate: use the existing Token Price / 01 Update Token Price (PUT /api/v1/admin/token-price).
+  - Use 02 Preview Pricing to calculate the before/after base rate and catalog prices or the initial premium example without saving.
+  - Use 03 Save Token Packages to save the complete draft catalog in one transaction. Include the revision returned by Get.
+  - Use 04 Save Premium Tariff to update current premium calculation parameters.
+  - Use 05 Save Free Allowances for profile reward, initial free storage and initial free Hamyar uses.
+
+  Read the existing Wallet Offers endpoint as a normal user to see the active catalog. Read a group's Plan to determine its stored allowance. Premium purchases and wallet transaction history retain their original recorded amounts. Reload a premium quote after changes.
+
+  Monetary values are whole toman. Storage values labeled MiB use 1,048,576 bytes per unit. Package identifiers are opaque strings. All saved requests use the same Local environment variables (baseUrl and token).
+}

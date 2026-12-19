@@ -1,6 +1,8 @@
 package entity
 
 import (
+	"time"
+
 	"github.com/Doratou/Backend/internal/domain/enum"
 )
 
@@ -20,6 +22,9 @@ type User struct {
 	AvatarAttachment    *Attachment         `gorm:"foreignKey:AvatarAttachmentID;constraint:OnUpdate:CASCADE,OnDelete:RESTRICT;" json:"avatar_attachment,omitempty"`
 	SystemRole          enum.UserRole       `gorm:"column:system_role;type:user_role;not null;default:'USER'" json:"system_role"`
 	Status              enum.UserStatus     `gorm:"column:status;type:user_status;not null;default:'ACTIVE'" json:"status"`
+	LastLoginAt         *time.Time          `gorm:"column:last_login_at" json:"-"`
+	BlockedAt           *time.Time          `gorm:"column:blocked_at" json:"-"`
+	AuthVersion         int64               `gorm:"column:auth_version" json:"-"`
 	Wallet              int64               `gorm:"column:wallet;not null;default:0" json:"wallet"`
 	TelegramChatID      *int64              `gorm:"column:telegram_chat_id" json:"telegram_chat_id,omitempty"`
 	TelegramUserID      *int64              `gorm:"column:telegram_user_id" json:"telegram_user_id,omitempty"`

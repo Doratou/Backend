@@ -61,7 +61,7 @@ func (r *groupPlanRepository) UpdatePremium(ctx context.Context, group *entity.G
 	err := r.getDB(ctx).Model(&entity.Group{}).Where("id = ?", group.ID).Updates(map[string]any{
 		"is_premium": group.IsPremium, "premium_until": group.PremiumUntil,
 		"premium_member_limit": group.PremiumMemberLimit, "premium_storage_bytes": group.PremiumStorageBytes,
-		"hamyar_uses_remaining": group.HamyarUsesRemaining, "plan_version": group.PlanVersion,
+		"hamyar_uses_remaining": group.HamyarUsesRemaining, "initial_hamyar_uses": group.InitialHamyarUses, "plan_version": group.PlanVersion,
 	}).Error
 	return settlementPersistenceError(err)
 }

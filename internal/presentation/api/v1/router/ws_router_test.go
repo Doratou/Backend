@@ -78,17 +78,17 @@ func TestWSRouter_MountsEndpoint(t *testing.T) {
 }
 
 func TestWSRouter_AdminStatsAndSnapshot(t *testing.T) {
-	maker, err := jwt.NewJWTMaker("super-secret-test-key-minimum-32-bytes!!")
+	maker, err := jwt.NewJWTMaker("super-secret-test-key-minimum-32-bytes!!", nil)
 	if err != nil {
 		t.Fatalf("NewJWTMaker failed: %v", err)
 	}
 	tokenRepo := &stubWSAuthTokenRepo{}
 
-	userToken, _, err := maker.CreateToken(7, enum.UserRoleUser, jwt.TokenTypeAccess, time.Hour)
+	userToken, _, err := maker.CreateToken(7, enum.UserRoleUser, jwt.TokenTypeAccess, time.Hour, 0)
 	if err != nil {
 		t.Fatalf("CreateToken user failed: %v", err)
 	}
-	adminToken, _, err := maker.CreateToken(1, enum.UserRoleAdmin, jwt.TokenTypeAccess, time.Hour)
+	adminToken, _, err := maker.CreateToken(1, enum.UserRoleAdmin, jwt.TokenTypeAccess, time.Hour, 0)
 	if err != nil {
 		t.Fatalf("CreateToken admin failed: %v", err)
 	}

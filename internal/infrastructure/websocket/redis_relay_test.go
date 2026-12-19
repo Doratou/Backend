@@ -39,12 +39,12 @@ func (r *relayTestTokenRepo) IsBlacklisted(context.Context, string) (bool, error
 }
 
 func TestDispatchRelayPayload_RoutesUsersChannelAndBroadcast(t *testing.T) {
-	maker, err := jwt.NewJWTMaker("super-secret-test-key-minimum-32-bytes!!")
+	maker, err := jwt.NewJWTMaker("super-secret-test-key-minimum-32-bytes!!", nil)
 	if err != nil {
 		t.Fatalf("NewJWTMaker failed: %v", err)
 	}
-	token1, _, _ := maker.CreateToken(101, enum.UserRoleUser, jwt.TokenTypeAccess, time.Hour)
-	token2, _, _ := maker.CreateToken(202, enum.UserRoleUser, jwt.TokenTypeAccess, time.Hour)
+	token1, _, _ := maker.CreateToken(101, enum.UserRoleUser, jwt.TokenTypeAccess, time.Hour, 0)
+	token2, _, _ := maker.CreateToken(202, enum.UserRoleUser, jwt.TokenTypeAccess, time.Hour, 0)
 
 	cfg := DefaultConfig()
 	cfg.RequireAuth = true

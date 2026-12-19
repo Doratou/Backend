@@ -42,5 +42,6 @@ func RegisterUserRoutes(rg *gin.RouterGroup, userHandler *handler.UserHandler, a
 		adminUsers.GET("/:id", userHandler.AdminGetUserByID)
 		adminUsers.PATCH("/:id/role", userHandler.AdminUpdateUserRole)
 		adminUsers.POST("/status/activate/:id", userHandler.ActivateUserStatus)
+		adminUsers.POST("/status/block/:id", userHandler.BlockAccount)
 	}
 }

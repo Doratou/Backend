@@ -100,11 +100,19 @@ func TestRouter_CommandAndCallbackDispatchAndPanicRecovery(t *testing.T) {
 	}
 	router.Register(b, cmdHandler)
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go b.StartWebhook(ctx)
+	ctx, cancel := context.WithCancel(t.Context())
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		b.StartWebhook(ctx)
+	}()
+	defer func() {
+		cancel()
+		<-stopped
+	}()
 
 	wh := b.WebhookHandler()
+	waitForWebhook(t, wh)
 
 	// 1. Trigger a panic inside /start -> Recovery middleware catches it without crashing
 	req1 := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader([]byte(`{"update_id":1,"message":{"message_id":1,"chat":{"id":10,"type":"private"},"text":"/start","entities":[{"offset":0,"length":6,"type":"bot_command"}]}}`)))
@@ -160,5 +168,34 @@ func TestRouter_CommandAndCallbackDispatchAndPanicRecovery(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for fr callback answer")
+	}
+}
+
+func waitForWebhook(t *testing.T, webhook http.Handler) {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	ticker := time.NewTicker(5 * time.Millisecond)
+	defer ticker.Stop()
+
+	// An update with no message or callback exercises the webhook without sending a bot reply.
+	for {
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/", strings.NewReader(`{"update_id":0}`))
+		rec := httptest.NewRecorder()
+		webhook.ServeHTTP(rec, req)
+
+		switch rec.Code {
+		case http.StatusOK:
+			return
+		case http.StatusServiceUnavailable:
+			select {
+			case <-ctx.Done():
+				t.Fatal("timed out waiting for the Telegram webhook to start")
+			case <-ticker.C:
+			}
+		default:
+			t.Fatalf("unexpected webhook readiness status: %d", rec.Code)
+		}
 	}
 }
