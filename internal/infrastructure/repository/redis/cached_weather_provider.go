@@ -16,8 +16,8 @@ import (
 )
 
 const (
-	forecastCacheTTL         = 4 * time.Hour
-	forecastUpstreamTimeout  = 15 * time.Second
+	forecastCacheTTL        = 4 * time.Hour
+	forecastUpstreamTimeout = 15 * time.Second
 )
 
 type cachedWeatherProvider struct {
