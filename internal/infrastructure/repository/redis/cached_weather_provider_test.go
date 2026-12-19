@@ -1,4 +1,4 @@
-package weather
+package redis
 
 import (
 	"context"

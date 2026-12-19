@@ -22,6 +22,7 @@ import (
 	inmemoryEventBus "github.com/Doratou/Backend/internal/infrastructure/eventbus/inmemory"
 	redisInfra "github.com/Doratou/Backend/internal/infrastructure/redis"
 	postgresRepo "github.com/Doratou/Backend/internal/infrastructure/repository/postgres"
+	redisRepo "github.com/Doratou/Backend/internal/infrastructure/repository/redis"
 	weatherInfra "github.com/Doratou/Backend/internal/infrastructure/weather"
 	wsInfra "github.com/Doratou/Backend/internal/infrastructure/websocket"
 )
@@ -93,7 +94,7 @@ func main() {
 		})
 
 		groupPlanService := service.NewGroupPlanService(groupPlanRepo, groupRepo, userRepo, walletRepo, tokenPriceRepo, pricingRepo, expenseRepo, financialReportRepo, dbTrxManager, eventBus)
-		weatherService := service.NewWeatherService(weatherInfra.NewCachedWeatherProvider(weatherInfra.NewOpenMeteoClient(), redisCache))
+		weatherService := service.NewWeatherService(redisRepo.NewCachedWeatherProvider(weatherInfra.NewOpenMeteoClient(), redisCache))
 		llmClient, aiModel, err := ai.NewClientFromEnv(cfg.Environment.AI, cfg.Environment.AvalAI, cfg.Environment.TokenRouter)
 		if err != nil {
 			log.Fatalf("[HAMYAR WORKER] initialize AI client: %v", err)

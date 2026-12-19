@@ -317,7 +317,7 @@ func main() {
 		eventBus,
 	)
 	tokenPriceService := service.NewTokenPriceService(tokenPriceRepo, eventBus)
-	weatherService := service.NewWeatherService(weatherInfra.NewCachedWeatherProvider(weatherInfra.NewOpenMeteoClient(), redisCache))
+	weatherService := service.NewWeatherService(redisRepo.NewCachedWeatherProvider(weatherInfra.NewOpenMeteoClient(), redisCache))
 	llmClient, aiModel, err := ai.NewClientFromEnv(cfg.Environment.AI, cfg.Environment.AvalAI, cfg.Environment.TokenRouter)
 	if err != nil {
 		log.Fatalf("initialize AI client: %v", err)
