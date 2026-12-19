@@ -25,14 +25,18 @@ type cachedPricingRepository struct {
 // NewCachedPricingRepository decorates a PricingRepository with L1 singleflight
 // and L2 versioned Redis cache-aside. Embedded methods (such as FindActivePackage)
 // pass directly through to the underlying repository.
-func NewCachedPricingRepository(next domainDB.PricingRepository, cacheStore cache.CacheAsideStore) domainDB.PricingRepository {
+func NewCachedPricingRepository(next domainDB.PricingRepository, cacheStore cache.CacheAsideStore, ttls ...time.Duration) domainDB.PricingRepository {
 	if cacheStore == nil {
 		return next
+	}
+	ttl := pricingCacheTTL
+	if len(ttls) > 0 && ttls[0] > 0 {
+		ttl = ttls[0]
 	}
 	return &cachedPricingRepository{
 		PricingRepository: next,
 		cache:             cacheStore,
-		ttl:               pricingCacheTTL,
+		ttl:               ttl,
 	}
 }
 

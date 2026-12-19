@@ -13,6 +13,7 @@ type Constant struct {
 	WS         WSConst
 	EventBus   EventBusConst
 	Telegram   TelegramConst
+	Cache      CacheConst
 }
 
 type DBConst struct {
@@ -96,6 +97,12 @@ type TelegramConst struct {
 	DefaultQueueTTL          time.Duration
 }
 
+type CacheConst struct {
+	TokenPriceTTL     time.Duration
+	PricingTTL        time.Duration
+	SettlementPlanTTL time.Duration
+}
+
 func NewConstant() *Constant {
 	return &Constant{
 		Database: DBConst{
@@ -168,6 +175,11 @@ func NewConstant() *Constant {
 			DefaultWorkerMaxRetries:  3,
 			DefaultWorkerRetryDelay:  10 * time.Second,
 			DefaultQueueTTL:          24 * time.Hour,
+		},
+		Cache: CacheConst{
+			TokenPriceTTL:     15 * time.Minute,
+			PricingTTL:        15 * time.Minute,
+			SettlementPlanTTL: 30 * time.Minute,
 		},
 	}
 }

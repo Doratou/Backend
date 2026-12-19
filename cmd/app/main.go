@@ -163,8 +163,17 @@ func main() {
 	financialReportRepo := postgresRepo.NewFinancialReportRepository(postgresDB)
 	luckyDrawRepo := postgresRepo.NewLuckyDrawRepository(postgresDB)
 	notificationRepo := postgresRepo.NewNotificationRepository(postgresDB)
-	tokenPriceRepo := postgresRepo.NewTokenPriceRepository(postgresDB)
-	pricingRepo := postgresRepo.NewPricingRepository(postgresDB)
+	cacheAsideStore := redisRepo.NewCacheAsideStore(redisCache)
+	tokenPriceRepo := redisRepo.NewCachedTokenPriceRepository(
+		postgresRepo.NewTokenPriceRepository(postgresDB),
+		cacheAsideStore,
+		cfg.Constant.Cache.TokenPriceTTL,
+	)
+	pricingRepo := redisRepo.NewCachedPricingRepository(
+		postgresRepo.NewPricingRepository(postgresDB),
+		cacheAsideStore,
+		cfg.Constant.Cache.PricingTTL,
+	)
 	walletRepo := postgresRepo.NewWalletRepository(postgresDB)
 	groupPlanRepo := postgresRepo.NewGroupPlanRepository(postgresDB)
 	tripSuggestionRepo := postgresRepo.NewTripSuggestionRepository(postgresDB)
@@ -320,7 +329,12 @@ func main() {
 	walletService := service.NewWalletService(walletRepo, userRepo, tokenPriceRepo, pricingRepo, dbTrxManager, readTrxManager, randomInfra.NewCryptoGenerator(), service.WalletServiceConfig{
 		MockRandomEnabled: walletCfg.MockRandomEnabled, MockSuccessPercent: walletCfg.MockSuccessPercent,
 	})
-	financialReportService := service.NewFinancialReportService(financialReportRepo, userRepo, readTrxManager, attachmentService, groupPlanRepo, friendshipRepo)
+	settlementPlanner := redisRepo.NewCachedSettlementPlanner(
+		service.NewDirectSettlementPlanner(),
+		cacheAsideStore,
+		cfg.Constant.Cache.SettlementPlanTTL,
+	)
+	financialReportService := service.NewFinancialReportService(financialReportRepo, userRepo, readTrxManager, attachmentService, groupPlanRepo, friendshipRepo, settlementPlanner)
 	checklistService := service.NewChecklistService(checklistRepo, dbTrxManager, readTrxManager, attachmentService, eventBus)
 	galleryService := service.NewGalleryService(galleryRepo, groupPlanRepo, dbTrxManager, readTrxManager, rustfsStorage, attachmentService, mediaInfra.NewGalleryInspector(), cfg.Constant)
 	friendshipService := service.NewFriendshipService(

@@ -23,14 +23,18 @@ type cachedTokenPriceRepository struct {
 
 // NewCachedTokenPriceRepository decorates a TokenPriceRepository with L1 singleflight
 // and L2 versioned Redis cache-aside.
-func NewCachedTokenPriceRepository(next domainDB.TokenPriceRepository, cacheStore cache.CacheAsideStore) domainDB.TokenPriceRepository {
+func NewCachedTokenPriceRepository(next domainDB.TokenPriceRepository, cacheStore cache.CacheAsideStore, ttls ...time.Duration) domainDB.TokenPriceRepository {
 	if cacheStore == nil {
 		return next
+	}
+	ttl := tokenPriceCacheTTL
+	if len(ttls) > 0 && ttls[0] > 0 {
+		ttl = ttls[0]
 	}
 	return &cachedTokenPriceRepository{
 		next:  next,
 		cache: cacheStore,
-		ttl:   tokenPriceCacheTTL,
+		ttl:   ttl,
 	}
 }
 

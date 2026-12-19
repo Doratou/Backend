@@ -26,14 +26,18 @@ type cachedSettlementPlanner struct {
 
 // NewCachedSettlementPlanner decorates a SettlementPlanner with L1 singleflight
 // and L2 Redis cache-aside keyed by (groupID, balanceRevision).
-func NewCachedSettlementPlanner(next adapter.SettlementPlanner, cacheStore cache.CacheAsideStore) adapter.SettlementPlanner {
+func NewCachedSettlementPlanner(next adapter.SettlementPlanner, cacheStore cache.CacheAsideStore, ttls ...time.Duration) adapter.SettlementPlanner {
 	if cacheStore == nil {
 		return next
+	}
+	ttl := settlementPlanCacheTTL
+	if len(ttls) > 0 && ttls[0] > 0 {
+		ttl = ttls[0]
 	}
 	return &cachedSettlementPlanner{
 		SettlementPlanner: next,
 		cache:             cacheStore,
-		ttl:               settlementPlanCacheTTL,
+		ttl:               ttl,
 	}
 }
 
