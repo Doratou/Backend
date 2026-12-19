@@ -137,7 +137,7 @@ func TestAdminPricingIntegration(t *testing.T) {
 		DiscountStartTokens: number(30), DiscountFullAtTokens: number(120), MaxDiscountPercent: number(30),
 	})
 	check(err)
-	_, _, err = prices.UpdatePrice(ctx, before.TokenPriceToman*2)
+	_, _, err = prices.UpdatePrice(ctx, before.TokenPriceToman*2, nil)
 	check(err)
 	renewal, err := plans.Quote(ctx, owner.ID, old.ID, dto.GroupPremiumQuoteRequest{ExtraDays: 1, ExtraHamyarUses: 1})
 	check(err)

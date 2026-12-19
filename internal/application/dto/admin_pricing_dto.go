@@ -71,6 +71,7 @@ type PremiumPricingPreview struct {
 
 type AdminPricingResponse struct {
 	TokenPriceToman   int64                       `json:"token_price_toman"`
+	TokenPriceVersion int64                       `json:"token_price_version"`
 	PriceUpdatedAt    time.Time                   `json:"price_updated_at"`
 	CustomMinTokens   int64                       `json:"custom_min_tokens"`
 	CustomMaxTokens   int64                       `json:"custom_max_tokens"`
