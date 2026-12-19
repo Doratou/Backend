@@ -27,7 +27,7 @@ func (s *tokenPriceService) UpdatePrice(ctx context.Context, adminUserID int64, 
 		return nil, exception.ErrBadRequest
 	}
 
-	oldPrice, updated, err := s.repo.UpdatePrice(ctx, req.PriceToman)
+	oldPrice, updated, err := s.repo.UpdatePrice(ctx, req.PriceToman, req.Version)
 	if err != nil {
 		return nil, err
 	}
@@ -46,6 +46,7 @@ func (s *tokenPriceService) UpdatePrice(ctx context.Context, adminUserID int64, 
 	return &dto.TokenPriceResponse{
 		OldPriceToman: oldPrice,
 		NewPriceToman: updated.PriceToman,
+		Version:       updated.Version,
 		UpdatedAt:     updated.UpdatedAt,
 	}, nil
 }

@@ -90,16 +90,24 @@ func TestAdminReportService_ReviewReport_Publishes(t *testing.T) {
 type mockTokenPriceRepo struct {
 	domainDB.TokenPriceRepository
 	oldPrice int64
+	version  int64
 	updated  *entity.TokenPrice
 }
 
-func (m *mockTokenPriceRepo) UpdatePrice(_ context.Context, newPriceToman int64) (int64, *entity.TokenPrice, error) {
+func (m *mockTokenPriceRepo) UpdatePrice(_ context.Context, newPriceToman int64, expectedVersion *int64) (int64, *entity.TokenPrice, error) {
+	if m.version == 0 {
+		m.version = 1
+	}
+	if expectedVersion != nil && m.version != *expectedVersion {
+		return 0, nil, exception.ErrTokenPriceConflict
+	}
 	if m.updated != nil && m.updated.PriceToman == newPriceToman {
 		return newPriceToman, m.updated, nil
 	}
 	old := m.oldPrice
 	m.oldPrice = newPriceToman
-	m.updated = &entity.TokenPrice{ID: 1, PriceToman: newPriceToman, UpdatedAt: time.Now().UTC()}
+	m.version++
+	m.updated = &entity.TokenPrice{ID: 1, PriceToman: newPriceToman, Version: m.version, UpdatedAt: time.Now().UTC()}
 	return old, m.updated, nil
 }
 
@@ -127,6 +135,27 @@ func TestTokenPriceService_UpdatePrice_PublishesOnlyWhenChanged(t *testing.T) {
 	ev := captured[0].ev.(event.TokenPriceUpdated)
 	if ev.OldPriceToman != 10000 || ev.NewPriceToman != 12000 || ev.AdminUserID != 1 {
 		t.Fatalf("unexpected TokenPriceUpdated: %+v", ev)
+	}
+}
+
+func TestTokenPriceService_UpdatePrice_OptimisticConcurrencyConflict(t *testing.T) {
+	ctx := context.Background()
+	repo := &mockTokenPriceRepo{oldPrice: 10000, version: 1}
+	svc := NewTokenPriceService(repo, newSyncBus())
+
+	v1 := int64(1)
+	res, err := svc.UpdatePrice(ctx, 1, dto.UpdateTokenPriceRequest{PriceToman: 12000, Version: &v1})
+	if err != nil {
+		t.Fatalf("expected v1 update to succeed, got: %v", err)
+	}
+	if res.Version != 2 {
+		t.Fatalf("expected Version=2, got %d", res.Version)
+	}
+
+	// Second update still using stale v1 must fail with ErrTokenPriceConflict.
+	_, err = svc.UpdatePrice(ctx, 1, dto.UpdateTokenPriceRequest{PriceToman: 13000, Version: &v1})
+	if !errors.Is(err, exception.ErrTokenPriceConflict) {
+		t.Fatalf("expected ErrTokenPriceConflict, got: %v", err)
 	}
 }
 

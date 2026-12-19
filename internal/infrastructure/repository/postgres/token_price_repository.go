@@ -38,7 +38,7 @@ func (r *tokenPriceRepository) CurrentPrice(ctx context.Context) (*entity.TokenP
 	return &price, nil
 }
 
-func (r *tokenPriceRepository) UpdatePrice(ctx context.Context, newPriceToman int64) (int64, *entity.TokenPrice, error) {
+func (r *tokenPriceRepository) UpdatePrice(ctx context.Context, newPriceToman int64, expectedVersion *int64) (int64, *entity.TokenPrice, error) {
 	var oldPrice int64
 	var updated entity.TokenPrice
 
@@ -46,20 +46,22 @@ func (r *tokenPriceRepository) UpdatePrice(ctx context.Context, newPriceToman in
 		var current entity.TokenPrice
 		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", 1).First(&current).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			seed := entity.TokenPrice{ID: 1, PriceToman: 0}
-			if cErr := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&seed).Error; cErr != nil {
-				return cErr
-			}
-			err = tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", 1).First(&current).Error
+			return exception.ErrTokenPriceNotDefiend
 		}
 		if err != nil {
 			return err
 		}
 
+		if expectedVersion != nil && current.Version != *expectedVersion {
+			return exception.ErrTokenPriceConflict
+		}
+
 		oldPrice = current.PriceToman
 		now := time.Now().UTC()
+		nextVersion := current.Version + 1
 		if err := tx.Model(&current).Updates(map[string]any{
 			"price_toman": newPriceToman,
+			"version":     gorm.Expr("version + 1"),
 			"updated_at":  now,
 		}).Error; err != nil {
 			return err
@@ -68,11 +70,16 @@ func (r *tokenPriceRepository) UpdatePrice(ctx context.Context, newPriceToman in
 		updated = entity.TokenPrice{
 			ID:         current.ID,
 			PriceToman: newPriceToman,
+			Version:    nextVersion,
 			UpdatedAt:  now,
 		}
 		return nil
 	})
 	if err != nil {
+		var appErr *exception.AppError
+		if errors.As(err, &appErr) {
+			return 0, nil, err
+		}
 		return 0, nil, exception.Wrap(exception.ErrInternal, err)
 	}
 

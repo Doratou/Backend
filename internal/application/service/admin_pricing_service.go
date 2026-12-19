@@ -60,7 +60,7 @@ func validBaseTokenPrice(price int64) bool {
 
 func pricingResponse(settings entity.PricingSettings, price *entity.TokenPrice, packages []entity.TokenPackage) dto.AdminPricingResponse {
 	result := dto.AdminPricingResponse{
-		TokenPriceToman: price.PriceToman, PriceUpdatedAt: price.UpdatedAt,
+		TokenPriceToman: price.PriceToman, TokenPriceVersion: price.Version, PriceUpdatedAt: price.UpdatedAt,
 		CustomMinTokens: entity.WalletMinTokens, CustomMaxTokens: entity.WalletMaxTokens,
 		PackagesVersion: settings.PackagesVersion, SettingsUpdatedAt: settings.UpdatedAt,
 		Premium: dto.PremiumTariffResponse{
