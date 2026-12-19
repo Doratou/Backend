@@ -12,13 +12,18 @@ import (
 	"github.com/Doratou/Backend/internal/application/dto"
 	redisInfra "github.com/Doratou/Backend/internal/infrastructure/redis"
 	"github.com/redis/go-redis/v9"
+	"golang.org/x/sync/singleflight"
 )
 
-const forecastCacheTTL = 4 * time.Hour
+const (
+	forecastCacheTTL         = 4 * time.Hour
+	forecastUpstreamTimeout  = 15 * time.Second
+)
 
 type cachedWeatherProvider struct {
 	provider adapter.WeatherProvider
 	cache    redisInfra.Cache
+	sf       singleflight.Group
 }
 
 func NewCachedWeatherProvider(
@@ -113,65 +118,80 @@ func (p *cachedWeatherProvider) Forecast(
 		log.Printf("[WEATHER CACHE] Redis is not configured; fetching directly from API")
 	}
 
-	// 2. Cache miss: fetch from Open-Meteo.
-	log.Printf(
-		"[WEATHER API] requesting forecast lat=%.2f lng=%.2f start=%s end=%s",
-		latitude,
-		longitude,
-		startDate,
-		endDate,
-	)
+	// 2. Cache miss: coalesce concurrent requests for the same coordinates/dates with singleflight.
+	sfCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), forecastUpstreamTimeout)
+	defer cancel()
 
-	forecast, err := p.provider.Forecast(
-		ctx,
-		latitude,
-		longitude,
-		startDate,
-		endDate,
-	)
-	if err != nil {
-		log.Printf("[WEATHER API] REQUEST ERROR: %v", err)
-		return nil, err
-	}
-
-	if forecast == nil {
-		return nil, fmt.Errorf("weather API returned nil forecast")
-	}
-
-	if !isValidCachedForecast(forecast) {
-		return nil, fmt.Errorf("weather API returned incomplete or invalid forecast")
-	}
-
-	log.Printf(
-		"[WEATHER API] SUCCESS: received %d forecast days",
-		len(forecast.Daily.Time),
-	)
-
-	// 3. Save successful response in Redis.
-	if redisClient != nil {
-		encoded, marshalErr := json.Marshal(forecast)
-		if marshalErr != nil {
-			log.Printf("[WEATHER CACHE] failed to encode forecast: %v", marshalErr)
+	val, err, _ := p.sf.Do(key, func() (any, error) {
+		// Re-check Redis in case another instance populated it while waiting.
+		if forecast, hit := p.getFromCache(sfCtx, key); hit {
 			return forecast, nil
 		}
 
-		if setErr := redisClient.Set(
-			ctx,
-			key,
-			encoded,
-			forecastCacheTTL,
-		).Err(); setErr != nil {
-			// Cache failure should not prevent returning a valid API response.
-			log.Printf("[WEATHER CACHE] SET ERROR: %v", setErr)
-		} else {
-			log.Printf(
-				"[WEATHER CACHE] SAVED key=%s ttl=%s",
-				key,
-				forecastCacheTTL,
-			)
-		}
-	}
+		log.Printf(
+			"[WEATHER API] requesting forecast lat=%.2f lng=%.2f start=%s end=%s",
+			latitude,
+			longitude,
+			startDate,
+			endDate,
+		)
 
+		forecast, err := p.provider.Forecast(
+			sfCtx,
+			latitude,
+			longitude,
+			startDate,
+			endDate,
+		)
+		if err != nil {
+			log.Printf("[WEATHER API] REQUEST ERROR: %v", err)
+			return nil, err
+		}
+
+		if forecast == nil {
+			return nil, fmt.Errorf("weather API returned nil forecast")
+		}
+
+		if !isValidCachedForecast(forecast) {
+			return nil, fmt.Errorf("weather API returned incomplete or invalid forecast")
+		}
+
+		log.Printf(
+			"[WEATHER API] SUCCESS: received %d forecast days",
+			len(forecast.Daily.Time),
+		)
+
+		// 3. Save successful response in Redis.
+		if redisClient != nil {
+			encoded, marshalErr := json.Marshal(forecast)
+			if marshalErr != nil {
+				log.Printf("[WEATHER CACHE] failed to encode forecast: %v", marshalErr)
+				return forecast, nil
+			}
+
+			if setErr := redisClient.Set(
+				sfCtx,
+				key,
+				encoded,
+				forecastCacheTTL,
+			).Err(); setErr != nil {
+				// Cache failure should not prevent returning a valid API response.
+				log.Printf("[WEATHER CACHE] SET ERROR: %v", setErr)
+			} else {
+				log.Printf(
+					"[WEATHER CACHE] SAVED key=%s ttl=%s",
+					key,
+					forecastCacheTTL,
+				)
+			}
+		}
+
+		return forecast, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	forecast, _ := val.(*dto.WeatherForecastResponse)
 	return forecast, nil
 }
 

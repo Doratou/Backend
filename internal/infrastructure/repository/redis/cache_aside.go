@@ -132,10 +132,11 @@ func (s *cacheAsideStore) loadWithDistributedLock(
 
 	// Another instance holds the lock (or Redis errored): wait briefly for it to populate Redis.
 	if err == nil && !acquired {
+	waitLoop:
 		for range lockWaitAttempts {
 			select {
 			case <-ctx.Done():
-				break
+				break waitLoop
 			case <-time.After(lockWaitBackoff):
 			}
 			if data, ok := s.getPayload(ctx, key); ok {

@@ -9,6 +9,7 @@ import (
 	domainDB "github.com/Doratou/Backend/internal/domain/repository/DB"
 	"github.com/Doratou/Backend/internal/domain/repository/cache"
 	"github.com/google/uuid"
+	"golang.org/x/sync/singleflight"
 )
 
 const (
@@ -22,6 +23,7 @@ const (
 type AdminStatisticsService struct {
 	repo  domainDB.AdminStatisticsRepository
 	cache cache.AdminStatisticsCache
+	sf    singleflight.Group
 }
 
 func NewAdminStatisticsService(repo domainDB.AdminStatisticsRepository, cache cache.AdminStatisticsCache) *AdminStatisticsService {
@@ -98,6 +100,21 @@ func (s *AdminStatisticsService) snapshot(ctx context.Context, key string, load 
 		return cached, nil
 	}
 
+	sfCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), statisticsQueryTimeout+2*time.Second)
+	defer cancel()
+
+	val, err, _ := s.sf.Do(key, func() (any, error) {
+		return s.refreshSnapshot(sfCtx, key, cached, load)
+	})
+	if err != nil {
+		return nil, err
+	}
+	res, _ := val.(json.RawMessage)
+	return res, nil
+}
+
+func (s *AdminStatisticsService) refreshSnapshot(ctx context.Context, key string, cached []byte, load func(context.Context, time.Time) (any, error)) (json.RawMessage, error) {
+	var previous adminStatisticsSnapshot
 	owner := uuid.NewString()
 	acquired, err := s.cache.Acquire(ctx, key, owner, statisticsLockTTL)
 	if err != nil || !acquired {
