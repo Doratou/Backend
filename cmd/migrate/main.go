@@ -40,6 +40,12 @@ func main() {
 		RawQuery: url.Values{"sslmode": {dbCfg.SSLMode}}.Encode(),
 	}
 
+	if command == "reset" {
+		query := dsn.Query()
+		query.Set("doratou.full_reset", "on")
+		dsn.RawQuery = query.Encode()
+	}
+
 	db, err := sql.Open("pgx", dsn.String())
 	if err != nil {
 		log.Fatalf("failed to open database connection: %v", err)

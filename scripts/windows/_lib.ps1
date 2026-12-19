@@ -71,6 +71,9 @@ function Invoke-Migrate([string[]]$MigrateArgs) {
     $port = Get-EnvValue 'DB_HOST_PORT' (Get-EnvValue 'PDB_PORT' '5432')
     $ssl  = Get-EnvValue 'PDB_SSL_MODE' 'disable'
     $url  = "postgres://${user}:${pass}@${dbHost}:${port}/${name}?sslmode=${ssl}"
+    if ($MigrateArgs[0] -eq 'reset') {
+        $url += '&doratou.full_reset=on'
+    }
     Invoke-Checked 'goose' (@('-dir', $MigrationsDir, 'postgres', $url) + $MigrateArgs)
 }
 
