@@ -26,10 +26,28 @@ type financialReportService struct {
 	urls    adapter.AttachmentURLResolver
 	plans   domainDB.GroupPlanRepository
 	friends domainDB.FriendshipRepository
+	planner adapter.SettlementPlanner
 }
 
-func NewFinancialReportService(repo domainDB.FinancialReportRepository, users domainDB.UserRepository, readTrx database.TrxManager, urls adapter.AttachmentURLResolver, plans domainDB.GroupPlanRepository, friends domainDB.FriendshipRepository) adapter.FinancialReportService {
-	return &financialReportService{repo: repo, users: users, readTrx: readTrx, urls: urls, plans: plans, friends: friends}
+type directSettlementPlanner struct{}
+
+// NewDirectSettlementPlanner returns the default CPU-backed settlement planner.
+func NewDirectSettlementPlanner() adapter.SettlementPlanner {
+	return &directSettlementPlanner{}
+}
+
+func (p *directSettlementPlanner) Plan(ctx context.Context, _ int64, _ string, positions []finance.Position) ([]finance.Transfer, bool, error) {
+	solverCtx, cancel := context.WithTimeout(ctx, settlementOptimizationTimeout)
+	defer cancel()
+	return finance.SettlementTransfers(solverCtx, positions)
+}
+
+func NewFinancialReportService(repo domainDB.FinancialReportRepository, users domainDB.UserRepository, readTrx database.TrxManager, urls adapter.AttachmentURLResolver, plans domainDB.GroupPlanRepository, friends domainDB.FriendshipRepository, planners ...adapter.SettlementPlanner) adapter.FinancialReportService {
+	planner := NewDirectSettlementPlanner()
+	if len(planners) > 0 && planners[0] != nil {
+		planner = planners[0]
+	}
+	return &financialReportService{repo: repo, users: users, readTrx: readTrx, urls: urls, plans: plans, friends: friends, planner: planner}
 }
 
 func (s *financialReportService) readGroup(ctx context.Context, userID, groupID int64, read func(context.Context, dto.FinancialReportContext, *entity.Group) error) error {
@@ -322,9 +340,7 @@ func (s *financialReportService) settlementPlan(ctx context.Context, userID, gro
 	if snapshot != nil {
 		return report, positions, snapshot.Edges, members, nil
 	}
-	solverCtx, cancel := context.WithTimeout(ctx, settlementOptimizationTimeout)
-	defer cancel()
-	edges, optimal, err := finance.SettlementTransfers(solverCtx, positions)
+	edges, optimal, err := s.planner.Plan(ctx, groupID, report.BalanceRevision, positions)
 	if err != nil {
 		return report, nil, nil, nil, financialCalculationError(err)
 	}
