@@ -46,11 +46,7 @@ func (r *tokenPriceRepository) UpdatePrice(ctx context.Context, newPriceToman in
 		var current entity.TokenPrice
 		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", 1).First(&current).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			seed := entity.TokenPrice{ID: 1, PriceToman: 0, Version: 1}
-			if cErr := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&seed).Error; cErr != nil {
-				return cErr
-			}
-			err = tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", 1).First(&current).Error
+			return exception.ErrTokenPriceNotDefiend
 		}
 		if err != nil {
 			return err
