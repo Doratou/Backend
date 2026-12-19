@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Doratou/Backend/internal/application/adapter"
 	"github.com/Doratou/Backend/internal/application/dto"
 	"github.com/Doratou/Backend/internal/presentation/telegram/v1/handler"
 	"github.com/Doratou/Backend/internal/presentation/telegram/v1/router"
@@ -17,6 +18,7 @@ import (
 )
 
 type fakeBotService struct {
+	adapter.TelegramBotCommandService
 	panicOnStart bool
 }
 
@@ -24,6 +26,10 @@ func (f *fakeBotService) GetStart(context.Context, dto.TelegramIncomingActor, st
 	if f.panicOnStart {
 		panic("simulated handler panic")
 	}
+	return &dto.TelegramStartResponse{IsLinked: false}, nil
+}
+
+func (f *fakeBotService) LinkByCode(context.Context, dto.TelegramIncomingActor, string) (*dto.TelegramStartResponse, error) {
 	return &dto.TelegramStartResponse{IsLinked: false}, nil
 }
 
@@ -37,6 +43,10 @@ func (f *fakeBotService) GetProfile(context.Context, dto.TelegramIncomingActor) 
 
 func (f *fakeBotService) HandleTestCallback(context.Context, dto.TelegramIncomingActor, string) (*dto.TelegramCallbackAckResponse, error) {
 	return &dto.TelegramCallbackAckResponse{Message: "ok"}, nil
+}
+
+func (f *fakeBotService) RespondFriendRequest(context.Context, dto.TelegramIncomingActor, int64, bool) (*dto.TelegramActionResult, error) {
+	return &dto.TelegramActionResult{Accepted: true, CallbackAlert: "ok"}, nil
 }
 
 func TestRouter_CommandAndCallbackDispatchAndPanicRecovery(t *testing.T) {
@@ -58,7 +68,7 @@ func TestRouter_CommandAndCallbackDispatchAndPanicRecovery(t *testing.T) {
 			mu.Lock()
 			sentTexts = append(sentTexts, txt)
 			mu.Unlock()
-			if strings.Contains(txt, "pong") {
+			if strings.Contains(txt, "من هنوز زنده ام") {
 				select {
 				case pingSent <- struct{}{}:
 				default:
@@ -75,7 +85,7 @@ func TestRouter_CommandAndCallbackDispatchAndPanicRecovery(t *testing.T) {
 	defer mockTG.Close()
 
 	svc := &fakeBotService{panicOnStart: true}
-	cmdHandler := handler.NewCommandHandler(svc, "webhook", nil)
+	cmdHandler := handler.NewBotCommandHandler(svc, handler.BotConfig{UpdateMode: "webhook"}, nil)
 
 	opts := []bot.Option{
 		bot.WithServerURL(mockTG.URL),
@@ -133,5 +143,22 @@ func TestRouter_CommandAndCallbackDispatchAndPanicRecovery(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for callback answer")
+	}
+
+	// 4. CallbackQuery prefixed with "fr:" routes to FriendActionCallback
+	req4 := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader([]byte(`{"update_id":4,"callback_query":{"id":"cb-fr","from":{"id":10},"data":"fr:accept:12"}}`)))
+	rec4 := httptest.NewRecorder()
+	wh.ServeHTTP(rec4, req4)
+	if rec4.Code != http.StatusOK {
+		t.Fatalf("expected 200 on fr callback update, got %d", rec4.Code)
+	}
+
+	select {
+	case cbID := <-answeredCB:
+		if cbID != "cb-fr" {
+			t.Fatalf("expected callback_query_id cb-fr, got %q", cbID)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for fr callback answer")
 	}
 }

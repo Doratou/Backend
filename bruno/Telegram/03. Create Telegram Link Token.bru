@@ -1,0 +1,60 @@
+meta {
+  name: 03. Create Telegram Link Token
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/v1/users/me/telegram/link-token
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  # Create Telegram Link Token
+
+  **Method:** `POST`
+  **Endpoint:** `/api/v1/users/me/telegram/link-token`
+  **Auth:** Required
+
+  ## Description
+
+  Generates a single-use 8-character OTP link code stored in Redis (default TTL: `TELEGRAM_LINK_CODE_TTL=5m`) and replaces any previous pending code for the same user.
+
+  Supports two linking methods:
+  1. **Deep Link (`/start <otp_code>`):** Open `deep_link` (`https://t.me/<bot_username>?start=<otp_code>`) in Telegram.
+  2. **Manual Fallback (`/link <otp_code>`):** Send `manual_command` (also accepts `/link<otp_code>` without a space) directly in the bot chat.
+
+  Dev Testbench UI is also available at `GET {{baseUrl}}/telegram-link-test`.
+
+  ## Request
+
+  No request body, path parameters, or query parameters required.
+
+  ## Response
+
+  **`201 Created`**
+  ```json
+  {
+    "success": true,
+    "data": {
+      "otp_code": "K7P4M9QX",
+      "bot_username": "dorato_app_bot",
+      "deep_link": "https://t.me/dorato_app_bot?start=K7P4M9QX",
+      "manual_command": "/link K7P4M9QX",
+      "expires_in_seconds": 300,
+      "expires_at": "2026-12-17T17:35:00Z"
+    }
+  }
+  ```
+
+  ## Errors
+
+  * `401 Unauthorized` — Missing or invalid token
+  * `404 Not Found` — User not found
+  * `500 Internal Server Error` — Failed to generate or store link token
+}

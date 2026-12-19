@@ -75,3 +75,36 @@ func RegisterHamyarNotificationSubscribers(
 	}
 	return []event.Subscription{s}, nil
 }
+
+// RegisterTelegramBotActionSubscribers attaches only the DB/WS and Telegram notification
+// handlers triggered by one-click Telegram bot actions (FriendRequestResponded and GroupMemberJoined).
+func RegisterTelegramBotActionSubscribers(
+	sub event.Subscriber,
+	notifSvc adapter.NotificationService,
+	tgSvc adapter.TelegramNotificationPublisher,
+	groupRepo domain_db.GroupRepository,
+	userRepo domain_db.UserRepository,
+) ([]event.Subscription, error) {
+	if sub == nil {
+		return nil, errors.New("notification subscriber: event subscriber is nil")
+	}
+
+	var batch subscriptionBatch
+	if notifSvc != nil {
+		h := handler.NewNotificationHandler(notifSvc, groupRepo, userRepo)
+		if err := batch.add(event.Subscribe(sub, h.OnFriendRequestResponded)); err != nil {
+			return nil, err
+		}
+		if err := batch.add(event.Subscribe(sub, h.OnGroupMemberJoined)); err != nil {
+			return nil, err
+		}
+	}
+	if tgSvc != nil {
+		tgH := handler.NewTelegramNotificationHandler(tgSvc, groupRepo, userRepo)
+		if err := batch.add(event.Subscribe(sub, tgH.OnFriendRequestResponded)); err != nil {
+			return nil, err
+		}
+	}
+
+	return batch.subs, nil
+}

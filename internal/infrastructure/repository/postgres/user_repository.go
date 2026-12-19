@@ -511,3 +511,43 @@ func (r *userRepository) Count(ctx context.Context) (int64, error) {
 	}
 	return count, nil
 }
+
+func (r *userRepository) UpdateTelegramIDs(ctx context.Context, userID, telegramUserID, telegramChatID int64) error {
+	if userID <= 0 || telegramUserID <= 0 || telegramChatID == 0 {
+		return exception.ErrBadRequest
+	}
+	res := r.getDB(ctx).
+		Model(&entity.User{}).
+		Where("id = ?", userID).
+		Updates(map[string]any{
+			"telegram_user_id": telegramUserID,
+			"telegram_chat_id": telegramChatID,
+		})
+	if res.Error != nil {
+		return exception.Wrap(exception.ErrInternal, res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return exception.ErrUserNotFound
+	}
+	return nil
+}
+
+func (r *userRepository) ClearTelegramIDs(ctx context.Context, userID int64) error {
+	if userID <= 0 {
+		return exception.ErrBadRequest
+	}
+	res := r.getDB(ctx).
+		Model(&entity.User{}).
+		Where("id = ?", userID).
+		Updates(map[string]any{
+			"telegram_user_id": nil,
+			"telegram_chat_id": nil,
+		})
+	if res.Error != nil {
+		return exception.Wrap(exception.ErrInternal, res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return exception.ErrUserNotFound
+	}
+	return nil
+}

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/Doratou/Backend/internal/application/adapter"
 	"github.com/Doratou/Backend/internal/application/service"
 	"github.com/Doratou/Backend/internal/application/subscriber"
+	domain_broker "github.com/Doratou/Backend/internal/domain/broker"
 	"github.com/Doratou/Backend/internal/infrastructure/ai"
 	brokerInfra "github.com/Doratou/Backend/internal/infrastructure/broker/rabbitmq"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
@@ -136,7 +138,12 @@ func main() {
 		}
 		cancelSetup()
 	}
-	rmqPublisher := brokerInfra.NewPublisher(rmqConnMgr)
+	// An initial connection failure returns a nil manager. Do not construct a
+	// publisher that would panic when phone OTP tries to use it.
+	var rmqPublisher domain_broker.Publisher
+	if rmqConnMgr != nil {
+		rmqPublisher = brokerInfra.NewPublisher(rmqConnMgr)
+	}
 
 	// 4. Infrastructure Transaction Managers
 	dbTrxManager := database.NewTrxManager(postgresDB)
@@ -230,6 +237,7 @@ func main() {
 			Digits:               cfg.Environment.OTP.Digits,
 			EmailDeliveryEnabled: cfg.Environment.Email.DeliveryEnabled,
 			EmailDeliveryMode:    cfg.Environment.Email.DeliveryMode,
+			SMSConfigured:        strings.TrimSpace(cfg.Environment.SMS.FerzzAccessToken) != "",
 		},
 		cfg.Constant,
 	)
@@ -357,7 +365,7 @@ func main() {
 	}
 
 	notificationPreferenceRepo := postgresRepo.NewNotificationPreferenceRepository(postgresDB)
-	telegramNotificationService := service.NewTelegramNotificationService(rmqPublisher, userRepo, notificationPreferenceRepo)
+	telegramNotificationPublisher := service.NewTelegramNotificationPublisher(rmqPublisher, userRepo, notificationPreferenceRepo)
 
 	notificationService := service.NewNotificationService(
 		notificationRepo,
@@ -380,7 +388,7 @@ func main() {
 	if _, err := subscriber.RegisterNotificationSubscribers(eventBus, notificationService, groupRepo, userRepo); err != nil {
 		panic(err)
 	}
-	if _, err := subscriber.RegisterTelegramSubscribers(eventBus, telegramNotificationService, groupRepo, userRepo); err != nil {
+	if _, err := subscriber.RegisterTelegramSubscribers(eventBus, telegramNotificationPublisher, groupRepo, userRepo); err != nil {
 		panic(err)
 	}
 	if err := eventBus.Validate(); err != nil {
@@ -438,40 +446,45 @@ func main() {
 	notificationHandler := handler.NewNotificationHandler(notificationService)
 	tokenPriceHandler := handler.NewTokenPriceHandler(tokenPriceService)
 	walletHandler := handler.NewWalletHandler(walletService)
+	tgResolved, _ := cfg.ResolveTelegram()
+	telegramLinkRepo := redisRepo.NewTelegramLinkRepository(redisCache)
+	telegramAccountLinkService := service.NewTelegramAccountLinkService(userRepo, telegramLinkRepo, tgResolved.BotUsername, tgResolved.LinkCodeTTL)
+	telegramLinkHandler := handler.NewTelegramAccountLinkHandler(telegramAccountLinkService)
 	var wsHandler *handler.WSHandler
 	if wsRuntime != nil {
 		wsHandler = handler.NewWSHandler(wsRuntime.HTTPHandler(), wsRuntime.Monitor())
 	}
 
 	engine := router.New(router.Dependencies{
-		AuthHandler:            authHandler,
-		UserHandler:            userHandler,
-		AdminStatisticsHandler: statisticsHandler,
-		AdminPricingHandler:    pricingHandler,
-		CaptchaHandler:         captchaHandler,
-		AttachmentHandler:      attachmentHandler,
-		AdminReportHandler:     adminReportHandler,
-		NotificationHandler:    notificationHandler,
-		TokenPriceHandler:      tokenPriceHandler,
-		WalletHandler:          walletHandler,
-		WSHandler:              wsHandler,
-		GroupHandler:           groupHandler,
-		GroupPlanHandler:       handler.NewGroupPlanHandler(groupPlanService),
-		InviteHandler:          inviteHandler,
-		FriendshipHandler:      friendshipHandler,
-		PollHandler:            pollHandler,
-		ChecklistHandler:       checklistHandler,
-		GalleryHandler:         handler.NewGalleryHandler(galleryService),
-		ExpenseHandler:         expenseHandler,
-		SettlementHandler:      settlementHandler,
-		FinancialReportHandler: financialReportHandler,
-		LuckyDrawHandler:       luckyDrawHandler,
-		HamyarHandler:          hamyarHandler,
-		CaptchaService:         captchaService,
-		CaptchaEnabled:         cfg.Environment.Captcha.Enabled,
-		TokenMaker:             jwtMaker,
-		TokenRepo:              tokenRepo,
-		EmailFontFiles:         emailFontFiles,
+		AuthHandler:                authHandler,
+		UserHandler:                userHandler,
+		AdminStatisticsHandler:     statisticsHandler,
+		AdminPricingHandler:        pricingHandler,
+		CaptchaHandler:             captchaHandler,
+		AttachmentHandler:          attachmentHandler,
+		AdminReportHandler:         adminReportHandler,
+		NotificationHandler:        notificationHandler,
+		TokenPriceHandler:          tokenPriceHandler,
+		WalletHandler:              walletHandler,
+		WSHandler:                  wsHandler,
+		TelegramAccountLinkHandler: telegramLinkHandler,
+		GroupHandler:               groupHandler,
+		GroupPlanHandler:           handler.NewGroupPlanHandler(groupPlanService),
+		InviteHandler:              inviteHandler,
+		FriendshipHandler:          friendshipHandler,
+		PollHandler:                pollHandler,
+		ChecklistHandler:           checklistHandler,
+		GalleryHandler:             handler.NewGalleryHandler(galleryService),
+		ExpenseHandler:             expenseHandler,
+		SettlementHandler:          settlementHandler,
+		FinancialReportHandler:     financialReportHandler,
+		LuckyDrawHandler:           luckyDrawHandler,
+		HamyarHandler:              hamyarHandler,
+		CaptchaService:             captchaService,
+		CaptchaEnabled:             cfg.Environment.Captcha.Enabled,
+		TokenMaker:                 jwtMaker,
+		TokenRepo:                  tokenRepo,
+		EmailFontFiles:             emailFontFiles,
 	})
 
 	// 9. HTTP Server Lifecycle & Graceful Shutdown

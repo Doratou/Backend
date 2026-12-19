@@ -1,0 +1,9 @@
+{{- if .IsDebt -}}
+⏰ <b>یادآوری تسویه بدهی</b>
+
+در اکیپ <b>{{orDefault .GroupName "اکیپ"}}</b> مبلغ <b>{{formatToman .AmountToman}} تومان</b> بدهی تسویه‌نشده دارید.
+{{- else -}}
+⏰ <b>یادآوری بررسی پرداخت</b>
+
+در اکیپ <b>{{orDefault .GroupName "اکیپ"}}</b> مبلغ <b>{{formatToman .AmountToman}} تومان</b> پرداخت در انتظار تأیید شماست.
+{{- end -}}

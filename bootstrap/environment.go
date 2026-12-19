@@ -19,6 +19,7 @@ type Environment struct {
 	Seed       SeedConfig    `mapstructure:",squash"`
 	Captcha    CaptchaConfig `mapstructure:",squash"`
 	Email      EmailConfig   `mapstructure:",squash"`
+	SMS        SMSConfig     `mapstructure:",squash"`
 	OAuth      OAuthConfig   `mapstructure:",squash"`
 
 	Invite       InvitationConfig   `mapstructure:",squash"`
@@ -49,6 +50,8 @@ type EventBusConfig struct {
 type TelegramConfig struct {
 	Enabled            *bool         `mapstructure:"TELEGRAM_ENABLED"`
 	BotToken           string        `mapstructure:"TELEGRAM_BOT_TOKEN" json:"-"`
+	BotUsername        string        `mapstructure:"TELEGRAM_BOT_USERNAME"`
+	LinkCodeTTL        time.Duration `mapstructure:"TELEGRAM_LINK_CODE_TTL"`
 	UpdateMode         string        `mapstructure:"TELEGRAM_UPDATE_MODE"`
 	PollTimeout        time.Duration `mapstructure:"TELEGRAM_POLL_TIMEOUT"`
 	BotWorkers         int           `mapstructure:"TELEGRAM_BOT_WORKERS"`
@@ -57,6 +60,10 @@ type TelegramConfig struct {
 	WebhookPath        string        `mapstructure:"TELEGRAM_WEBHOOK_PATH"`
 	WebhookSecretToken string        `mapstructure:"TELEGRAM_WEBHOOK_SECRET_TOKEN" json:"-"`
 	WebhookSetOnStart  *bool         `mapstructure:"TELEGRAM_WEBHOOK_SET_ON_START"`
+	SupportUsername    string        `mapstructure:"TELEGRAM_SUPPORT_USERNAME"`
+	SupportEmail       string        `mapstructure:"TELEGRAM_SUPPORT_EMAIL"`
+	MaramURL           string        `mapstructure:"TELEGRAM_MARAM_URL"`
+	WebBaseURL         string        `mapstructure:"TELEGRAM_WEB_BASE_URL"`
 }
 
 type WalletConfig struct {
@@ -179,6 +186,11 @@ type EmailConfig struct {
 	FontBaseURL             string `mapstructure:"EMAIL_FONT_BASE_URL"`
 }
 
+type SMSConfig struct {
+	FerzzAccessToken string        `mapstructure:"FERZZ_ACCESS_TOKEN" json:"-"`
+	RequestTimeout   time.Duration `mapstructure:"FERZZ_REQUEST_TIMEOUT"`
+}
+
 type CaptchaConfig struct {
 	Enabled bool          `mapstructure:"CAPTCHA_ENABLED"`
 	TTL     time.Duration `mapstructure:"CAPTCHA_TTL"`
@@ -290,10 +302,12 @@ func NewEnvironment() (*Environment, error) {
 	v.SetDefault("WALLET_MOCK_SUCCESS_PERCENT", 75)
 	v.SetDefault("AI_PROVIDER", "avalai")
 	v.SetDefault("AI_REQUEST_TIMEOUT", 4*time.Minute)
+	v.SetDefault("FERZZ_REQUEST_TIMEOUT", 10*time.Second)
 	v.SetDefault("TOKENROUTER_BASE_URL", "https://api.tokenrouter.com/v1")
 	v.SetDefault("TOKENROUTER_MODEL", "deepseek/deepseek-v4.1-flash-1017-free")
 	v.SetDefault("TELEGRAM_QUEUE_TTL", 24*time.Hour)
 	v.SetDefault("TELEGRAM_ENABLED", false)
+	v.SetDefault("TELEGRAM_LINK_CODE_TTL", 5*time.Minute)
 	v.SetDefault("TELEGRAM_UPDATE_MODE", "polling")
 	v.SetDefault("TELEGRAM_POLL_TIMEOUT", 30*time.Second)
 	v.SetDefault("TELEGRAM_BOT_WORKERS", 4)
@@ -322,6 +336,9 @@ func NewEnvironment() (*Environment, error) {
 	}
 	if mode := strings.ToLower(strings.TrimSpace(environment.EventBus.Mode)); mode != "" && mode != "sync" && mode != "async" {
 		return nil, fmt.Errorf("EVENT_BUS_MODE must be sync or async")
+	}
+	if environment.SMS.RequestTimeout <= 0 {
+		return nil, fmt.Errorf("FERZZ_REQUEST_TIMEOUT must be positive")
 	}
 
 	return &environment, nil

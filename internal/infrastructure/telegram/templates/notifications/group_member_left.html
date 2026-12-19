@@ -1,0 +1,9 @@
+{{- if .Kicked -}}
+🚪 <b>تغییر عضویت در {{orDefault .GroupName "اکیپ"}}</b>
+
+<b>{{orDefault .UserName "عضو"}}</b> از اکیپ حذف شد.
+{{- else -}}
+🚪 <b>تغییر عضویت در {{orDefault .GroupName "اکیپ"}}</b>
+
+<b>{{orDefault .UserName "عضو"}}</b> اکیپ را ترک کرد.
+{{- end -}}
