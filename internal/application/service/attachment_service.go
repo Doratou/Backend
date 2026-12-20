@@ -27,6 +27,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/exception"
+	"github.com/Doratou/Backend/internal/domain/groupadmin"
 	domain_db "github.com/Doratou/Backend/internal/domain/repository/DB"
 	domain_storage "github.com/Doratou/Backend/internal/domain/repository/storage"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
@@ -1002,6 +1003,9 @@ func (s *attachmentService) validateGroupContext(ctx context.Context, userID int
 		return exception.ErrGroupInvalidStatus
 	}
 
+	if attType == enum.AttachmentTypeGroupCover && groupadmin.Allows(ctx, userID, *groupID, groupadmin.Cover) {
+		return nil
+	}
 	isMember, err := s.groupRepo.IsActiveMember(ctx, *groupID, userID)
 	if err != nil {
 		return exception.Wrap(exception.ErrInternal, err)
