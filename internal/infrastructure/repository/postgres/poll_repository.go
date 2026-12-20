@@ -8,6 +8,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/exception"
+	"github.com/Doratou/Backend/internal/domain/groupadmin"
 	domain_repo "github.com/Doratou/Backend/internal/domain/repository/DB"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -192,7 +193,7 @@ func (r *pollRepository) DeleteVote(ctx context.Context, pollID, memberID int64)
 }
 
 func (r *pollRepository) FindVoteSummaries(ctx context.Context, groupID, memberID int64, pollIDs []int64) (map[int64]domain_repo.PollVoteSummary, error) {
-	if groupID <= 0 || memberID <= 0 {
+	if groupID <= 0 || memberID < 0 || memberID == 0 && groupadmin.Actor(ctx, groupID, groupadmin.Read) == 0 && groupadmin.Actor(ctx, groupID, groupadmin.ModeratePoll) == 0 {
 		return nil, exception.ErrBadRequest
 	}
 	result := make(map[int64]domain_repo.PollVoteSummary, len(pollIDs))
