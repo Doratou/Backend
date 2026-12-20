@@ -1,0 +1,106 @@
+meta {
+  name: 02. Get User Details
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/v1/admin/users/{{adminTargetUserId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  # Get User Details
+
+  - **Method** `GET`
+  - **Endpoint** `/api/v1/admin/users/:id`
+  - **Auth** Bearer access token with system role `ADMIN`.
+
+  ## Description
+
+  Loads the information modal for an account, including a blocked account. Use `blocked_at` in the blocked banner.
+
+  ## Request
+
+  | Field | Where | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `Authorization` | Header | Yes | `Bearer <access_token>`. |
+  | `id` | Path | Yes | Positive target user ID from List Users. Set `adminTargetUserId` in Local. |
+
+  This request has no query parameters or body.
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "id": 42,
+      "name": "Ali Rezaei",
+      "friend_code": "DR-AB234",
+      "email": "ali@example.com",
+      "phone": "+989121234567",
+      "is_email_verified": true,
+      "is_phone_verified": true,
+      "card_number": "6037997512345670",
+      "card_visibility": "PRIVATE",
+      "avatar_attachment_id": 120,
+      "system_role": "USER",
+      "status": "ACTIVE",
+      "wallet": 125,
+      "telegram_chat_id": 4567,
+      "telegram_user_id": 4567,
+      "created_at": "2026-12-19T07:30:00Z",
+      "avatar_url": "https://storage.example.com/avatars/ali.png",
+      "group_count": 3,
+      "has_premium_group": true,
+      "telegram_connected": true,
+      "blocked_at": null,
+      "registration_method": "EMAIL"
+    }
+  }
+  ```
+
+  ### Profile fields
+
+  | Field | Meaning |
+  | --- | --- |
+  | `id`, `name`, `created_at` | Account identity, display name and registration timestamp. |
+  | `avatar_attachment_id`, `avatar_url` | Photo ID and preview URL. The URL can be null when a preview is unavailable. |
+  | `status`, `blocked_at` | `ACTIVE` or `INACTIVE` and the current block timestamp, when available. |
+  | `system_role` | `USER` or `ADMIN`. Read-only in the profile editor. |
+  | `email`, `phone`, verification flags | Current contact details and verification state. Optional fields are omitted when absent. |
+  | `card_number`, `card_visibility` | Optional card number and `FULL_PRIVATE`, `PRIVATE` or `PUBLIC` visibility. Read-only in the admin editor. |
+  | `wallet` | Current token balance. |
+  | `telegram_connected` | Whether a Telegram user is linked. Telegram IDs are present when stored. |
+  | `registration_method` | `EMAIL`, `PHONE` or `UNKNOWN`. A new Google sign-up counts as `EMAIL`. |
+  | `group_count`, `has_premium_group` | Active memberships in existing groups, including archived groups with retained active memberships. The premium flag uses the stored group plan. |
+  | `friend_code` | The account's friend code. |
+
+  ## Errors
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 400 | `BAD_REQUEST` | Invalid ID, query or request body. |
+  | 401 | `MISSING_TOKEN / TOKEN_INVALID / TOKEN_EXPIRED / TOKEN_REVOKED` | Sign in and provide a valid administrator access token. |
+  | 403 | `FORBIDDEN_ROLE` | The caller lacks the ADMIN system role. |
+  | 403 | `USER_INACTIVE` | The caller's account is inactive. |
+  | 404 | `USER_NOT_FOUND` | No account matches the ID. |
+
+  Example error envelope
+
+  ```json
+  {
+    "success": false,
+    "code": "USER_NOT_FOUND",
+    "error": "user not found"
+  }
+  ```
+}

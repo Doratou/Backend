@@ -1,0 +1,92 @@
+meta {
+  name: 04. Upload User Avatar
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/v1/admin/users/{{adminTargetUserId}}/avatar
+  body: multipartForm
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:multipart-form {
+  file: @file()
+}
+
+docs {
+  # Upload User Avatar
+
+  - **Method** `POST`
+  - **Endpoint** `/api/v1/admin/users/:id/avatar`
+  - **Auth** Bearer access token with system role `ADMIN`.
+
+  ## Description
+
+  Uploads a photo for the selected account. Use `data.id` in Update User Profile when the administrator saves. The upload alone leaves the current profile photo in place.
+
+  ## Request
+
+  | Field | Where | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `Authorization` | Header | Yes | `Bearer <access_token>`. |
+  | `id` | Path | Yes | Positive target user ID from List Users. Set `adminTargetUserId` in Local. |
+  | `file` | Multipart | Yes | One image, up to 5 MiB. The server detects the content type from the file. The endpoint sets the attachment type to `PROFILE_IMAGE`. |
+
+  Select a file in Bruno's Multipart Form tab. The client adds the multipart boundary.
+
+  ## Response
+
+  **`201 Created`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "id": 120,
+      "uploaded_by_user_id": 42,
+      "type": "PROFILE_IMAGE",
+      "original_filename": "avatar.png",
+      "object_key": "attachments/profile_image/42/2026/12/example_avatar.png",
+      "mime_type": "image/png",
+      "file_size_bytes": 23980,
+      "width": 400,
+      "height": 400,
+      "is_public": true,
+      "access_url": "https://storage.example.com/avatars/ali.png",
+      "uploaded_at": "2026-12-20T07:30:00Z",
+      "created_at": "2026-12-20T07:30:00Z",
+      "updated_at": "2026-12-20T07:30:00Z"
+    }
+  }
+  ```
+
+  `id` identifies the attachment, `uploaded_by_user_id` identifies the target account, and `access_url` supplies the preview. The response includes available image dimensions, file metadata and timestamps. The total multipart request limit is 6 MiB.
+
+  ## Errors
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 400 | `BAD_REQUEST` | Invalid ID, query or request body. |
+  | 401 | `MISSING_TOKEN / TOKEN_INVALID / TOKEN_EXPIRED / TOKEN_REVOKED` | Sign in and provide a valid administrator access token. |
+  | 403 | `FORBIDDEN_ROLE` | The caller lacks the ADMIN system role. |
+  | 403 | `USER_INACTIVE` | The caller's account is inactive. |
+  | 400 | `INVALID_FILE_TYPE` | Content is not an image. |
+  | 404 | `USER_NOT_FOUND` | No account matches the ID. |
+  | 413 | `FILE_TOO_LARGE` | Image is larger than 5 MiB. |
+  | 503 | `STORAGE_UNAVAILABLE` | Object storage could not save the image. |
+
+  Example error envelope
+
+  ```json
+  {
+    "success": false,
+    "code": "STORAGE_UNAVAILABLE",
+    "error": "storage service is temporarily unavailable"
+  }
+  ```
+}

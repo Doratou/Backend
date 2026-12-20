@@ -1,0 +1,133 @@
+meta {
+  name: 08. List User Wallet Transactions
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/api/v1/admin/users/{{adminTargetUserId}}/wallet/transactions
+  body: none
+  auth: bearer
+}
+
+params:query {
+  page: 1
+  limit: 20
+  ~type: ADJUSTMENT
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  # List User Wallet Transactions
+
+  - **Method** `GET`
+  - **Endpoint** `/api/v1/admin/users/:id/wallet/transactions`
+  - **Auth** Bearer access token with system role `ADMIN`.
+
+  ## Description
+
+  Loads the history tabs in the financial modal. The newest rows appear first. Use the filtered total and increment the page for Show more. Blocked accounts are supported.
+
+  ## Request
+
+  | Field | Where | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `Authorization` | Header | Yes | `Bearer <access_token>`. |
+  | `id` | Path | Yes | Positive target user ID from List Users. Set `adminTargetUserId` in Local. |
+  | `page` | Query | No | Page number starting at 1. Default 1. |
+  | `limit` | Query | No | Page size 1 to 100. Default 20. |
+  | `type` | Query | No | Omit for All. Use `PURCHASE`, `SPEND`, `REWARD` or `ADJUSTMENT` for the corresponding tab. |
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "items": [
+        {
+          "id": 913,
+          "type": "ADJUSTMENT",
+          "status": "SUCCEEDED",
+          "description": "Administrative balance adjustment",
+          "token_amount": 50,
+          "token_delta": 50,
+          "balance_after": 175,
+          "currency": "TOMAN",
+          "amount_toman": null,
+          "base_unit_price_toman": null,
+          "discount_percent": 0,
+          "package_id": null,
+          "tracking_code": null,
+          "payment_mode": null,
+          "created_at": "2026-12-20T08:30:00Z",
+          "adjusted_by_user_id": 2,
+          "adjustment_direction": "INCREASE",
+          "adjustment_reason": "ERROR_CORRECTION",
+          "adjustment_note": "Correcting a balance discrepancy.",
+          "adjusted_by_name": "Admin Operator"
+        },
+        {
+          "id": 912,
+          "type": "PURCHASE",
+          "status": "SUCCEEDED",
+          "description": "Purchase of 50 tokens",
+          "token_amount": 50,
+          "token_delta": 50,
+          "balance_after": 125,
+          "currency": "TOMAN",
+          "amount_toman": 220000,
+          "base_unit_price_toman": 5000,
+          "discount_percent": 12,
+          "package_id": "TOKEN_50",
+          "tracking_code": "DRT-20261220-000912",
+          "payment_mode": "MOCK",
+          "created_at": "2026-12-20T07:30:00Z"
+        }
+      ],
+      "pagination": {
+        "page": 1,
+        "limit": 20,
+        "total": 2
+      }
+    }
+  }
+  ```
+
+  | Field | Meaning |
+  | --- | --- |
+  | `id`, `created_at`, `description` | Ledger row identity, timestamp and display text. |
+  | `type` | `PURCHASE`, `SPEND`, `REWARD` or `ADJUSTMENT`. |
+  | `status` | `SUCCEEDED` or `FAILED`. Failed purchases have zero applied delta. |
+  | `token_amount`, `token_delta` | Positive requested amount and signed amount applied to the balance. |
+  | `balance_after` | Balance recorded on that row. |
+  | `amount_toman`, `base_unit_price_toman`, `discount_percent`, `package_id` | Historical purchase data. Nullable fields have no amount or package when inapplicable. |
+  | `tracking_code`, `payment_mode` | Purchase tracking identifier and current `MOCK` payment mode. Null for adjustments. |
+  | `reward_code`, `group_id`, `group_title` | Optional reward and group context. |
+  | `adjusted_by_user_id`, `adjusted_by_name`, `adjustment_direction`, `adjustment_reason`, `adjustment_note` | Adjustment audit details. The current administrator name is included when available. |
+
+  ## Errors
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 400 | `BAD_REQUEST` | Invalid ID, query or request body. |
+  | 401 | `MISSING_TOKEN / TOKEN_INVALID / TOKEN_EXPIRED / TOKEN_REVOKED` | Sign in and provide a valid administrator access token. |
+  | 403 | `FORBIDDEN_ROLE` | The caller lacks the ADMIN system role. |
+  | 403 | `USER_INACTIVE` | The caller's account is inactive. |
+  | 404 | `USER_NOT_FOUND` | No account matches the ID. |
+
+  Example error envelope
+
+  ```json
+  {
+    "success": false,
+    "code": "USER_NOT_FOUND",
+    "error": "user not found"
+  }
+  ```
+}

@@ -1,0 +1,116 @@
+meta {
+  name: 03. Update User Profile
+  type: http
+  seq: 3
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/admin/users/{{adminTargetUserId}}
+  body: json
+  auth: bearer
+}
+
+headers {
+  Content-Type: application/json
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "name": "Ali Rezaei Rad",
+    "avatar_attachment_id": 0
+  }
+}
+
+docs {
+  # Update User Profile
+
+  - **Method** `PATCH`
+  - **Endpoint** `/api/v1/admin/users/:id`
+  - **Auth** Bearer access token with system role `ADMIN`.
+
+  ## Description
+
+  Saves name and photo changes in one update. Send only fields that should be updated. Remove the profile photo by sending `avatar_attachment_id: 0`. Profile completion uses the same reward rules as a self-service profile update.
+
+  ## Request
+
+  | Field | Where | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `Authorization` | Header | Yes | `Bearer <access_token>`. |
+  | `id` | Path | Yes | Positive target user ID from List Users. Set `adminTargetUserId` in Local. |
+  | `Content-Type` | Header | Yes | `application/json`. The JSON body limit is 16 KiB. |
+  | `name` | Body | Conditional | Trimmed display name with 2 to 100 Unicode characters. Control characters are invalid. |
+  | `avatar_attachment_id` | Body | Conditional | Positive ID of a standalone PROFILE_IMAGE owned by this user, or 0 to clear. Omit to keep the current image. |
+
+  ### Example request
+
+  ```json
+  {
+    "name": "Ali Rezaei Rad",
+    "avatar_attachment_id": 0
+  }
+  ```
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "id": 42,
+      "name": "Ali Rezaei Rad",
+      "friend_code": "DR-AB234",
+      "email": "ali@example.com",
+      "phone": "+989121234567",
+      "is_email_verified": true,
+      "is_phone_verified": true,
+      "card_number": "6037997512345670",
+      "card_visibility": "PRIVATE",
+      "avatar_attachment_id": null,
+      "system_role": "USER",
+      "status": "ACTIVE",
+      "wallet": 125,
+      "telegram_chat_id": 4567,
+      "telegram_user_id": 4567,
+      "created_at": "2026-12-19T07:30:00Z",
+      "avatar_url": null,
+      "group_count": 3,
+      "has_premium_group": true,
+      "telegram_connected": true,
+      "blocked_at": null,
+      "registration_method": "EMAIL"
+    }
+  }
+  ```
+
+  At least one writable field is required. The request accepts only `name` and `avatar_attachment_id`. Reload Wallet Summary when the edit could complete the user's profile. The returned wallet includes any reward granted by the update.
+
+  ## Errors
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 400 | `BAD_REQUEST` | Invalid ID, query or request body. |
+  | 401 | `MISSING_TOKEN / TOKEN_INVALID / TOKEN_EXPIRED / TOKEN_REVOKED` | Sign in and provide a valid administrator access token. |
+  | 403 | `FORBIDDEN_ROLE` | The caller lacks the ADMIN system role. |
+  | 403 | `USER_INACTIVE` | The caller's account is inactive. |
+  | 400 | `INVALID_FILE_TYPE` | The attachment is not a profile image. |
+  | 403 | `ATTACHMENT_FORBIDDEN` | The attachment cannot be used for this account. |
+  | 404 | `ATTACHMENT_NOT_FOUND` | The photo attachment is missing. |
+  | 404 | `USER_NOT_FOUND` | No account matches the ID. |
+
+  Example error envelope
+
+  ```json
+  {
+    "success": false,
+    "code": "USER_NOT_FOUND",
+    "error": "user not found"
+  }
+  ```
+}

@@ -1,0 +1,122 @@
+meta {
+  name: 09. Adjust User Wallet Balance
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/api/v1/admin/users/{{adminTargetUserId}}/wallet/adjustments
+  body: json
+  auth: bearer
+}
+
+headers {
+  Content-Type: application/json
+  Idempotency-Key: {{adminWalletAdjustmentKey}}
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "direction": "INCREASE",
+    "token_amount": 50,
+    "reason": "ERROR_CORRECTION",
+    "note": "Correcting a balance discrepancy."
+  }
+}
+
+docs {
+  # Adjust User Wallet Balance
+
+  - **Method** `POST`
+  - **Endpoint** `/api/v1/admin/users/:id/wallet/adjustments`
+  - **Auth** Bearer access token with system role `ADMIN`.
+
+  ## Description
+
+  Records a manual credit or debit and updates the balance in one transaction. Each saved adjustment appears in both the admin and user wallet histories. It is tracked separately from purchases, feature usage and rewards. Existing purchases retain their recorded outcomes.
+
+  ## Request
+
+  | Field | Where | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `Authorization` | Header | Yes | `Bearer <access_token>`. |
+  | `id` | Path | Yes | Positive target user ID from List Users. Set `adminTargetUserId` in Local. |
+  | `Content-Type` | Header | Yes | `application/json`. The JSON body limit is 16 KiB. |
+  | `Idempotency-Key` | Header | Yes | Fresh client-generated key per intended adjustment (1 to 128 printable ASCII characters without spaces). Reuse it for retries of the same request. |
+  | `direction` | Body | Yes | `INCREASE` adds tokens. `DECREASE` subtracts tokens. |
+  | `token_amount` | Body | Yes | Positive integer in tokens. A debit cannot exceed the current balance. |
+  | `reason` | Body | Yes | `ERROR_CORRECTION`, `GIFT`, `REFUND`, `UNREGISTERED_PAYMENT` or `OTHER`. |
+  | `note` | Body | No | Up to 1000 characters. Visible to administrators in the transaction history. |
+
+  ### Example request
+
+  ```json
+  {
+    "direction": "INCREASE",
+    "token_amount": 50,
+    "reason": "ERROR_CORRECTION",
+    "note": "Correcting a balance discrepancy."
+  }
+  ```
+
+  ## Response
+
+  **`201 Created`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "id": 913,
+      "type": "ADJUSTMENT",
+      "status": "SUCCEEDED",
+      "description": "Administrative balance adjustment",
+      "token_amount": 50,
+      "token_delta": 50,
+      "balance_after": 175,
+      "currency": "TOMAN",
+      "amount_toman": null,
+      "base_unit_price_toman": null,
+      "discount_percent": 0,
+      "package_id": null,
+      "tracking_code": null,
+      "payment_mode": null,
+      "created_at": "2026-12-20T08:30:00Z",
+      "adjusted_by_user_id": 2,
+      "adjustment_direction": "INCREASE",
+      "adjustment_reason": "ERROR_CORRECTION",
+      "adjustment_note": "Correcting a balance discrepancy."
+    }
+  }
+  ```
+
+  An identical retry returns **`200 OK`** and the original transaction. A successful adjustment returns its signed `token_delta` and resulting `balance_after`. Refresh the summary to show the current balance, since other transactions may have occurred. Purchase-specific amount and tracking fields are null on an adjustment. A `REFUND` records a token adjustment in Doratou.
+
+  ## Errors
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 400 | `BAD_REQUEST` | Invalid ID, query or request body. |
+  | 401 | `MISSING_TOKEN / TOKEN_INVALID / TOKEN_EXPIRED / TOKEN_REVOKED` | Sign in and provide a valid administrator access token. |
+  | 403 | `FORBIDDEN_ROLE` | The caller lacks the ADMIN system role. |
+  | 403 | `USER_INACTIVE` | The caller's account is inactive. |
+  | 400 | `WALLET_INVALID_ADJUSTMENT` | Invalid reason, amount, direction or note. |
+  | 400 | `WALLET_BALANCE_OVERFLOW` | The credit exceeds the supported balance. |
+  | 404 | `USER_NOT_FOUND` | No account matches the ID. |
+  | 409 | `WALLET_ADJUSTMENT_CONFLICT` | The key is already associated with a different operation on this account. |
+  | 409 | `WALLET_INSUFFICIENT_BALANCE` | Debit exceeds the current balance. |
+
+  Example error envelope
+
+  ```json
+  {
+    "success": false,
+    "code": "WALLET_INSUFFICIENT_BALANCE",
+    "error": "your wallet does not have enough tokens"
+  }
+  ```
+}

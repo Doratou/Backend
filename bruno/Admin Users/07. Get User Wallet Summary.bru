@@ -1,0 +1,105 @@
+meta {
+  name: 07. Get User Wallet Summary
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/api/v1/admin/users/{{adminTargetUserId}}/wallet
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  # Get User Wallet Summary
+
+  - **Method** `GET`
+  - **Endpoint** `/api/v1/admin/users/:id/wallet`
+  - **Auth** Bearer access token with system role `ADMIN`.
+
+  ## Description
+
+  Loads the four cards in the financial modal. Blocked accounts are supported.
+
+  ## Request
+
+  | Field | Where | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `Authorization` | Header | Yes | `Bearer <access_token>`. |
+  | `id` | Path | Yes | Positive target user ID from List Users. Set `adminTargetUserId` in Local. |
+
+  This request has no query parameters or body.
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "wallet": 125,
+      "currency": "TOMAN",
+      "purchased_tokens": 475,
+      "spent_tokens": 353,
+      "rewarded_tokens": 3,
+      "token_price_toman": 5000,
+      "price_updated_at": "2026-12-18T07:30:00Z",
+      "estimated_value_toman": 625000,
+      "profile_completion": {
+        "steps": {
+          "full_name": true,
+          "profile_photo": true,
+          "verified_email": true,
+          "verified_phone": true,
+          "telegram_connected": true,
+          "card_number": true
+        },
+        "completed_steps": 6,
+        "total_steps": 6,
+        "progress_percent": 100,
+        "reward_tokens": 3,
+        "reward_granted": true
+      },
+      "user_id": 42,
+      "name": "Ali Rezaei",
+      "avatar_attachment_id": 120
+    }
+  }
+  ```
+
+  | Field | Meaning |
+  | --- | --- |
+  | `wallet` | Current tokens, including successful adjustments. |
+  | `estimated_value_toman` | Current balance times the current base token rate. Null when unavailable or outside the supported amount range. |
+  | `token_price_toman`, `price_updated_at` | Current base rate and its last update timestamp. Null when pricing is unavailable. |
+  | `purchased_tokens`, `spent_tokens` | Totals of successful purchases and feature spend, respectively. |
+  | `rewarded_tokens` | Total tokens from successful reward transactions. |
+  | `profile_completion` | Existing profile step, progress and reward data. |
+  | `user_id`, `name`, `avatar_attachment_id` | Account label for the modal. |
+  | `currency` | `TOMAN`. |
+
+  ## Errors
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 400 | `BAD_REQUEST` | Invalid ID, query or request body. |
+  | 401 | `MISSING_TOKEN / TOKEN_INVALID / TOKEN_EXPIRED / TOKEN_REVOKED` | Sign in and provide a valid administrator access token. |
+  | 403 | `FORBIDDEN_ROLE` | The caller lacks the ADMIN system role. |
+  | 403 | `USER_INACTIVE` | The caller's account is inactive. |
+  | 404 | `USER_NOT_FOUND` | No account matches the ID. |
+
+  Example error envelope
+
+  ```json
+  {
+    "success": false,
+    "code": "USER_NOT_FOUND",
+    "error": "user not found"
+  }
+  ```
+}

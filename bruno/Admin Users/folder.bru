@@ -1,0 +1,24 @@
+meta {
+  name: Admin Users
+  seq: 29
+}
+
+docs {
+  # Admin Users
+
+  Sign in with an administrator in Auth and select the Local environment. All requests in this folder use the session's bearer token. Set adminTargetUserId to the ID returned by List Users.
+
+  ## Users table and profile modal
+
+  - List Users supplies the table, search, filters, sorting and pagination.
+  - Get User Details supplies the selected user's full admin profile.
+  - To replace the avatar, select a file in Upload User Avatar, then send the returned ID with Update User Profile. Send avatar_attachment_id 0 to remove the current photo.
+  - Block User and Unblock User use the existing moderation API. Refresh the user details after each action.
+  - Change User Role is the existing API. The management screen displays the role read-only.
+
+  ## Financial modal
+
+  - Get User Wallet Summary loads balances and totals. List User Wallet Transactions loads the All, Purchase, Spend, Reward and Adjustment tabs using the type parameter.
+  - Adjust User Wallet Balance is the single action for manual credits and debits. Before a new adjustment, set adminWalletAdjustmentKey to a new value. Keep the same key if you retry that adjustment.
+  - Adjustment reasons and notes are visible in the admin history. The user wallet shows the adjustment with its token delta.
+}

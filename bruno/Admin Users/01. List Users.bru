@@ -1,0 +1,128 @@
+meta {
+  name: 01. List Users
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/v1/admin/users
+  body: none
+  auth: bearer
+}
+
+params:query {
+  page: 1
+  limit: 20
+  sort: NEWEST
+  ~search: Ali
+  ~status: ACTIVE
+  ~role: USER
+  ~registration_method: EMAIL
+  ~has_premium_group: true
+  ~min_wallet: 1
+  ~max_wallet: 50
+  ~created_from: 2026-11-20T00:00:00Z
+  ~created_before: 2026-12-20T00:00:00Z
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  # List Users
+
+  - **Method** `GET`
+  - **Endpoint** `/api/v1/admin/users`
+  - **Auth** Bearer access token with system role `ADMIN`.
+
+  ## Description
+
+  Returns a page of accounts for the admin users table. Search and filters can be combined. Filtering and sorting run across the full matching set before pagination.
+
+  ## Request
+
+  | Field | Where | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `Authorization` | Header | Yes | `Bearer <access_token>`. |
+  | `page` | Query | No | Page number starting at 1. Default 1. |
+  | `limit` | Query | No | Page size 1 to 100. Default 20. |
+  | `search` | Query | No | Case-insensitive match against name, email, phone or friend code. |
+  | `status` | Query | No | `ACTIVE` or `INACTIVE` (blocked). |
+  | `role` | Query | No | `USER` or `ADMIN`. |
+  | `registration_method` | Query | No | `EMAIL`, `PHONE` or `UNKNOWN`. Based on sign-up even if contact information later changes. Accounts created before registration tracking and accounts created outside sign-up return `UNKNOWN`. |
+  | `has_premium_group` | Query | No | `true` or `false`. |
+  | `min_wallet / max_wallet` | Query | No | Inclusive bounds. Use max 0 for zero, min 1 and max 50 for 1 to 50, min 51 for more than 50. |
+  | `created_from / created_before` | Query | No | RFC 3339 timestamps. From is inclusive, before is exclusive. Compute the Jalali year boundaries in the frontend and send the corresponding timestamps. Encode plus signs in numeric UTC offsets. |
+  | `sort` | Query | No | `NEWEST`, `OLDEST`, `NAME_ASC`, `WALLET_DESC`, `WALLET_ASC`, `GROUP_COUNT_DESC`. Send `NEWEST` explicitly for registration-date order. Omitting it uses the existing descending ID behavior. |
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "items": [
+        {
+          "id": 42,
+          "name": "Ali Rezaei",
+          "friend_code": "DR-AB234",
+          "email": "ali@example.com",
+          "phone": "+989121234567",
+          "is_email_verified": true,
+          "is_phone_verified": true,
+          "card_number": "6037997512345670",
+          "card_visibility": "PRIVATE",
+          "avatar_attachment_id": 120,
+          "system_role": "USER",
+          "status": "ACTIVE",
+          "wallet": 125,
+          "telegram_chat_id": 4567,
+          "telegram_user_id": 4567,
+          "created_at": "2026-12-19T07:30:00Z",
+          "avatar_url": "https://storage.example.com/avatars/ali.png",
+          "group_count": 3,
+          "has_premium_group": true,
+          "telegram_connected": true,
+          "blocked_at": null,
+          "registration_method": "EMAIL"
+        }
+      ],
+      "pagination": {
+        "page": 1,
+        "limit": 20,
+        "total": 1
+      }
+    }
+  }
+  ```
+
+  ### Profile fields
+
+  | Field | Meaning |
+  | --- | --- |
+  | `id`, `name`, `created_at` | Account identity, display name and registration timestamp. |
+  | `avatar_attachment_id`, `avatar_url` | Photo ID and preview URL. The URL can be null when a preview is unavailable. |
+  | `status`, `blocked_at` | `ACTIVE` or `INACTIVE` and the current block timestamp, when available. |
+  | `system_role` | `USER` or `ADMIN`. Read-only in the profile editor. |
+  | `email`, `phone`, verification flags | Current contact details and verification state. Optional fields are omitted when absent. |
+  | `card_number`, `card_visibility` | Optional card number and `FULL_PRIVATE`, `PRIVATE` or `PUBLIC` visibility. Read-only in the admin editor. |
+  | `wallet` | Current token balance. |
+  | `telegram_connected` | Whether a Telegram user is linked. Telegram IDs are present when stored. |
+  | `registration_method` | `EMAIL`, `PHONE` or `UNKNOWN`. A new Google sign-up counts as `EMAIL`. When an OTP sign-up verifies both identifiers, it counts as `EMAIL`. |
+  | `group_count`, `has_premium_group` | Active memberships in existing groups, including archived groups with retained active memberships. The premium flag uses the stored group plan. |
+  | `friend_code` | The account's friend code. |
+
+  `pagination.total` is the filtered result count. Empty pages return `items: []`.
+
+  ## Errors
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 400 | `BAD_REQUEST` | Invalid ID, query or request body. |
+  | 401 | `MISSING_TOKEN / TOKEN_INVALID / TOKEN_EXPIRED / TOKEN_REVOKED` | Sign in and provide a valid administrator access token. |
+  | 403 | `FORBIDDEN_ROLE` | The caller lacks the ADMIN system role. |
+  | 403 | `USER_INACTIVE` | The caller's account is inactive. |
+}
