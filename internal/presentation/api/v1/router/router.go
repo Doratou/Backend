@@ -104,6 +104,7 @@ func New(deps Dependencies) *gin.Engine {
 		registerAdminStatisticsRoutes(v1, deps.AdminStatisticsHandler, authMiddleware)
 	}
 	registerAdminPricingRoutes(v1, deps.AdminPricingHandler, authMiddleware)
+	registerAdminGroupRoutes(v1, deps, authMiddleware)
 	RegisterCaptchaRoutes(v1, deps.CaptchaHandler)
 	RegisterAttachmentRoutes(v1, deps.AttachmentHandler, authMiddleware, optionalAuthMiddleware)
 	RegisterAdminReportRoutes(v1, deps.AdminReportHandler, authMiddleware)
