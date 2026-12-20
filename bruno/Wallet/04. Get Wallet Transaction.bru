@@ -29,11 +29,11 @@ docs {
 
   | Field | Values | Meaning |
   | --- | --- | --- |
-  | `type` | `PURCHASE`, `SPEND`, `REWARD` | Purchase, spending, and reward records. Values are uppercase and case-sensitive. |
+  | `type` | `PURCHASE`, `SPEND`, `REWARD`, `ADJUSTMENT` | Purchase, spending, reward, and administrative adjustment records. Values are uppercase and case-sensitive. |
   | `status` | `SUCCEEDED`, `FAILED` | Final recorded outcome. |
   | `currency` | `TOMAN` | All monetary values are whole toman. |
   | `package_id` | Opaque string or null | Case-sensitive preset package ID. Null for custom purchases, spending, and rewards. |
-  | `payment_mode` | `MOCK` or `null` | MOCK for purchases. Null for spending and rewards. |
+  | `payment_mode` | `MOCK` or `null` | MOCK for purchases. Null for spending, rewards and adjustments. |
   | `reward_code` | `PROFILE_COMPLETION` when present | Identifies the one-time profile completion reward. |
 
   ## Request
@@ -122,19 +122,19 @@ docs {
   | `success` | `boolean` | Always `true` in a successful API response. |
   | `data` | `object` | Details of the requested transaction. |
   | `data.id` | `integer` | Positive transaction ID for the detail request. |
-  | `data.type` | `string` | `PURCHASE`, `SPEND`, or `REWARD`. |
+  | `data.type` | `string` | `PURCHASE`, `SPEND`, `REWARD`, or `ADJUSTMENT`. |
   | `data.status` | `string` | `SUCCEEDED` or `FAILED`. This field is the payment outcome for a purchase. |
   | `data.description` | `string` | Display description of the transaction. |
   | `data.token_amount` | `integer` | Positive token quantity for the record. Failed purchases still report the requested quantity. |
-  | `data.token_delta` | `integer` | Signed balance change. Positive for successful purchases and rewards, negative for spending, and zero for failed purchases. |
+  | `data.token_delta` | `integer` | Signed balance change. Positive for successful purchases, rewards and wallet credits. Negative for spending and wallet debits. Zero for failed purchases. |
   | `data.balance_after` | `integer` | Stored token balance immediately after this transaction. Fetch Wallet Summary for the live balance. |
   | `data.currency` | `string` | `TOMAN` for monetary amounts. |
-  | `data.amount_toman` | `integer \| null` | Whole-toman order total for purchases, including failures. Null for spending and rewards. |
-  | `data.base_unit_price_toman` | `integer \| null` | Base price per token at purchase time, before any package discount. Null for spending and rewards. |
+  | `data.amount_toman` | `integer \| null` | Whole-toman order total for purchases, including failures. Null for spending, rewards and adjustments. |
+  | `data.base_unit_price_toman` | `integer \| null` | Base price per token at purchase time, before any package discount. Null for spending, rewards and adjustments. |
   | `data.discount_percent` | `integer` | Applied package discount. `0` for custom purchases, spending, and rewards. |
   | `data.package_id` | `string \| null` | Preset package ID. Null for a custom purchase, spending, or rewards. |
-  | `data.tracking_code` | `string \| null` | Simulated reference in `DRT-YYYYMMDD-<id>` format, using the UTC date and ID padded to at least six digits. Null for spending and rewards. |
-  | `data.payment_mode` | `string \| null` | `MOCK` for purchases. Null for spending and rewards. |
+  | `data.tracking_code` | `string \| null` | Simulated reference in `DRT-YYYYMMDD-<id>` format, using the UTC date and ID padded to at least six digits. Null for spending, rewards and adjustments. |
+  | `data.payment_mode` | `string \| null` | `MOCK` for purchases. Null for spending, rewards and adjustments. |
   | `data.reward_code` | `string, optional` | `PROFILE_COMPLETION` for the profile reward. Other records omit this field. |
   | `data.group_id` | `integer, optional` | Group associated with a premium spend, when available. |
   | `data.group_title` | `string, optional` | Title saved for the premium spend. Later group renames do not change the saved title. |
