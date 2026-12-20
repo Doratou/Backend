@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/Doratou/Backend/internal/application/dto"
+	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
@@ -45,6 +46,59 @@ func (h *UserHandler) AdminUploadAvatar(c *gin.Context) {
 		return
 	}
 	success(c, http.StatusCreated, res)
+}
+
+func (h *WalletHandler) AdminSummary(c *gin.Context) {
+	_, targetID, ok := adminUserTarget(c)
+	if !ok {
+		return
+	}
+	res, err := h.wallet.AdminSummary(c.Request.Context(), targetID)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	success(c, http.StatusOK, res)
+}
+
+func (h *WalletHandler) AdminListTransactions(c *gin.Context) {
+	_, targetID, ok := adminUserTarget(c)
+	if !ok {
+		return
+	}
+	page, limit, offset, err := parsePagination(c)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	kind := enum.WalletTransactionType(c.Query("type"))
+	res, err := h.wallet.AdminListTransactions(c.Request.Context(), targetID, kind, page, limit, offset)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	success(c, http.StatusOK, res)
+}
+
+func (h *WalletHandler) AdminAdjust(c *gin.Context) {
+	adminID, targetID, ok := adminUserTarget(c)
+	if !ok {
+		return
+	}
+	var req dto.AdminWalletAdjustmentRequest
+	if !bindAdminUserJSON(c, &req) {
+		return
+	}
+	res, created, err := h.wallet.AdminAdjust(c.Request.Context(), adminID, targetID, c.GetHeader("Idempotency-Key"), req)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	if created {
+		success(c, http.StatusCreated, res)
+		return
+	}
+	success(c, http.StatusOK, res)
 }
 
 func adminUserTarget(c *gin.Context) (int64, int64, bool) {
