@@ -258,11 +258,12 @@ func (r *userRepository) FindAll(ctx context.Context, filter domain_repo.UserFil
 			searchTerm, searchTerm, searchTerm, searchTerm)
 	}
 
+	query = filterAdminUsers(query, filter)
 	if err := query.Count(&total).Error; err != nil {
 		return nil, 0, exception.Wrap(exception.ErrInternal, err)
 	}
 
-	execQuery := query.Preload("AvatarAttachment").Order("id DESC")
+	execQuery := sortAdminUsers(query.Preload("AvatarAttachment"), filter.Sort)
 	if limit > 0 {
 		execQuery = execQuery.Limit(limit)
 	}

@@ -539,6 +539,17 @@ func (r WalletAdjustmentReason) IsValid() bool {
 	}
 }
 
+type AdminUserSort string
+
+const (
+	AdminUserNewest       AdminUserSort = "NEWEST"
+	AdminUserOldest       AdminUserSort = "OLDEST"
+	AdminUserName         AdminUserSort = "NAME_ASC"
+	AdminUserMostTokens   AdminUserSort = "WALLET_DESC"
+	AdminUserFewestTokens AdminUserSort = "WALLET_ASC"
+	AdminUserMostGroups   AdminUserSort = "GROUP_COUNT_DESC"
+)
+
 type AdminUserRegistrationMethod string
 
 const (
