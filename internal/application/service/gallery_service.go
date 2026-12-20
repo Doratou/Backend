@@ -16,6 +16,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/exception"
+	"github.com/Doratou/Backend/internal/domain/groupadmin"
 	repo "github.com/Doratou/Backend/internal/domain/repository/DB"
 	storage "github.com/Doratou/Backend/internal/domain/repository/storage"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
@@ -63,7 +64,7 @@ func galleryFilter(q dto.GalleryListRequest) (repo.GalleryFilter, error) {
 	return repo.GalleryFilter{Search: search, Kind: string(q.Kind), Sort: q.Sort, Limit: q.Limit, Offset: (q.Page - 1) * q.Limit}, nil
 }
 
-func (s *GalleryService) access(ctx context.Context, userID, groupID int64, write bool, fn func(context.Context, *entity.Group, *entity.GroupMember) error) error {
+func (s *GalleryService) access(ctx context.Context, userID, groupID int64, write, moderate bool, fn func(context.Context, *entity.Group, *entity.GroupMember) error) error {
 	if userID <= 0 || groupID <= 0 {
 		return exception.ErrBadRequest
 	}
@@ -75,6 +76,15 @@ func (s *GalleryService) access(ctx context.Context, userID, groupID int64, writ
 		g, err := s.repo.FindGroup(tx, groupID, write)
 		if err != nil {
 			return err
+		}
+		if (!write && groupadmin.Allows(tx, userID, groupID, groupadmin.Read)) || (write && moderate && groupadmin.Allows(tx, userID, groupID, groupadmin.DeleteGalleryMedia)) {
+			if write && !g.IsActiveAt(time.Now()) {
+				return exception.ErrGalleryFrozen
+			}
+			return fn(tx, g, &entity.GroupMember{UserID: userID})
+		}
+		if groupadmin.IsScoped(tx) {
+			return exception.ErrForbiddenRole
 		}
 		m, err := s.repo.FindActiveMember(tx, groupID, userID, write)
 		if err != nil {
@@ -94,9 +104,9 @@ func galleryEditor(g *entity.Group, a *entity.GalleryAlbum, m *entity.GroupMembe
 	return g.CreatedByUserID == m.UserID || a.CreatedByMemberID == m.ID
 }
 
-func (s *GalleryService) change(ctx context.Context, userID, groupID int64, fn func(context.Context, *entity.Group, *entity.GroupMember, *[]string) error) error {
+func (s *GalleryService) change(ctx context.Context, userID, groupID int64, moderate bool, fn func(context.Context, *entity.Group, *entity.GroupMember, *[]string) error) error {
 	var uploaded []string
-	err := s.access(ctx, userID, groupID, true, func(tx context.Context, g *entity.Group, m *entity.GroupMember) error { return fn(tx, g, m, &uploaded) })
+	err := s.access(ctx, userID, groupID, true, moderate, func(tx context.Context, g *entity.Group, m *entity.GroupMember) error { return fn(tx, g, m, &uploaded) })
 	if err != nil && len(uploaded) > 0 {
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
@@ -113,7 +123,7 @@ func (s *GalleryService) ListAlbums(ctx context.Context, userID, groupID int64, 
 		return nil, exception.ErrBadRequest
 	}
 	var out *dto.GalleryAlbumsResponse
-	err = s.access(ctx, userID, groupID, false, func(tx context.Context, g *entity.Group, m *entity.GroupMember) error {
+	err = s.access(ctx, userID, groupID, false, false, func(tx context.Context, g *entity.Group, m *entity.GroupMember) error {
 		albums, total, err := s.repo.ListAlbums(tx, groupID, f)
 		if err != nil {
 			return err
@@ -127,7 +137,7 @@ func (s *GalleryService) ListAlbums(ctx context.Context, userID, groupID int64, 
 			return err
 		}
 		capacity := g.BaseStorageBytes + g.PremiumStorageBytes
-		out = &dto.GalleryAlbumsResponse{GroupID: g.ID, ViewerMemberID: m.ID, IsFrozen: !g.IsActiveAt(time.Now()), CanCreateAlbum: g.IsActiveAt(time.Now()), Items: make([]dto.GalleryAlbumResponse, 0, len(albums)), Pagination: dto.GalleryPaginationResponse{Page: f.Offset/f.Limit + 1, Limit: f.Limit, Total: total}, Storage: dto.GalleryStorageResponse{LimitBytes: capacity, UsedBytes: usage.StorageUsedBytes, AvailableBytes: max(0, capacity-usage.StorageUsedBytes), MaxImageBytes: s.limits.Attachment.MaxGalleryImageSize, MaxVideoBytes: s.limits.Attachment.MaxGalleryVideoSize}}
+		out = &dto.GalleryAlbumsResponse{GroupID: g.ID, ViewerMemberID: m.ID, IsFrozen: !g.IsActiveAt(time.Now()), CanCreateAlbum: m.ID != 0 && g.IsActiveAt(time.Now()), Items: make([]dto.GalleryAlbumResponse, 0, len(albums)), Pagination: dto.GalleryPaginationResponse{Page: f.Offset/f.Limit + 1, Limit: f.Limit, Total: total}, Storage: dto.GalleryStorageResponse{LimitBytes: capacity, UsedBytes: usage.StorageUsedBytes, AvailableBytes: max(0, capacity-usage.StorageUsedBytes), MaxImageBytes: s.limits.Attachment.MaxGalleryImageSize, MaxVideoBytes: s.limits.Attachment.MaxGalleryVideoSize}}
 		for _, c := range counts {
 			out.Summary.AlbumCount++
 			out.Summary.ImageCount += c.ImageCount
@@ -184,7 +194,7 @@ func (s *GalleryService) CreateAlbum(ctx context.Context, userID, groupID int64,
 		return nil, exception.ErrBadRequest
 	}
 	var out *dto.GalleryAlbumResponse
-	err = s.change(ctx, userID, groupID, func(tx context.Context, g *entity.Group, m *entity.GroupMember, uploaded *[]string) error {
+	err = s.change(ctx, userID, groupID, false, func(tx context.Context, g *entity.Group, m *entity.GroupMember, uploaded *[]string) error {
 		a := &entity.GalleryAlbum{GroupID: groupID, CreatedByMemberID: m.ID, CreatedByMember: m, Title: title, Description: desc}
 		if err := s.repo.CreateAlbum(tx, a); err != nil {
 			return err
@@ -206,7 +216,7 @@ func (s *GalleryService) GetAlbum(ctx context.Context, userID, groupID, albumID 
 		return nil, exception.ErrBadRequest
 	}
 	var out *dto.GalleryAlbumResponse
-	err := s.access(ctx, userID, groupID, false, func(tx context.Context, g *entity.Group, m *entity.GroupMember) error {
+	err := s.access(ctx, userID, groupID, false, false, func(tx context.Context, g *entity.Group, m *entity.GroupMember) error {
 		a, e := s.repo.FindAlbum(tx, groupID, albumID, false)
 		if e != nil {
 			return e
@@ -222,7 +232,7 @@ func (s *GalleryService) UpdateAlbum(ctx context.Context, userID, groupID, album
 		return nil, exception.ErrBadRequest
 	}
 	var out *dto.GalleryAlbumResponse
-	err := s.change(ctx, userID, groupID, func(tx context.Context, g *entity.Group, m *entity.GroupMember, _ *[]string) error {
+	err := s.change(ctx, userID, groupID, false, func(tx context.Context, g *entity.Group, m *entity.GroupMember, _ *[]string) error {
 		a, e := s.repo.FindAlbum(tx, groupID, albumID, true)
 		if e != nil {
 			return e
@@ -271,7 +281,7 @@ func (s *GalleryService) DeleteAlbum(ctx context.Context, userID, groupID, album
 	if albumID <= 0 {
 		return exception.ErrBadRequest
 	}
-	err := s.change(ctx, userID, groupID, func(tx context.Context, g *entity.Group, m *entity.GroupMember, _ *[]string) error {
+	err := s.change(ctx, userID, groupID, false, func(tx context.Context, g *entity.Group, m *entity.GroupMember, _ *[]string) error {
 		a, e := s.repo.FindAlbum(tx, groupID, albumID, true)
 		if e != nil {
 			return e
@@ -290,7 +300,7 @@ func (s *GalleryService) ListMedia(ctx context.Context, userID, groupID, albumID
 		return nil, exception.ErrBadRequest
 	}
 	var out *dto.GalleryMediaListResponse
-	err = s.access(ctx, userID, groupID, false, func(tx context.Context, g *entity.Group, m *entity.GroupMember) error {
+	err = s.access(ctx, userID, groupID, false, false, func(tx context.Context, g *entity.Group, m *entity.GroupMember) error {
 		a, e := s.repo.FindAlbum(tx, groupID, albumID, false)
 		if e != nil {
 			return e
@@ -314,7 +324,7 @@ func (s *GalleryService) AddMedia(ctx context.Context, userID, groupID, albumID 
 		return nil, exception.ErrBadRequest
 	}
 	var out *dto.GalleryMediaListResponse
-	err := s.change(ctx, userID, groupID, func(tx context.Context, g *entity.Group, m *entity.GroupMember, uploaded *[]string) error {
+	err := s.change(ctx, userID, groupID, false, func(tx context.Context, g *entity.Group, m *entity.GroupMember, uploaded *[]string) error {
 		a, e := s.repo.FindAlbum(tx, groupID, albumID, true)
 		if e != nil {
 			return e
@@ -456,7 +466,7 @@ func (s *GalleryService) GetMedia(ctx context.Context, userID, groupID, albumID,
 		return nil, exception.ErrBadRequest
 	}
 	var out *dto.GalleryMediaResponse
-	err := s.access(ctx, userID, groupID, false, func(tx context.Context, g *entity.Group, m *entity.GroupMember) error {
+	err := s.access(ctx, userID, groupID, false, false, func(tx context.Context, g *entity.Group, m *entity.GroupMember) error {
 		a, e := s.repo.FindAlbum(tx, groupID, albumID, false)
 		if e != nil {
 			return e
@@ -487,7 +497,7 @@ func (s *GalleryService) UpdateMedia(ctx context.Context, userID, groupID, album
 		return nil, exception.ErrBadRequest
 	}
 	var out *dto.GalleryMediaResponse
-	err := s.change(ctx, userID, groupID, func(tx context.Context, g *entity.Group, m *entity.GroupMember, _ *[]string) error {
+	err := s.change(ctx, userID, groupID, false, func(tx context.Context, g *entity.Group, m *entity.GroupMember, _ *[]string) error {
 		a, e := s.repo.FindAlbum(tx, groupID, albumID, true)
 		if e != nil {
 			return e
@@ -533,12 +543,12 @@ func (s *GalleryService) DeleteMedia(ctx context.Context, userID, groupID, album
 	if albumID <= 0 || mediaID <= 0 {
 		return exception.ErrBadRequest
 	}
-	return s.change(ctx, userID, groupID, func(tx context.Context, g *entity.Group, m *entity.GroupMember, _ *[]string) error {
+	return s.change(ctx, userID, groupID, true, func(tx context.Context, g *entity.Group, m *entity.GroupMember, _ *[]string) error {
 		a, e := s.repo.FindAlbum(tx, groupID, albumID, true)
 		if e != nil {
 			return e
 		}
-		if !galleryEditor(g, a, m) {
+		if !galleryEditor(g, a, m) && !groupadmin.Allows(tx, userID, groupID, groupadmin.DeleteGalleryMedia) {
 			return exception.ErrGalleryEditorRequired
 		}
 		item, e := s.repo.FindMedia(tx, albumID, mediaID, true)
@@ -641,6 +651,9 @@ func mediaURL(m *entity.GalleryMedia, urls map[string]string, preview bool) *str
 func (s *GalleryService) albumDTO(g *entity.Group, viewer *entity.GroupMember, a *entity.GalleryAlbum, counts []repo.GalleryCounts, cover *entity.GalleryMedia, urls map[string]string, avatars map[int64]string) dto.GalleryAlbumResponse {
 	write := g.IsActiveAt(time.Now())
 	out := dto.GalleryAlbumResponse{ID: a.ID, GroupID: g.ID, Title: a.Title, Description: a.Description, CreatedBy: galleryPerson(a.CreatedByMember, avatars), CanAddMedia: write, CanEdit: write && galleryEditor(g, a, viewer), CanDelete: write && galleryEditor(g, a, viewer), IsFrozen: !write, CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt}
+	if viewer.ID == 0 {
+		out.CanAddMedia, out.CanEdit, out.CanDelete = false, false, false
+	}
 	out.URLExpiresInSeconds = int64(s.limits.Attachment.DefaultPresignedTTL.Seconds())
 	for _, c := range counts {
 		if c.AlbumID == a.ID {
@@ -718,7 +731,12 @@ func (s *GalleryService) mediaListResponse(ctx context.Context, g *entity.Group,
 		if access == nil {
 			return nil, exception.ErrStorageUnavailable
 		}
-		out.Items = append(out.Items, dto.GalleryMediaResponse{ID: item.ID, AlbumID: item.AlbumID, AttachmentID: item.AttachmentID, PreviewAttachmentID: item.PreviewAttachmentID, Kind: kind, Title: item.Title, Description: item.Description, OriginalFilename: att.OriginalFilename, MimeType: att.MimeType, FileSizeBytes: att.FileSizeBytes, Width: att.Width, Height: att.Height, DurationMS: item.DurationMS, Rotation: item.Rotation, AccessURL: *access, PreviewURL: mediaURL(item, urls, true), DownloadPath: fmt.Sprintf("/api/v1/attachments/%d/download", att.ID), URLExpiresInSeconds: int64(s.limits.Attachment.DefaultPresignedTTL.Seconds()), CreatedBy: galleryPerson(item.CreatedByMember, avatars), CanEdit: album.CanEdit, CanDelete: album.CanDelete, CreatedAt: item.CreatedAt, UpdatedAt: item.UpdatedAt})
+		out.Items = append(out.Items, dto.GalleryMediaResponse{ID: item.ID, AlbumID: item.AlbumID, AttachmentID: item.AttachmentID, PreviewAttachmentID: item.PreviewAttachmentID, Kind: kind, Title: item.Title, Description: item.Description, OriginalFilename: att.OriginalFilename, MimeType: att.MimeType, FileSizeBytes: att.FileSizeBytes, Width: att.Width, Height: att.Height, DurationMS: item.DurationMS, Rotation: item.Rotation, AccessURL: *access, PreviewURL: mediaURL(item, urls, true), DownloadPath: fmt.Sprintf("/api/v1/attachments/%d/download", att.ID), URLExpiresInSeconds: int64(s.limits.Attachment.DefaultPresignedTTL.Seconds()), CreatedBy: galleryPerson(item.CreatedByMember, avatars), CanEdit: album.CanEdit, CanDelete: album.CanDelete || viewer.ID == 0 && g.IsActiveAt(time.Now()), CreatedAt: item.CreatedAt, UpdatedAt: item.UpdatedAt})
+	}
+	if viewer.ID == 0 {
+		for i := range out.Items {
+			out.Items[i].DownloadPath = out.Items[i].AccessURL
+		}
 	}
 	return out, nil
 }
