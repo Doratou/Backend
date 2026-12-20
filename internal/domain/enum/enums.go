@@ -539,6 +539,14 @@ func (r WalletAdjustmentReason) IsValid() bool {
 	}
 }
 
+type AdminUserRegistrationMethod string
+
+const (
+	AdminUserRegistrationEmail   AdminUserRegistrationMethod = "EMAIL"
+	AdminUserRegistrationPhone   AdminUserRegistrationMethod = "PHONE"
+	AdminUserRegistrationUnknown AdminUserRegistrationMethod = "UNKNOWN"
+)
+
 type WalletTransactionStatus string
 
 const (
