@@ -1,0 +1,147 @@
+meta {
+  name: 02. Get Group Details
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/v1/admin/groups/{{adminGroupId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  # Get Group Details
+
+  - **Method** `GET`
+
+  - **Endpoint** `/api/v1/admin/groups/:groupID`
+
+  - **Auth** Bearer access token with system role `ADMIN`.
+
+  ## Description
+
+  Load the admin group header and permission flags on entry. Refresh after each mutation. Treat CanArchive as an explicit archive action even when debts remain; show a confirmation in the UI.
+
+  Every path is explicitly authorized for the administrator. The caller retains their own identity and is not added as a group member. Group-scoped resources must belong to the requested group. Reads remain available in ACTIVE, SETTLING and CLOSED; mutations of group content require ACTIVE and an unexpired premium period.
+
+  ## Enum values
+
+  `ACTIVE`, `SETTLING`, `CLOSED` are group lifecycle states.
+
+  ## Request
+
+  ### Headers
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | Authorization | string | Yes | Bearer access token. |
+
+  ### Path parameters
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `groupID` | positive int64 | Yes | Set `adminGroupId` from the corresponding list response. |
+
+  ### Query parameters
+
+  None.
+
+  ### Body
+
+  No request body.
+
+  ### Example request
+
+  ```http
+  GET /api/v1/admin/groups/10
+  Authorization: Bearer <access_token>
+  ```
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "id": 10,
+      "title": "Northern trip",
+      "description": "Friends trip",
+      "created_by_user_id": 130,
+      "owner_name": "Ali",
+      "owner_avatar_attachment_id": 120,
+      "cover_attachment_id": 201,
+      "status": "ACTIVE",
+      "is_premium": true,
+      "premium_until": "2026-12-23T10:00:00Z",
+      "archived_at": null,
+      "closed_at": null,
+      "created_at": "2026-12-13T10:00:00Z",
+      "updated_at": "2026-12-16T10:00:00Z",
+      "member_count": 6,
+      "storage_used_bytes": 33554432,
+      "active_duration_seconds": 604800,
+      "cover_url": "https://storage.example.com/signed/cover.png",
+      "owner_avatar_url": "https://storage.example.com/signed/avatar.png",
+      "can_edit": true,
+      "can_remove_members": true,
+      "can_moderate_content": true,
+      "can_settle": true,
+      "can_archive": true
+    }
+  }
+  ```
+
+  ### Response fields
+
+  All identifiers and amounts in this example are illustrative. Dates use RFC 3339 and displayed currency values are integer toman.
+
+  | Field | Meaning |
+  | --- | --- |
+  | `id` | Resource identifier. Use the ID of this resource in its detail or moderation path. |
+  | `title` | Stored title. |
+  | `description` | Optional description or text; null if unset where nullable. |
+  | `created_by_user_id` | Current owner user ID. |
+  | `owner_name` | Current owner's display name. |
+  | `owner_avatar_attachment_id` | Owner's avatar attachment ID, or null. |
+  | `cover_attachment_id` | Group cover attachment ID, or null (omitted by the existing group mutation response when unset). |
+  | `status` | Current lifecycle/status. Interpret according to the enum values documented above. |
+  | `is_premium` | Whether the group has purchased premium. Remains true in history after expiry. |
+  | `premium_until` | Premium expiry timestamp, or null. |
+  | `archived_at` | Timestamp when the group entered settlement, or null (may be omitted on mutations). |
+  | `closed_at` | Final archive timestamp, or null (may be omitted on mutations). |
+  | `created_at` | Creation timestamp in RFC 3339. |
+  | `updated_at` | Last stored update timestamp in RFC 3339. |
+  | `member_count` | Number of active group members; the moderator is excluded unless independently a member. |
+  | `storage_used_bytes` | Bytes used in ordinary group storage; excludes the separate settlement pool. |
+  | `active_duration_seconds` | Whole seconds from creation to settlement entry or final closure, or current time while open. |
+  | `cover_url` | Signed group cover URL, or null if unavailable. |
+  | `owner_avatar_url` | Signed owner avatar URL, or null if unavailable. |
+  | `can_edit` | Whether this viewer may edit this particular resource. |
+  | `can_remove_members` | True only when the group is writable. |
+  | `can_moderate_content` | True while the group is writable; resource-specific restrictions still apply. |
+  | `can_settle` | Whether the admin can start the settlement stage. |
+  | `can_archive` | Whether the admin can archive the group now. |
+
+  ## Errors
+
+  Error body uses `success: false`, `code` and `error`. Unauthenticated calls use MISSING_TOKEN.
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 401 | MISSING_TOKEN / TOKEN_EXPIRED | Missing or expired access token. |
+  | 403 | FORBIDDEN_ROLE | Caller has no ADMIN role. |
+  | 400 | BAD_REQUEST | Invalid identifier or request parameters. |
+  | 404 | GROUP_NOT_FOUND | The requested group does not exist. |
+  | 500 | INTERNAL_SERVER_ERROR | Unexpected persistence or service failure. |
+
+  ```json
+  {"success": false, "code": "FORBIDDEN_ROLE", "error": "you do not have permission to access this resource"}
+  ```
+}

@@ -1,0 +1,141 @@
+meta {
+  name: 08. Change Group Status
+  type: http
+  seq: 8
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/admin/groups/{{adminGroupId}}/status
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "status": "SETTLING"
+  }
+}
+
+docs {
+  # Change Group Status
+
+  - **Method** `PATCH`
+
+  - **Endpoint** `/api/v1/admin/groups/:groupID/status`
+
+  - **Auth** Bearer access token with system role `ADMIN`.
+
+  ## Description
+
+  Send SETTLING to start the seven-day settlement window. If balances are zero and there are no pending receipts, the group can archive immediately. Send CLOSED to archive now, cancel remaining pending receipts and preserve the final financial snapshot. A SETTLING group may archive early. CLOSED cannot be reopened, and ACTIVE is rejected. Repeating the final status is safe.
+
+  Every path is explicitly authorized for the administrator. The caller retains their own identity and is not added as a group member. Group-scoped resources must belong to the requested group. Reads remain available in ACTIVE, SETTLING and CLOSED; mutations of group content require ACTIVE and an unexpired premium period.
+
+  ## Enum values
+
+  `ACTIVE`, `SETTLING`, `CLOSED` are group lifecycle states.
+
+  ## Request
+
+  ### Headers
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | Authorization | string | Yes | Bearer access token. |
+  | Content-Type | string | Yes | application/json. |
+
+  ### Path parameters
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `groupID` | positive int64 | Yes | Set `adminGroupId` from the corresponding list response. |
+
+  ### Query parameters
+
+  None.
+
+  ### Body
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `status` | string | Yes | SETTLING or CLOSED. ACTIVE is forbidden in this panel. |
+
+  ```json
+  {
+    "status": "SETTLING"
+  }
+  ```
+
+  ### Example request
+
+  ```http
+  PATCH /api/v1/admin/groups/10/status
+  Authorization: Bearer <access_token>
+  ```
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "id": 10,
+      "title": "Northern trip",
+      "description": "Friends trip",
+      "created_by_user_id": 130,
+      "cover_attachment_id": 201,
+      "status": "SETTLING",
+      "is_premium": true,
+      "created_at": "2026-12-13T10:00:00Z",
+      "updated_at": "2026-12-20T10:00:00Z",
+      "member_count": 6,
+      "archived_at": "2026-12-20T10:00:00Z"
+    }
+  }
+  ```
+
+  ### Response fields
+
+  All identifiers and amounts in this example are illustrative. Dates use RFC 3339 and displayed currency values are integer toman.
+
+  | Field | Meaning |
+  | --- | --- |
+  | `id` | Resource identifier. Use the ID of this resource in its detail or moderation path. |
+  | `title` | Stored title. |
+  | `description` | Optional description or text; null if unset where nullable. |
+  | `created_by_user_id` | Current owner user ID. |
+  | `cover_attachment_id` | Group cover attachment ID, or null (omitted by the existing group mutation response when unset). |
+  | `status` | Current lifecycle/status. Interpret according to the enum values documented above. |
+  | `is_premium` | Whether the group has purchased premium. Remains true in history after expiry. |
+  | `created_at` | Creation timestamp in RFC 3339. |
+  | `updated_at` | Last stored update timestamp in RFC 3339. |
+  | `member_count` | Number of active group members; the moderator is excluded unless independently a member. |
+  | `archived_at` | Timestamp when the group entered settlement, or null (may be omitted on mutations). |
+
+  ## Errors
+
+  Error body uses `success: false`, `code` and `error`. Unauthenticated calls use MISSING_TOKEN.
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 401 | MISSING_TOKEN / TOKEN_EXPIRED | Missing or expired access token. |
+  | 403 | FORBIDDEN_ROLE | Caller has no ADMIN role. |
+  | 400 | BAD_REQUEST | Invalid identifier or request parameters. |
+  | 404 | GROUP_NOT_FOUND | The requested group does not exist. |
+  | 409 | ADMIN_GROUP_INVALID_TRANSITION | Requested backward transition or ACTIVE. |
+  | 500 | INTERNAL_SERVER_ERROR | Unexpected persistence or service failure. |
+
+  ```json
+  {"success": false, "code": "FORBIDDEN_ROLE", "error": "you do not have permission to access this resource"}
+  ```
+}

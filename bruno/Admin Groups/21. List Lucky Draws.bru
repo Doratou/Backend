@@ -1,0 +1,162 @@
+meta {
+  name: 21. List Lucky Draws
+  type: http
+  seq: 21
+}
+
+get {
+  url: {{baseUrl}}/api/v1/admin/groups/{{adminGroupId}}/draws
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+params:query {
+  page: 1
+  limit: 20
+  ~status: DRAFT
+}
+
+docs {
+  # List Lucky Draws
+
+  - **Method** `GET`
+
+  - **Endpoint** `/api/v1/admin/groups/:groupID/draws`
+
+  - **Auth** Bearer access token with system role `ADMIN`.
+
+  ## Description
+
+  Read the shared draft and completed draw history. Only unexecuted drafts in writable groups report can_delete=true. can_edit and can_run are always false. USER candidate values are user IDs, TEXT values are labels. Use public profile lookup for current participant name/avatar. A completed result is immutable.
+
+  Every path is explicitly authorized for the administrator. The caller retains their own identity and is not added as a group member. Group-scoped resources must belong to the requested group. Reads remain available in ACTIVE, SETTLING and CLOSED; mutations of group content require ACTIVE and an unexpired premium period.
+
+  ## Enum values
+
+  `ACTIVE`, `SETTLING`, `CLOSED` are group lifecycle states. Status DRAFT/COMPLETED. Draw type EQUAL/WEIGHTED. Candidate type TEXT/USER.
+
+  ## Request
+
+  ### Headers
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | Authorization | string | Yes | Bearer access token. |
+
+  ### Path parameters
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `groupID` | positive int64 | Yes | Set `adminGroupId` from the corresponding list response. |
+
+  ### Query parameters
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `page` | integer | No | Page number, default 1, minimum 1. |
+  | `limit` | integer | No | Page size, default 20, from 1 to 100. |
+  | `status` | string | No | DRAFT or COMPLETED. |
+
+  ### Body
+
+  No request body.
+
+  ### Example request
+
+  ```http
+  GET /api/v1/admin/groups/10/draws
+  Authorization: Bearer <access_token>
+  ```
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "items": [
+        {
+          "id": 10,
+          "group_id": 1,
+          "created_by_member_id": 3,
+          "title": "Updated dinner draw",
+          "draw_type": "WEIGHTED",
+          "candidate_count": 3,
+          "status": "COMPLETED",
+          "is_frozen": false,
+          "can_edit": false,
+          "can_run": false,
+          "result": {
+            "index": 1,
+            "type": "TEXT",
+            "value": "Kebab",
+            "weight": 50
+          },
+          "completed_at": "2026-11-14T12:00:00Z",
+          "created_at": "2026-11-14T11:00:00Z",
+          "updated_at": "2026-11-14T12:00:00Z",
+          "can_delete": false
+        }
+      ],
+      "pagination": {
+        "page": 1,
+        "limit": 20,
+        "total": 1
+      }
+    }
+  }
+  ```
+
+  ### Response fields
+
+  All identifiers and amounts in this example are illustrative. Dates use RFC 3339 and displayed currency values are integer toman.
+
+  | Field | Meaning |
+  | --- | --- |
+  | `items` | Page of matching resource objects. Empty array when there are no matches. |
+  | `items[].id` | Resource identifier. Use the ID of this resource in its detail or moderation path. |
+  | `items[].group_id` | ID of the requested group. |
+  | `items[].created_by_member_id` | Membership ID of the actual creator. |
+  | `items[].title` | Stored title. |
+  | `items[].draw_type` | EQUAL or WEIGHTED. |
+  | `items[].candidate_count` | Number of candidates. |
+  | `items[].status` | Current lifecycle/status. Interpret according to the enum values documented above. |
+  | `items[].is_frozen` | The group lifecycle prevents ordinary mutations. |
+  | `items[].can_edit` | Whether this viewer may edit this particular resource. |
+  | `items[].can_run` | Always false in admin mode. |
+  | `items[].result` | Stored winning candidate and zero-based index, or null if draft. |
+  | `items[].result.index` | Zero-based index into candidates. |
+  | `items[].result.type` | Resource type, see relevant enums. |
+  | `items[].result.value` | Split input value; weight, percentage or amount depending on split_type (1 for equal). For draw candidates this is text or a user ID. |
+  | `items[].result.weight` | Exact percentage chance as a JSON number. |
+  | `items[].completed_at` | Execution timestamp or null for draft. |
+  | `items[].created_at` | Creation timestamp in RFC 3339. |
+  | `items[].updated_at` | Last stored update timestamp in RFC 3339. |
+  | `items[].can_delete` | Whether this viewer may delete this resource now. |
+  | `pagination` | Pagination metadata for the matching filtered set. |
+  | `pagination.page` | Current one-based page number. |
+  | `pagination.limit` | Requested page size. |
+  | `pagination.total` | Total matching rows before paging. |
+
+  ## Errors
+
+  Error body uses `success: false`, `code` and `error`. Unauthenticated calls use MISSING_TOKEN.
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 401 | MISSING_TOKEN / TOKEN_EXPIRED | Missing or expired access token. |
+  | 403 | FORBIDDEN_ROLE | Caller has no ADMIN role. |
+  | 400 | BAD_REQUEST | Invalid identifier or request parameters. |
+  | 404 | GROUP_NOT_FOUND | The requested group does not exist. |
+  | 500 | INTERNAL_SERVER_ERROR | Unexpected persistence or service failure. |
+
+  ```json
+  {"success": false, "code": "FORBIDDEN_ROLE", "error": "you do not have permission to access this resource"}
+  ```
+}

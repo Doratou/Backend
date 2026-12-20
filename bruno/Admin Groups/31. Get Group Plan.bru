@@ -1,0 +1,141 @@
+meta {
+  name: 31. Get Group Plan
+  type: http
+  seq: 31
+}
+
+get {
+  url: {{baseUrl}}/api/v1/admin/groups/{{adminGroupId}}/plan
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  # Get Group Plan
+
+  - **Method** `GET`
+
+  - **Endpoint** `/api/v1/admin/groups/:groupID/plan`
+
+  - **Auth** Bearer access token with system role `ADMIN`.
+
+  ## Description
+
+  Read premium tier, dates, member capacity, ordinary and settlement storage usage, and Hamyar quota. can_manage and can_use_hamyar are always false, so hide purchase/extension and AI entry points. Premium groups remain PREMIUM in settlement/archive.
+
+  Every path is explicitly authorized for the administrator. The caller retains their own identity and is not added as a group member. Group-scoped resources must belong to the requested group. Reads remain available in ACTIVE, SETTLING and CLOSED; mutations of group content require ACTIVE and an unexpired premium period.
+
+  ## Enum values
+
+  `ACTIVE`, `SETTLING`, `CLOSED` are group lifecycle states. Plan FREE/PREMIUM.
+
+  ## Request
+
+  ### Headers
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | Authorization | string | Yes | Bearer access token. |
+
+  ### Path parameters
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `groupID` | positive int64 | Yes | Set `adminGroupId` from the corresponding list response. |
+
+  ### Query parameters
+
+  None.
+
+  ### Body
+
+  No request body.
+
+  ### Example request
+
+  ```http
+  GET /api/v1/admin/groups/10/plan
+  Authorization: Bearer <access_token>
+  ```
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "group_id": 17,
+      "owner_user_id": 130,
+      "status": "ACTIVE",
+      "plan": "FREE",
+      "premium_until": null,
+      "premium_started_at": null,
+      "premium_total_days": 0,
+      "premium_remaining_days": 0,
+      "settlement_deadline_at": null,
+      "active_members": 3,
+      "member_limit": 100,
+      "storage_limit_bytes": 104857600,
+      "storage_base_bytes": 104857600,
+      "storage_purchased_bytes": 0,
+      "storage_used_bytes": 2097152,
+      "settlement_receipt_limit_bytes": 0,
+      "settlement_receipt_used_bytes": 0,
+      "hamyar_uses_remaining": 0,
+      "hamyar_uses_total": 0,
+      "can_use_hamyar": false,
+      "can_manage": false
+    }
+  }
+  ```
+
+  ### Response fields
+
+  All identifiers and amounts in this example are illustrative. Dates use RFC 3339 and displayed currency values are integer toman.
+
+  | Field | Meaning |
+  | --- | --- |
+  | `group_id` | ID of the requested group. |
+  | `owner_user_id` | Current owner's user ID. |
+  | `status` | Current lifecycle/status. Interpret according to the enum values documented above. |
+  | `plan` | FREE or PREMIUM. |
+  | `premium_until` | Premium expiry timestamp, or null. |
+  | `premium_started_at` | First premium purchase timestamp or null. |
+  | `premium_total_days` | Total purchased premium duration in days. |
+  | `premium_remaining_days` | Rounded-up remaining duration in days. |
+  | `settlement_deadline_at` | End of settlement window or null. |
+  | `active_members` | Number of active group members. |
+  | `member_limit` | Maximum group membership capacity. |
+  | `storage_limit_bytes` | Ordinary total storage capacity. |
+  | `storage_base_bytes` | Base storage assigned to the group. |
+  | `storage_purchased_bytes` | Additional purchased storage bytes. |
+  | `storage_used_bytes` | Bytes used in ordinary group storage; excludes the separate settlement pool. |
+  | `settlement_receipt_limit_bytes` | Separate settlement-stage receipt storage allowance. |
+  | `settlement_receipt_used_bytes` | Used bytes in the separate receipt storage. |
+  | `hamyar_uses_remaining` | Remaining Hamyar requests. |
+  | `hamyar_uses_total` | Initial plus purchased Hamyar request quota. |
+  | `can_use_hamyar` | Always false for admin mode. |
+  | `can_manage` | Always false; no premium purchase/extension in admin mode. |
+
+  ## Errors
+
+  Error body uses `success: false`, `code` and `error`. Unauthenticated calls use MISSING_TOKEN.
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 401 | MISSING_TOKEN / TOKEN_EXPIRED | Missing or expired access token. |
+  | 403 | FORBIDDEN_ROLE | Caller has no ADMIN role. |
+  | 400 | BAD_REQUEST | Invalid identifier or request parameters. |
+  | 404 | GROUP_NOT_FOUND | The requested group does not exist. |
+  | 500 | INTERNAL_SERVER_ERROR | Unexpected persistence or service failure. |
+
+  ```json
+  {"success": false, "code": "FORBIDDEN_ROLE", "error": "you do not have permission to access this resource"}
+  ```
+}

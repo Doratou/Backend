@@ -1,0 +1,163 @@
+meta {
+  name: 18. List Public Poll Voters
+  type: http
+  seq: 18
+}
+
+get {
+  url: {{baseUrl}}/api/v1/admin/groups/{{adminGroupId}}/polls/{{adminGroupPollId}}/voters
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+params:query {
+  page: 1
+  limit: 20
+}
+
+docs {
+  # List Public Poll Voters
+
+  - **Method** `GET`
+
+  - **Endpoint** `/api/v1/admin/groups/:groupID/polls/:pollID/voters`
+
+  - **Auth** Bearer access token with system role `ADMIN`.
+
+  ## Description
+
+  Lists selected option IDs and identities of voters only for a PUBLIC poll. PRIVATE returns 403 POLL_PRIVATE even for administrators; use Get Poll for anonymous totals. A multi-choice voter may appear in multiple rows.
+
+  Every path is explicitly authorized for the administrator. The caller retains their own identity and is not added as a group member. Group-scoped resources must belong to the requested group. Reads remain available in ACTIVE, SETTLING and CLOSED; mutations of group content require ACTIVE and an unexpired premium period.
+
+  ## Enum values
+
+  `ACTIVE`, `SETTLING`, `CLOSED` are group lifecycle states. Poll status ACTIVE/INACTIVE. Visibility PUBLIC/PRIVATE.
+
+  ## Request
+
+  ### Headers
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | Authorization | string | Yes | Bearer access token. |
+
+  ### Path parameters
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `groupID` | positive int64 | Yes | Set `adminGroupId` from the corresponding list response. |
+  | `pollID` | positive int64 | Yes | Set `adminGroupPollId` from the corresponding list response. |
+
+  ### Query parameters
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `page` | integer | No | Page number, default 1, minimum 1. |
+  | `limit` | integer | No | Page size, default 20, from 1 to 100. |
+
+  ### Body
+
+  No request body.
+
+  ### Example request
+
+  ```http
+  GET /api/v1/admin/groups/10/polls/31/voters
+  Authorization: Bearer <access_token>
+  ```
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "items": [
+        {
+          "member_id": 32,
+          "user": {
+            "id": 2,
+            "name": "Group member",
+            "avatar_attachment_id": null
+          },
+          "option_id": 801,
+          "created_at": "2026-11-05T10:05:00Z",
+          "updated_at": "2026-11-05T10:05:00Z"
+        },
+        {
+          "member_id": 32,
+          "user": {
+            "id": 2,
+            "name": "Group member",
+            "avatar_attachment_id": null
+          },
+          "option_id": 802,
+          "created_at": "2026-11-05T10:06:00Z",
+          "updated_at": "2026-11-05T10:06:00Z"
+        },
+        {
+          "member_id": 33,
+          "user": {
+            "id": 3,
+            "name": "Another member",
+            "avatar_attachment_id": null
+          },
+          "option_id": 802,
+          "created_at": "2026-11-05T10:07:00Z",
+          "updated_at": "2026-11-05T10:07:00Z"
+        }
+      ],
+      "pagination": {
+        "page": 1,
+        "limit": 20,
+        "total": 3
+      }
+    }
+  }
+  ```
+
+  ### Response fields
+
+  All identifiers and amounts in this example are illustrative. Dates use RFC 3339 and displayed currency values are integer toman.
+
+  | Field | Meaning |
+  | --- | --- |
+  | `items` | Page of matching resource objects. Empty array when there are no matches. |
+  | `items[].member_id` | Group membership ID, distinct from user_id. |
+  | `items[].user` | Public voter profile; only returned for public polls. |
+  | `items[].user.id` | Resource identifier. Use the ID of this resource in its detail or moderation path. |
+  | `items[].user.name` | Current display name. |
+  | `items[].user.avatar_attachment_id` | Profile attachment ID, or null. |
+  | `items[].option_id` | Selected poll option ID. |
+  | `items[].created_at` | Creation timestamp in RFC 3339. |
+  | `items[].updated_at` | Last stored update timestamp in RFC 3339. |
+  | `pagination` | Pagination metadata for the matching filtered set. |
+  | `pagination.page` | Current one-based page number. |
+  | `pagination.limit` | Requested page size. |
+  | `pagination.total` | Total matching rows before paging. |
+
+  ## Errors
+
+  Error body uses `success: false`, `code` and `error`. Unauthenticated calls use MISSING_TOKEN.
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 401 | MISSING_TOKEN / TOKEN_EXPIRED | Missing or expired access token. |
+  | 403 | FORBIDDEN_ROLE | Caller has no ADMIN role. |
+  | 400 | BAD_REQUEST | Invalid identifier or request parameters. |
+  | 404 | GROUP_NOT_FOUND | The requested group does not exist. |
+  | 404 | POLL_NOT_FOUND | The poll was not found in this group. |
+  | 403 | POLL_PRIVATE | Anonymous poll identities are unavailable. |
+  | 500 | INTERNAL_SERVER_ERROR | Unexpected persistence or service failure. |
+
+  ```json
+  {"success": false, "code": "FORBIDDEN_ROLE", "error": "you do not have permission to access this resource"}
+  ```
+}
