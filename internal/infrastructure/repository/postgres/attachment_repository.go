@@ -9,6 +9,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/exception"
+	"github.com/Doratou/Backend/internal/domain/groupadmin"
 	domain_repo "github.com/Doratou/Backend/internal/domain/repository/DB"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
 	"gorm.io/gorm"
@@ -121,7 +122,16 @@ func (r *attachmentRepository) FindAccessibleByIDs(ctx context.Context, userID i
 	if len(ids) == 0 {
 		return attachments, nil
 	}
-	err := r.getDB(ctx).Where("attachments.id IN ?", ids).Where(`((attachments.type = 'EXPENSE_RECEIPT' AND (`+expenseReceiptVisibility+`))
+	db := r.getDB(ctx).Where("attachments.id IN ?", ids)
+	if groupadmin.IsList(ctx, userID) {
+		err := db.Where("(attachments.type = 'GROUP_COVER' AND EXISTS (SELECT 1 FROM groups g WHERE g.cover_attachment_id=attachments.id AND g.deleted_at IS NULL)) OR (attachments.type='PROFILE_IMAGE' AND (attachments.is_public OR attachments.uploaded_by_user_id = ? OR EXISTS (SELECT 1 FROM groups g JOIN users u ON u.id=g.created_by_user_id AND u.deleted_at IS NULL WHERE g.deleted_at IS NULL AND u.avatar_attachment_id=attachments.id)))", userID).Find(&attachments).Error
+		return attachments, settlementPersistenceError(err)
+	}
+	if groupID := groupadmin.Group(ctx, userID, groupadmin.Read); groupID > 0 {
+		err := db.Where("(attachments.type = 'PROFILE_IMAGE' AND (attachments.is_public OR attachments.uploaded_by_user_id = ? OR EXISTS (SELECT 1 FROM group_members m JOIN users u ON u.id=m.user_id AND u.deleted_at IS NULL WHERE m.group_id= ? AND u.avatar_attachment_id=attachments.id))) OR (attachments.group_id = ? AND ((attachments.type='GROUP_COVER') OR (attachments.type='EXPENSE_RECEIPT' AND EXISTS (SELECT 1 FROM expenses e WHERE e.id=attachments.expense_id AND e.group_id=attachments.group_id AND e.deleted_at IS NULL)) OR (attachments.type='SETTLEMENT_RECEIPT' AND EXISTS (SELECT 1 FROM settlements s WHERE s.id=attachments.settlement_id AND s.group_id=attachments.group_id AND s.deleted_at IS NULL))))", userID, groupID, groupID).Find(&attachments).Error
+		return attachments, settlementPersistenceError(err)
+	}
+	err := db.Where(`((attachments.type = 'EXPENSE_RECEIPT' AND (`+expenseReceiptVisibility+`))
 		OR (attachments.type = 'SETTLEMENT_RECEIPT' AND (`+settlementReceiptVisibility+`))
 		OR (attachments.type IN ('GALLERY_IMAGE','GALLERY_VIDEO') AND (`+galleryAttachmentVisibility+`))
 		OR (attachments.type NOT IN ('EXPENSE_RECEIPT','SETTLEMENT_RECEIPT','GALLERY_IMAGE','GALLERY_VIDEO') AND (attachments.is_public = TRUE OR attachments.uploaded_by_user_id = @receipt_viewer
