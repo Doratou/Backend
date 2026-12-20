@@ -13,6 +13,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	"github.com/Doratou/Backend/internal/domain/finance"
+	"github.com/Doratou/Backend/internal/domain/groupadmin"
 	domainDB "github.com/Doratou/Backend/internal/domain/repository/DB"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
 )
@@ -66,6 +67,12 @@ func (s *financialReportService) readGroup(ctx context.Context, userID, groupID 
 		if err != nil {
 			return err
 		}
+		if groupadmin.Allows(txCtx, userID, groupID, groupadmin.Read) {
+			if user.SystemRole != enum.UserRoleAdmin {
+				return exception.ErrForbiddenRole
+			}
+			return read(txCtx, dto.FinancialReportContext{GroupID: groupID, GroupStatus: group.Status, Currency: "TOMAN"}, group)
+		}
 		viewer, err := s.repo.FindViewerMemberID(txCtx, groupID, userID)
 		if err != nil {
 			return err
@@ -101,6 +108,14 @@ func (s *financialReportService) Overview(ctx context.Context, userID, groupID i
 			MyConfirmedReceivedToman: totals.MyConfirmedReceivedToman, MyNetPaidToman: totals.MyExpensePaidToman + netSettlements,
 			ReceiptCounts: counts, CanCreateExpenses: group.IsActiveAt(now), CanRegisterPayments: group.AcceptsSettlementAt(now),
 			SettlementDeadlineAt: group.SettlementDeadlineAt,
+		}
+		if scope.ViewerMemberID == 0 {
+			report.CanCreateExpenses, report.CanRegisterPayments = false, false
+			counts, err := s.repo.CountGroupSettlements(tx, groupID)
+			if err != nil {
+				return err
+			}
+			report.GroupReceiptCounts = &counts
 		}
 		for _, position := range positions {
 			if position.MemberID == scope.ViewerMemberID {
@@ -319,7 +334,7 @@ func (s *financialReportService) settlementPlan(ctx context.Context, userID, gro
 	err := s.readGroup(ctx, userID, groupID, func(txCtx context.Context, scope dto.FinancialReportContext, group *entity.Group) error {
 		var err error
 		report = dto.SettlementReportContext{FinancialReportContext: scope,
-			CanRegisterPayments: group.AcceptsSettlementAt(time.Now()), IsFinal: scope.GroupStatus == enum.GroupStatusClosed}
+			CanRegisterPayments: scope.ViewerMemberID != 0 && group.AcceptsSettlementAt(time.Now()), IsFinal: scope.GroupStatus == enum.GroupStatusClosed}
 		positions, snapshot, report.BalanceRevision, err = s.settlementPositions(txCtx, groupID, report.IsFinal)
 		if err != nil {
 			return err

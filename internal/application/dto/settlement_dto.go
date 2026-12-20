@@ -64,9 +64,10 @@ type SettlementResponse struct {
 }
 
 type SettlementListResponse struct {
-	Items      []SettlementResponse              `json:"items"`
-	Pagination ExpensePaginationResponse         `json:"pagination"`
-	Counts     domainDB.PersonalSettlementCounts `json:"counts"`
+	Items       []SettlementResponse              `json:"items"`
+	Pagination  ExpensePaginationResponse         `json:"pagination"`
+	Counts      domainDB.PersonalSettlementCounts `json:"counts"`
+	GroupCounts *domainDB.SettlementStatusCounts  `json:"group_counts,omitempty"`
 }
 
 func ToSettlementResponse(payment *entity.Settlement, group *entity.Group, member *entity.GroupMember) SettlementResponse {

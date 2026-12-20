@@ -17,6 +17,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/exception"
+	"github.com/Doratou/Backend/internal/domain/groupadmin"
 	domain_db "github.com/Doratou/Backend/internal/domain/repository/DB"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
 )
@@ -75,7 +76,7 @@ func (s *expenseService) List(ctx context.Context, userID, groupID int64, req dt
 	if req.Scope == "" {
 		req.Scope = enum.ExpenseListScopeAll
 	}
-	if !req.Scope.IsValid() {
+	if !req.Scope.IsValid() || (groupadmin.Allows(ctx, userID, groupID, groupadmin.Read) && req.Scope != enum.ExpenseListScopeAll) {
 		return nil, exception.ErrBadRequest
 	}
 	var response dto.ExpenseListResponse
@@ -375,6 +376,15 @@ func (s *expenseService) withGroupAccess(ctx context.Context, userID, groupID in
 		group, err := s.expenseRepo.FindGroupByID(txCtx, groupID, write)
 		if err != nil {
 			return err
+		}
+		if !write && groupadmin.Allows(txCtx, userID, groupID, groupadmin.Read) {
+			if user.SystemRole != enum.UserRoleAdmin {
+				return exception.ErrForbiddenRole
+			}
+			return fn(txCtx, group, &entity.GroupMember{})
+		}
+		if groupadmin.IsScoped(txCtx) {
+			return exception.ErrForbiddenRole
 		}
 		member, err := s.expenseRepo.FindActiveMemberByUserID(txCtx, groupID, userID)
 		if errors.Is(err, exception.ErrGroupMemberNotFound) {

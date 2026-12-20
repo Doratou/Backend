@@ -68,6 +68,15 @@ func (r *settlementRepository) preloads(db *gorm.DB) *gorm.DB {
 		})
 }
 
+func (r *settlementRepository) CountGroupSettlements(ctx context.Context, groupID int64) (domainDB.SettlementStatusCounts, error) {
+	return countGroupSettlements(r.getDB(ctx), groupID)
+}
+func countGroupSettlements(db *gorm.DB, groupID int64) (domainDB.SettlementStatusCounts, error) {
+	var counts domainDB.SettlementStatusCounts
+	err := db.Model(&entity.Settlement{}).Where("group_id = ?", groupID).Select("count(*) FILTER (WHERE status='PENDING') AS pending, count(*) FILTER (WHERE status='SUCCESS') AS confirmed, count(*) FILTER (WHERE status='REJECT') AS rejected, count(*) FILTER (WHERE status='CANCELED') AS canceled").Scan(&counts).Error
+	return counts, settlementPersistenceError(err)
+}
+
 func (r *settlementRepository) CountPersonalSettlements(ctx context.Context, groupID, memberID int64) (domainDB.PersonalSettlementCounts, error) {
 	counts, err := countPersonalSettlements(r.getDB(ctx), groupID, memberID)
 	return counts, settlementPersistenceError(err)
@@ -126,8 +135,10 @@ func (r *settlementRepository) FindGroupID(ctx context.Context, id int64) (int64
 }
 
 func (r *settlementRepository) List(ctx context.Context, groupID, memberID int64, filter domainDB.SettlementFilter, limit, offset int) ([]*entity.Settlement, int64, error) {
-	db := r.getDB(ctx).Model(&entity.Settlement{}).Where("group_id = ?", groupID).
-		Where("(status IN ? OR from_member_id = ? OR to_member_id = ?)", []enum.SettlementStatus{enum.SettlementStatusSuccess, enum.SettlementStatusReject}, memberID, memberID)
+	db := r.getDB(ctx).Model(&entity.Settlement{}).Where("group_id = ?", groupID)
+	if !filter.AdminView {
+		db = db.Where("(status IN ? OR from_member_id = ? OR to_member_id = ?)", []enum.SettlementStatus{enum.SettlementStatusSuccess, enum.SettlementStatusReject}, memberID, memberID)
+	}
 	if filter.Status != nil {
 		db = db.Where("status = ?", *filter.Status)
 	}

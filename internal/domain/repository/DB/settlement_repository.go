@@ -11,6 +11,7 @@ import (
 type SettlementFilter struct {
 	Status    *enum.SettlementStatus
 	Direction enum.SettlementDirection
+	AdminView bool
 }
 
 type SettlementStatusCounts struct {
@@ -33,6 +34,7 @@ type SettlementRepository interface {
 	FindByID(ctx context.Context, groupID, id int64, lock bool) (*entity.Settlement, error)
 	FindGroupID(ctx context.Context, id int64) (int64, error)
 	List(ctx context.Context, groupID, memberID int64, filter SettlementFilter, limit, offset int) ([]*entity.Settlement, int64, error)
+	CountGroupSettlements(ctx context.Context, groupID int64) (SettlementStatusCounts, error)
 	CountPersonalSettlements(ctx context.Context, groupID, memberID int64) (PersonalSettlementCounts, error)
 	Respond(ctx context.Context, groupID, id int64, status enum.SettlementStatus, legs []finance.Transfer) error
 	DeletePending(ctx context.Context, groupID, id int64) error
