@@ -586,3 +586,14 @@ func (v CardVisibility) IsValid() bool {
 		return false
 	}
 }
+
+// AdminGroupSort enumerates the list ordering available to administrators.
+type AdminGroupSort string
+
+const (
+	AdminGroupSortNewest        AdminGroupSort = "NEWEST"
+	AdminGroupSortOldest        AdminGroupSort = "OLDEST"
+	AdminGroupSortMostMembers   AdminGroupSort = "MOST_MEMBERS"
+	AdminGroupSortMostStorage   AdminGroupSort = "MOST_STORAGE"
+	AdminGroupSortLongestActive AdminGroupSort = "LONGEST_ACTIVE"
+)
