@@ -13,7 +13,7 @@ get {
 docs {
   # WebSocket Real-Time Event Catalog & Payload Contracts
 
-  This document specifies all **14 real-time domain events** pushed by the backend to authenticated WebSocket clients inside the standard `Envelope` (`event`, optional `channel`, `data`, `timestamp`).
+  This document specifies all **15 real-time domain events** pushed by the backend to authenticated WebSocket clients inside the standard `Envelope` (`event`, optional `channel`, `data`, `timestamp`).
 
   > **Type Note:** Across domain payloads in `data`, user identifiers (`sender_id`, `responder_id`, `debtor_id`, `creditor_id`, `creator_id`, `updated_by_id`, `user_id`, `winner_id`) are serialized as **JSON strings** (e.g. `"42"`), while resource IDs (`request_id`, `group_id`, `poll_id`, `draw_id`, `invite_id`, `report_id`, `settlement_id`, `*_avatar_id`) and Toman amounts are **JSON integers**.
 
@@ -37,6 +37,7 @@ docs {
   | 12 | `group.invite_received` | Invited user | `group:<group_id>` | `POST /api/v1/invites/direct` |
   | 13 | `token.price_updated` | All connected sessions *(Broadcast)* | *(omitted)* | `PUT /api/v1/admin/token-price` *(when price changes)* |
   | 14 | `group.announcement` | Active group members *(excluding owner)* | `group:<group_id>` | `POST /api/v1/groups/:groupID/announcements` |
+  | 15 | `telegram.verified` | Linked user | *(omitted)* | Telegram bot `/start <code>` or `/link <code>` |
 
   ---
 
@@ -528,4 +529,34 @@ docs {
   | `title` | `string` | Yes | Announcement title |
   | `message` | `string` | Yes | Announcement body |
   | `sent_at` | `RFC3339` | Yes | Dispatch timestamp |
+
+  ---
+
+  ## 10. Telegram Account Events
+
+  ### `telegram.verified`
+  **Trigger:** Telegram bot `/start <code>` (deep link) or `/link <code>` (manual command)
+  **Recipient:** Verified user (`user_id`) — relayed from `cmd/telegram` to `cmd/app` over Redis Pub/Sub (`doratou:ws:events`)
+
+  ```json
+  {
+    "event": "telegram.verified",
+    "data": {
+      "user_id": 10,
+      "user_name": "Matin",
+      "telegram_user_id": 555,
+      "chat_id": 555,
+      "verified_at": "2026-12-21T10:17:56Z"
+    },
+    "timestamp": "2026-12-21T10:17:56Z"
+  }
+  ```
+
+  | Field | Type | Required | Description |
+  | --- | --- | --- | --- |
+  | `user_id` | `int64` | Yes | Linked Doratou user ID |
+  | `user_name` | `string` | Yes | Linked user display name |
+  | `telegram_user_id` | `int64` | Yes | Telegram user ID |
+  | `chat_id` | `int64` | Yes | Telegram chat ID |
+  | `verified_at` | `RFC3339` | Yes | Verification timestamp |
 }

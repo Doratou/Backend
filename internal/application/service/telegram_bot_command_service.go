@@ -2,8 +2,10 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
@@ -15,7 +17,18 @@ import (
 	"github.com/Doratou/Backend/internal/domain/exception"
 	domain_repo "github.com/Doratou/Backend/internal/domain/repository/DB"
 	domain_cache "github.com/Doratou/Backend/internal/domain/repository/cache"
+	domain_ws "github.com/Doratou/Backend/internal/domain/websocket"
 )
+
+const eventTelegramVerified = "telegram.verified"
+
+type telegramVerifiedWSPayload struct {
+	UserID         int64     `json:"user_id"`
+	UserName       string    `json:"user_name"`
+	TelegramUserID int64     `json:"telegram_user_id"`
+	ChatID         int64     `json:"chat_id"`
+	VerifiedAt     time.Time `json:"verified_at"`
+}
 
 var telegramSettingLabels = map[payload.NotificationEvent]string{
 	payload.NotificationEventFriendRequestReceived:  "درخواست دوستی جدید",
@@ -33,6 +46,7 @@ type telegramBotCommandService struct {
 	prefRepo      domain_repo.NotificationPreferenceRepository
 	friendshipSvc adapter.FriendshipService
 	inviteSvc     adapter.InviteService
+	wsPub         domain_ws.Publisher
 }
 
 // NewTelegramBotCommandService initializes the application service handling Telegram bot commands and callbacks.
@@ -44,6 +58,7 @@ func NewTelegramBotCommandService(
 	prefRepo domain_repo.NotificationPreferenceRepository,
 	friendshipSvc adapter.FriendshipService,
 	inviteSvc adapter.InviteService,
+	wsPub domain_ws.Publisher,
 ) adapter.TelegramBotCommandService {
 	return &telegramBotCommandService{
 		userRepo:      userRepo,
@@ -53,6 +68,7 @@ func NewTelegramBotCommandService(
 		prefRepo:      prefRepo,
 		friendshipSvc: friendshipSvc,
 		inviteSvc:     inviteSvc,
+		wsPub:         wsPub,
 	}
 }
 
@@ -114,12 +130,43 @@ func (s *telegramBotCommandService) LinkByCode(ctx context.Context, actor dto.Te
 		return nil, err
 	}
 
+	s.publishTelegramVerifiedWS(ctx, targetUser, actor)
+
 	return &dto.TelegramStartResponse{
 		IsLinked:   true,
 		JustLinked: true,
 		UserID:     targetUser.ID,
 		UserName:   targetUser.Name,
 	}, nil
+}
+
+func (s *telegramBotCommandService) publishTelegramVerifiedWS(ctx context.Context, user *entity.User, actor dto.TelegramIncomingActor) {
+	if s.wsPub == nil || user == nil || user.ID <= 0 {
+		return
+	}
+
+	now := time.Now().UTC()
+	raw, err := json.Marshal(telegramVerifiedWSPayload{
+		UserID:         user.ID,
+		UserName:       user.Name,
+		TelegramUserID: actor.TelegramUserID,
+		ChatID:         actor.ChatID,
+		VerifiedAt:     now,
+	})
+	if err != nil {
+		log.Printf("[TELEGRAM WS WARNING] marshal %s payload for user %d: %v", eventTelegramVerified, user.ID, err)
+		return
+	}
+
+	if err := s.wsPub.Publish(ctx, domain_ws.RelayMessage{
+		Event:      eventTelegramVerified,
+		TargetType: domain_ws.RelayTargetUsers,
+		TargetIDs:  []int64{user.ID},
+		Data:       raw,
+		Timestamp:  now,
+	}); err != nil {
+		log.Printf("[TELEGRAM WS WARNING] publish %s for user %d: %v", eventTelegramVerified, user.ID, err)
+	}
 }
 
 func (s *telegramBotCommandService) GetPing(ctx context.Context, updateMode string) (*dto.TelegramPingResponse, error) {

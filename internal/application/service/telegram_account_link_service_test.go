@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -11,7 +12,21 @@ import (
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	domainDB "github.com/Doratou/Backend/internal/domain/repository/DB"
+	domain_ws "github.com/Doratou/Backend/internal/domain/websocket"
 )
+
+type stubTelegramWSPublisher struct {
+	msgs []domain_ws.RelayMessage
+	err  error
+}
+
+func (s *stubTelegramWSPublisher) Publish(_ context.Context, msg domain_ws.RelayMessage) error {
+	if s.err != nil {
+		return s.err
+	}
+	s.msgs = append(s.msgs, msg)
+	return nil
+}
 
 type stubLinkUserRepo struct {
 	domainDB.UserRepository
@@ -103,8 +118,9 @@ func TestTelegramLinkService_EndToEndWithBot(t *testing.T) {
 	}
 	linkRepo := newStubTelegramLinkRepo()
 
+	wsPub := &stubTelegramWSPublisher{}
 	linkSvc := NewTelegramAccountLinkService(userRepo, linkRepo, "@dorato_app_bot", 5*time.Minute)
-	botSvc := NewTelegramBotCommandService(userRepo, newStubTelegramDeliveryRepo(), linkRepo, nil, nil, nil, nil)
+	botSvc := NewTelegramBotCommandService(userRepo, newStubTelegramDeliveryRepo(), linkRepo, nil, nil, nil, nil, wsPub)
 
 	// 1. Initial status is unlinked
 	st, err := linkSvc.GetLinkStatus(ctx, 10)
@@ -166,5 +182,32 @@ func TestTelegramLinkService_EndToEndWithBot(t *testing.T) {
 	res2, err := botSvc.LinkByCode(ctx, dto.TelegramIncomingActor{TelegramUserID: 555, ChatID: 555}, strings.ToLower(tok2.OTPCode))
 	if err != nil || !res2.IsLinked || !res2.JustLinked || res2.UserID != 10 {
 		t.Fatalf("expected lowercase /link code to work, got %+v err=%v", res2, err)
+	}
+
+	if len(wsPub.msgs) != 2 {
+		t.Fatalf("expected 2 WS messages (deep link + manual link), got %d", len(wsPub.msgs))
+	}
+	for i, msg := range wsPub.msgs {
+		if msg.Event != eventTelegramVerified || msg.TargetType != domain_ws.RelayTargetUsers || len(msg.TargetIDs) != 1 || msg.TargetIDs[0] != 10 {
+			t.Fatalf("msg[%d] unexpected envelope: %+v", i, msg)
+		}
+		var body telegramVerifiedWSPayload
+		if err := json.Unmarshal(msg.Data, &body); err != nil {
+			t.Fatalf("msg[%d] unmarshal payload: %v", i, err)
+		}
+		if body.UserID != 10 || body.UserName != "Matin" || body.TelegramUserID != 555 || body.ChatID != 555 || body.VerifiedAt.IsZero() {
+			t.Fatalf("msg[%d] unexpected payload: %+v", i, body)
+		}
+	}
+
+	// 7. WS publish failure must not break Telegram linking
+	wsPub.err = errors.New("redis unavailable")
+	tok20Retry, err := linkSvc.CreateLinkToken(ctx, 20)
+	if err != nil {
+		t.Fatalf("CreateLinkToken(20 retry) error: %v", err)
+	}
+	res20, err := botSvc.LinkByCode(ctx, dto.TelegramIncomingActor{TelegramUserID: 777, ChatID: 777}, tok20Retry.OTPCode)
+	if err != nil || !res20.IsLinked || !res20.JustLinked || res20.UserID != 20 {
+		t.Fatalf("expected linking to succeed despite WS publish error, got %+v err=%v", res20, err)
 	}
 }

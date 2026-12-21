@@ -181,7 +181,7 @@ func TestTelegramBotService_StartAndProfile(t *testing.T) {
 		byTgUserID: map[int64]*entity.User{1001: linkedUser},
 		byTgChatID: map[int64]*entity.User{2002: linkedUser},
 	}
-	svc := NewTelegramBotCommandService(userRepo, newStubTelegramDeliveryRepo(), nil, nil, nil, nil, nil)
+	svc := NewTelegramBotCommandService(userRepo, newStubTelegramDeliveryRepo(), nil, nil, nil, nil, nil, nil)
 
 	// Linked by TelegramUserID
 	startLinked, err := svc.GetStart(ctx, dto.TelegramIncomingActor{TelegramUserID: 1001, ChatID: 9999}, "")
@@ -228,7 +228,7 @@ func TestTelegramBotService_PingAndCallbacks(t *testing.T) {
 	}
 	deliveryRepo := newStubTelegramDeliveryRepo()
 
-	svc := NewTelegramBotCommandService(userRepo, deliveryRepo, nil, func(context.Context) error { return nil }, nil, nil, nil)
+	svc := NewTelegramBotCommandService(userRepo, deliveryRepo, nil, func(context.Context) error { return nil }, nil, nil, nil, nil)
 
 	pingResp, err := svc.GetPing(ctx, "polling")
 	if err != nil {
@@ -240,7 +240,7 @@ func TestTelegramBotService_PingAndCallbacks(t *testing.T) {
 
 	// Unhealthy DB & Redis reported accurately without failing
 	deliveryRepo.pingErr = errors.New("redis down")
-	svcDown := NewTelegramBotCommandService(userRepo, deliveryRepo, nil, func(context.Context) error { return errors.New("db down") }, nil, nil, nil)
+	svcDown := NewTelegramBotCommandService(userRepo, deliveryRepo, nil, func(context.Context) error { return errors.New("db down") }, nil, nil, nil, nil)
 	pingDown, err := svcDown.GetPing(ctx, "webhook")
 	if err != nil {
 		t.Fatalf("GetPing(down) unexpected error: %v", err)
@@ -347,7 +347,7 @@ func TestTelegramBotService_SettingsAndUnlink(t *testing.T) {
 		},
 	}
 	prefRepo := &stubTelegramBotPrefRepo{items: make(map[payload.NotificationEvent]*entity.UserNotificationPreference)}
-	svc := NewTelegramBotCommandService(userRepo, newStubTelegramDeliveryRepo(), nil, nil, prefRepo, nil, nil)
+	svc := NewTelegramBotCommandService(userRepo, newStubTelegramDeliveryRepo(), nil, nil, prefRepo, nil, nil, nil)
 
 	settings, err := svc.GetTelegramSettings(ctx, actor)
 	if err != nil {
@@ -408,7 +408,7 @@ func TestTelegramBotService_OneClickActions(t *testing.T) {
 	}
 	friendSvc := &stubTelegramFriendshipSvc{}
 	inviteSvc := &stubTelegramInviteSvc{groupTitle: "سفر شمال"}
-	svc := NewTelegramBotCommandService(userRepo, newStubTelegramDeliveryRepo(), nil, nil, nil, friendSvc, inviteSvc)
+	svc := NewTelegramBotCommandService(userRepo, newStubTelegramDeliveryRepo(), nil, nil, nil, friendSvc, inviteSvc, nil)
 
 	resFriend, err := svc.RespondFriendRequest(ctx, actor, 77, true)
 	if err != nil {
