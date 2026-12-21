@@ -14,6 +14,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	"github.com/Doratou/Backend/internal/domain/finance"
+	"github.com/Doratou/Backend/internal/domain/groupadmin"
 )
 
 func groupTransitionDue(group *entity.Group, now time.Time) bool {
@@ -79,6 +80,9 @@ func (s *GroupPlanService) changeStatus(ctx context.Context, userID, groupID int
 		}
 		if role != enum.UserRoleAdmin && group.CreatedByUserID != userID {
 			return exception.ErrGroupForbidden
+		}
+		if groupadmin.Allows(tx, userID, groupID, groupadmin.ManageGroup) && (status == enum.GroupStatusActive || group.Status == enum.GroupStatusClosed && status != enum.GroupStatusClosed) {
+			return exception.ErrAdminGroupInvalidTransition
 		}
 		if group.Status != status {
 			if status == enum.GroupStatusClosed {

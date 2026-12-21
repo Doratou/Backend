@@ -43,5 +43,6 @@ type FinancialReportRepository interface {
 	ListExpenseShares(ctx context.Context, groupID, fromMemberID, toMemberID int64, limit, offset int) ([]ExpenseReportShare, int64, error)
 	ListConfirmedSettlements(ctx context.Context, groupID int64) ([]ConfirmedSettlementReportEdge, error)
 	OverviewTotals(ctx context.Context, groupID, memberID int64) (FinancialOverviewTotals, error)
+	CountGroupSettlements(ctx context.Context, groupID int64) (SettlementStatusCounts, error)
 	CountPersonalSettlements(ctx context.Context, groupID, memberID int64) (PersonalSettlementCounts, error)
 }

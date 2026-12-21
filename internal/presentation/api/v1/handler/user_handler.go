@@ -239,6 +239,10 @@ func (h *UserHandler) RegenerateFriendCode(c *gin.Context) {
 
 // AdminListUsers handles GET /api/v1/admin/users
 func (h *UserHandler) AdminListUsers(c *gin.Context) {
+	adminID, ok := walletIdentity(c)
+	if !ok {
+		return
+	}
 	page, limit, offset, err := parsePagination(c)
 	if err != nil {
 		fail(c, err)
@@ -251,7 +255,7 @@ func (h *UserHandler) AdminListUsers(c *gin.Context) {
 		return
 	}
 
-	res, err := h.userService.AdminListUsers(c.Request.Context(), filter, page, limit, offset)
+	res, err := h.userService.AdminListUsers(c.Request.Context(), adminID, filter, page, limit, offset)
 	if err != nil {
 		fail(c, err)
 		return
@@ -261,13 +265,11 @@ func (h *UserHandler) AdminListUsers(c *gin.Context) {
 
 // AdminGetUserByID handles GET /api/v1/admin/users/:id
 func (h *UserHandler) AdminGetUserByID(c *gin.Context) {
-	targetUserID, err := parseIDParam(c, "id")
-	if err != nil {
-		fail(c, err)
+	adminID, targetUserID, ok := adminUserTarget(c)
+	if !ok {
 		return
 	}
-
-	res, err := h.userService.AdminGetUserByID(c.Request.Context(), targetUserID)
+	res, err := h.userService.AdminGetUserByID(c.Request.Context(), adminID, targetUserID)
 	if err != nil {
 		fail(c, err)
 		return

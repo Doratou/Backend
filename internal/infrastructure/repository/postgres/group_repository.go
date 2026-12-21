@@ -9,6 +9,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/exception"
+	"github.com/Doratou/Backend/internal/domain/groupadmin"
 	domainrepo "github.com/Doratou/Backend/internal/domain/repository/DB"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
 	"gorm.io/gorm"
@@ -109,6 +110,18 @@ func (r *groupRepository) setMemberInactive(ctx context.Context, groupID int64, 
 		}
 		if !group.IsActiveAt(time.Now()) {
 			return exception.ErrGroupInactive
+		}
+		if idColumn == "id" {
+			var member entity.GroupMember
+			if err := tx.Where("group_id = ? AND id = ?", groupID, id).First(&member).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return exception.ErrGroupMemberNotFound
+				}
+				return err
+			}
+			if member.UserID == group.CreatedByUserID {
+				return exception.ErrGroupOwnerCannotBeRemoved
+			}
 		}
 		result := tx.Model(&entity.GroupMember{}).Where("group_id = ? AND "+idColumn+" = ? AND status = ?", groupID, id, enum.GroupMemberStatusActive).
 			Updates(map[string]any{"status": enum.GroupMemberStatusInactive, "left_at": gorm.Expr("CURRENT_TIMESTAMP")})
@@ -260,6 +273,28 @@ func (r *groupRepository) Update(ctx context.Context, group *entity.Group) error
 	return nil
 }
 
+func (r *groupRepository) UpdateAdminInfo(ctx context.Context, groupID int64, title, description *string) error {
+	return settlementPersistenceError(r.getDB(ctx).Transaction(func(tx *gorm.DB) error {
+		var group entity.Group
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&group, groupID).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return exception.ErrGroupNotFound
+			}
+			return err
+		}
+		if !group.IsActiveAt(time.Now()) {
+			return exception.ErrGroupInactive
+		}
+		updates := map[string]any{}
+		if title != nil {
+			updates["title"] = *title
+		}
+		if description != nil {
+			updates["description"] = *description
+		}
+		return tx.Model(&group).Updates(updates).Error
+	}))
+}
 func (r *groupRepository) UpdateCover(ctx context.Context, group *entity.Group) error {
 	return settlementPersistenceError(r.getDB(ctx).Transaction(func(tx *gorm.DB) error {
 		var current entity.Group
@@ -267,7 +302,14 @@ func (r *groupRepository) UpdateCover(ctx context.Context, group *entity.Group) 
 			return err
 		}
 		group.CreatedByUserID = current.CreatedByUserID
-		if err := bindGroupCover(tx, group); err != nil {
+		if !current.IsActiveAt(time.Now()) {
+			return exception.ErrGroupInactive
+		}
+		actor := groupadmin.Actor(ctx, group.ID, groupadmin.Cover)
+		if actor == 0 {
+			actor = group.CreatedByUserID
+		}
+		if err := bindGroupCoverByUser(tx, group, actor); err != nil {
 			return err
 		}
 		return tx.Model(&current).Update("cover_attachment_id", group.CoverAttachmentID).Error
@@ -275,11 +317,14 @@ func (r *groupRepository) UpdateCover(ctx context.Context, group *entity.Group) 
 }
 
 func bindGroupCover(tx *gorm.DB, group *entity.Group) error {
+	return bindGroupCoverByUser(tx, group, group.CreatedByUserID)
+}
+func bindGroupCoverByUser(tx *gorm.DB, group *entity.Group, actor int64) error {
 	if group.CoverAttachmentID == nil {
 		return nil
 	}
 	result := tx.Model(&entity.Attachment{}).
-		Where("id = ? AND uploaded_by_user_id = ? AND type = ? AND (group_id IS NULL OR group_id = ?)", *group.CoverAttachmentID, group.CreatedByUserID, enum.AttachmentTypeGroupCover, group.ID).
+		Where("id = ? AND uploaded_by_user_id = ? AND type = ? AND (group_id IS NULL OR group_id = ?)", *group.CoverAttachmentID, actor, enum.AttachmentTypeGroupCover, group.ID).
 		Update("group_id", group.ID)
 	if result.Error != nil {
 		return result.Error

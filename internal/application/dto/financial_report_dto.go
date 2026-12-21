@@ -104,6 +104,7 @@ type FinancialOverviewResponse struct {
 	MyNetPaidToman           int64                             `json:"my_net_paid_toman"`
 	NetAmountToman           int64                             `json:"net_amount_toman"`
 	ReceiptCounts            domainDB.PersonalSettlementCounts `json:"receipt_counts"`
+	GroupReceiptCounts       *domainDB.SettlementStatusCounts  `json:"group_receipt_counts,omitempty"`
 	CanCreateExpenses        bool                              `json:"can_create_expenses"`
 	CanRegisterPayments      bool                              `json:"can_register_payments"`
 	SettlementDeadlineAt     *time.Time                        `json:"settlement_deadline_at"`

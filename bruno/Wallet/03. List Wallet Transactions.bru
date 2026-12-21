@@ -14,6 +14,7 @@ params:query {
   page: 1
   limit: 20
   ~type: PURCHASE
+  ~type: ADJUSTMENT
 }
 
 auth:bearer {
@@ -29,17 +30,17 @@ docs {
 
   ## Description
 
-  Lists the active caller's wallet history, ordered by `created_at` descending and then by `id` descending for matching timestamps. Successful and failed purchases both appear. The `REWARD` filter includes profile completion rewards. The `SPEND` filter includes group premium purchases.
+  Lists the active caller's wallet history, ordered by `created_at` descending and then by `id` descending for matching timestamps. Successful and failed purchases both appear. The `REWARD` filter includes profile completion rewards. The `SPEND` filter includes group premium purchases. `ADJUSTMENT` shows manual credits and debits as separate transactions. Administrative audit details are available in Admin Users.
 
   ## Enum values
 
   | Field | Values | Meaning |
   | --- | --- | --- |
-  | `type` | `PURCHASE`, `SPEND`, `REWARD` | Purchase, spending, and reward records. Values are uppercase and case-sensitive. |
+  | `type` | `PURCHASE`, `SPEND`, `REWARD`, `ADJUSTMENT` | Purchase, spending, reward, and administrative adjustment records. Values are uppercase and case-sensitive. |
   | `status` | `SUCCEEDED`, `FAILED` | Final recorded outcome. |
   | `currency` | `TOMAN` | All monetary values are whole toman. |
   | `package_id` | Opaque string or null | Case-sensitive preset package ID. Null for custom purchases, spending, and rewards. |
-  | `payment_mode` | `MOCK` or `null` | MOCK for purchases. Null for spending and rewards. |
+  | `payment_mode` | `MOCK` or `null` | MOCK for purchases. Null for spending, rewards and adjustments. |
   | `reward_code` | `PROFILE_COMPLETION` when present | Identifies the one-time profile completion reward. |
 
   ## Request
@@ -60,7 +61,7 @@ docs {
   | --- | --- | --- | --- |
   | `page` | `integer` | No | Page number beginning at `1`. Defaults to `1` when omitted. |
   | `limit` | `integer` | No | From `1` to `100`, inclusive. Defaults to `20` when omitted. |
-  | `type` | `string` | No | `PURCHASE`, `SPEND`, or `REWARD`. Omit or send an empty value for all types. |
+  | `type` | `string` | No | `PURCHASE`, `SPEND`, `REWARD`, or `ADJUSTMENT`. Omit or send an empty value for all types. |
 
   Use the same filter and limit when requesting the next page. The server rejects an explicitly empty `page` or `limit`, invalid values, and an offset outside the supported range.
 
@@ -76,6 +77,7 @@ docs {
   | Purchases | `GET /api/v1/wallet/transactions?type=PURCHASE&page=1&limit=20` |
   | Rewards | `GET /api/v1/wallet/transactions?type=REWARD&page=1&limit=20` |
   | Spending | `GET /api/v1/wallet/transactions?type=SPEND&page=1&limit=20` |
+  | Adjustments | `GET /api/v1/wallet/transactions?type=ADJUSTMENT&page=1&limit=20` |
 
   ## Response
 
@@ -193,19 +195,19 @@ docs {
   | `data` | `object` | List of matching transactions and pagination metadata. |
   | `data.items` | `array` | Transactions on the current page. Empty when there are no items. |
   | `data.items[].id` | `integer` | Positive transaction ID for the detail request. |
-  | `data.items[].type` | `string` | `PURCHASE`, `SPEND`, or `REWARD`. |
+  | `data.items[].type` | `string` | `PURCHASE`, `SPEND`, `REWARD`, or `ADJUSTMENT`. |
   | `data.items[].status` | `string` | `SUCCEEDED` or `FAILED`. This field is the payment outcome for a purchase. |
   | `data.items[].description` | `string` | Display description of the transaction. |
   | `data.items[].token_amount` | `integer` | Positive token quantity for the record. Failed purchases still report the requested quantity. |
-  | `data.items[].token_delta` | `integer` | Signed balance change. Positive for successful purchases and rewards, negative for spending, and zero for failed purchases. |
+  | `data.items[].token_delta` | `integer` | Signed balance change. Positive for successful purchases, rewards and wallet credits. Negative for spending and wallet debits. Zero for failed purchases. |
   | `data.items[].balance_after` | `integer` | Stored token balance immediately after this transaction. Fetch Wallet Summary for the live balance. |
   | `data.items[].currency` | `string` | `TOMAN` for monetary amounts. |
-  | `data.items[].amount_toman` | `integer \| null` | Whole-toman order total for purchases, including failures. Null for spending and rewards. |
-  | `data.items[].base_unit_price_toman` | `integer \| null` | Base price per token at purchase time, before any package discount. Null for spending and rewards. |
+  | `data.items[].amount_toman` | `integer \| null` | Whole-toman order total for purchases, including failures. Null for spending, rewards and adjustments. |
+  | `data.items[].base_unit_price_toman` | `integer \| null` | Base price per token at purchase time, before any package discount. Null for spending, rewards and adjustments. |
   | `data.items[].discount_percent` | `integer` | Applied package discount. `0` for custom purchases, spending, and rewards. |
   | `data.items[].package_id` | `string \| null` | Preset package ID. Null for a custom purchase, spending, or rewards. |
-  | `data.items[].tracking_code` | `string \| null` | Simulated reference in `DRT-YYYYMMDD-<id>` format, using the UTC date and ID padded to at least six digits. Null for spending and rewards. |
-  | `data.items[].payment_mode` | `string \| null` | `MOCK` for purchases. Null for spending and rewards. |
+  | `data.items[].tracking_code` | `string \| null` | Simulated reference in `DRT-YYYYMMDD-<id>` format, using the UTC date and ID padded to at least six digits. Null for spending, rewards and adjustments. |
+  | `data.items[].payment_mode` | `string \| null` | `MOCK` for purchases. Null for spending, rewards and adjustments. |
   | `data.items[].reward_code` | `string, optional` | `PROFILE_COMPLETION` for the profile reward. Other records omit this field. |
   | `data.items[].group_id` | `integer, optional` | Group associated with a premium spend, when available. |
   | `data.items[].group_title` | `string, optional` | Title saved for a group premium spend. Later group renames do not change the saved title. |

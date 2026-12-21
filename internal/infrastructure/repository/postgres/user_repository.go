@@ -258,11 +258,12 @@ func (r *userRepository) FindAll(ctx context.Context, filter domain_repo.UserFil
 			searchTerm, searchTerm, searchTerm, searchTerm)
 	}
 
+	query = filterAdminUsers(query, filter)
 	if err := query.Count(&total).Error; err != nil {
 		return nil, 0, exception.Wrap(exception.ErrInternal, err)
 	}
 
-	execQuery := query.Preload("AvatarAttachment").Order("id DESC")
+	execQuery := sortAdminUsers(query.Preload("AvatarAttachment"), filter.Sort)
 	if limit > 0 {
 		execQuery = execQuery.Limit(limit)
 	}
@@ -366,7 +367,10 @@ func (r *userRepository) UpdatePassword(ctx context.Context, userID int64, passw
 
 func (r *userRepository) UpdateRole(ctx context.Context, userID int64, role enum.UserRole) error {
 	db := r.getDB(ctx)
-	res := db.Model(&entity.User{}).Where("id = ?", userID).Update("system_role", role)
+	res := db.Model(&entity.User{}).Where("id = ?", userID).Updates(map[string]any{
+		"system_role":  role,
+		"auth_version": gorm.Expr("auth_version + CASE WHEN system_role = 'ADMIN' AND system_role <> ? THEN 1 ELSE 0 END", role),
+	})
 	if res.Error != nil {
 		return exception.Wrap(exception.ErrInternal, res.Error)
 	}

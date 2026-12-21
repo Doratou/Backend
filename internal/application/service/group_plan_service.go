@@ -14,6 +14,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
+	"github.com/Doratou/Backend/internal/domain/groupadmin"
 	domainDB "github.com/Doratou/Backend/internal/domain/repository/DB"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
 	"github.com/google/uuid"
@@ -60,6 +61,15 @@ func (s *GroupPlanService) authorizedGroup(ctx context.Context, userID, groupID 
 	}
 	if ownerOnly && group.CreatedByUserID != userID {
 		return nil, exception.ErrGroupOwnerRequired
+	}
+	if !ownerOnly && groupadmin.Allows(ctx, userID, groupID, groupadmin.Read) {
+		if user.SystemRole != enum.UserRoleAdmin {
+			return nil, exception.ErrForbiddenRole
+		}
+		return group, nil
+	}
+	if groupadmin.IsScoped(ctx) {
+		return nil, exception.ErrForbiddenRole
 	}
 	member, err := s.groups.IsActiveMember(ctx, groupID, userID)
 	if err != nil {
@@ -119,6 +129,9 @@ func (s *GroupPlanService) Get(ctx context.Context, userID, groupID int64) (*dto
 			return err
 		}
 		response = groupPlanResponse(group, usage, userID, time.Now())
+		if groupadmin.Allows(tx, userID, groupID, groupadmin.Read) {
+			response.CanUseHamyar, response.CanManage = false, false
+		}
 		return nil
 	})
 	return &response, err

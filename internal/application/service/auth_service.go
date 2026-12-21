@@ -204,10 +204,15 @@ func (s *authService) Register(ctx context.Context, req dto.RegisterRequest) (*d
 	}
 
 	name := s.initRandomName(req.Name)
+	registrationMethod := enum.AdminUserRegistrationPhone
+	if emailVerified {
+		registrationMethod = enum.AdminUserRegistrationEmail
+	}
 
 	user := &entity.User{
 		Name:               name,
 		PasswordHash:       &hashedPassword,
+		RegistrationMethod: &registrationMethod,
 		Email:              req.Email,
 		Phone:              req.Phone,
 		IsEmailVerified:    emailVerified,
@@ -680,7 +685,9 @@ func (s *authService) GoogleCallback(ctx context.Context, req dto.GoogleCallback
 		log.Printf("Info: registering new user via google oauth, email: %s", email)
 		name := s.initRandomName(strings.TrimSpace(claims.Name))
 
+		registrationMethod := enum.AdminUserRegistrationEmail
 		user = &entity.User{
+			RegistrationMethod: &registrationMethod,
 			Name:               name,
 			PasswordHash:       nil,
 			Email:              &email,

@@ -16,6 +16,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
+	"github.com/Doratou/Backend/internal/domain/groupadmin"
 	domain_db "github.com/Doratou/Backend/internal/domain/repository/DB"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
 )
@@ -44,7 +45,7 @@ func (s *luckyDrawService) Create(ctx context.Context, userID, groupID int64, re
 	}
 	draw := &entity.LuckyDraw{Title: title, DrawType: req.DrawType, Candidates: candidates, Status: enum.LuckyDrawStatusDraft}
 	var groupTitle, creatorName string
-	err = s.withGroupAccess(ctx, userID, groupID, true, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember) error {
+	err = s.withGroupAccess(ctx, userID, groupID, true, false, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember) error {
 		draw.GroupID = group.ID
 		draw.CreatedByMemberID = member.ID
 		if err := s.validateCandidateUsers(trxCtx, group.ID, candidates); err != nil {
@@ -95,14 +96,20 @@ func (s *luckyDrawService) List(ctx context.Context, userID, groupID int64, req 
 		status = &req.Status
 	}
 	var response dto.PaginatedResponse[dto.LuckyDrawListItem]
-	err = s.withGroupAccess(ctx, userID, groupID, false, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember) error {
+	err = s.withGroupAccess(ctx, userID, groupID, false, false, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember) error {
 		draws, total, err := s.drawRepo.FindByGroupID(trxCtx, group.ID, status, limit, offset)
 		if err != nil {
 			return err
 		}
 		items := make([]dto.LuckyDrawListItem, 0, len(draws))
 		for _, draw := range draws {
-			items = append(items, dto.ToLuckyDrawListItem(draw, group.Status != enum.GroupStatusActive, member.ID))
+			item := dto.ToLuckyDrawListItem(draw, group.Status != enum.GroupStatusActive, member.ID)
+			if member.ID == 0 {
+				item.CanRun = false
+				canDelete := group.IsActiveAt(time.Now()) && draw.Status == enum.LuckyDrawStatusDraft
+				item.CanDelete = &canDelete
+			}
+			items = append(items, item)
 		}
 		response = dto.PaginatedResponse[dto.LuckyDrawListItem]{Items: items, Pagination: dto.PaginationResponse{Page: page, Limit: limit, Total: total}}
 		return nil
@@ -115,8 +122,13 @@ func (s *luckyDrawService) List(ctx context.Context, userID, groupID int64, req 
 
 func (s *luckyDrawService) Get(ctx context.Context, userID, groupID, drawID int64) (*dto.LuckyDrawResponse, error) {
 	var response dto.LuckyDrawResponse
-	err := s.withDrawAccess(ctx, userID, groupID, drawID, false, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember, draw *entity.LuckyDraw) error {
+	err := s.withDrawAccess(ctx, userID, groupID, drawID, false, false, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember, draw *entity.LuckyDraw) error {
 		response = dto.ToLuckyDrawResponse(draw, group.Status != enum.GroupStatusActive, member.ID)
+		if member.ID == 0 {
+			response.CanRun = false
+			canDelete := group.IsActiveAt(time.Now()) && draw.Status == enum.LuckyDrawStatusDraft
+			response.CanDelete = &canDelete
+		}
 		return nil
 	})
 	if err != nil {
@@ -138,7 +150,7 @@ func (s *luckyDrawService) Update(ctx context.Context, userID, groupID, drawID i
 		title = &value
 	}
 	var response dto.LuckyDrawResponse
-	err := s.withDrawAccess(ctx, userID, groupID, drawID, true, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember, draw *entity.LuckyDraw) error {
+	err := s.withDrawAccess(ctx, userID, groupID, drawID, true, false, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember, draw *entity.LuckyDraw) error {
 		if draw.CreatedByMemberID != member.ID {
 			return exception.ErrLuckyDrawCreatorRequired
 		}
@@ -186,8 +198,8 @@ func (s *luckyDrawService) Update(ctx context.Context, userID, groupID, drawID i
 }
 
 func (s *luckyDrawService) Delete(ctx context.Context, userID, groupID, drawID int64) error {
-	return s.withDrawAccess(ctx, userID, groupID, drawID, true, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember, draw *entity.LuckyDraw) error {
-		if draw.CreatedByMemberID != member.ID && group.CreatedByUserID != userID {
+	return s.withDrawAccess(ctx, userID, groupID, drawID, true, true, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember, draw *entity.LuckyDraw) error {
+		if draw.CreatedByMemberID != member.ID && group.CreatedByUserID != userID && !groupadmin.Allows(trxCtx, userID, groupID, groupadmin.DeleteDraw) {
 			return exception.ErrLuckyDrawDeleteForbidden
 		}
 		if draw.Status != enum.LuckyDrawStatusDraft {
@@ -201,7 +213,7 @@ func (s *luckyDrawService) Run(ctx context.Context, userID, groupID, drawID int6
 	var response dto.LuckyDrawResponse
 	var groupTitle string
 	var completedNow bool
-	err := s.withDrawAccess(ctx, userID, groupID, drawID, true, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember, draw *entity.LuckyDraw) error {
+	err := s.withDrawAccess(ctx, userID, groupID, drawID, true, false, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember, draw *entity.LuckyDraw) error {
 		if draw.Status == enum.LuckyDrawStatusCompleted {
 			response = dto.ToLuckyDrawResponse(draw, false, member.ID)
 			return nil
@@ -248,7 +260,7 @@ func (s *luckyDrawService) Run(ctx context.Context, userID, groupID, drawID int6
 	return &response, nil
 }
 
-func (s *luckyDrawService) withGroupAccess(ctx context.Context, userID, groupID int64, write bool, fn func(context.Context, *entity.Group, *entity.GroupMember) error) error {
+func (s *luckyDrawService) withGroupAccess(ctx context.Context, userID, groupID int64, write, moderate bool, fn func(context.Context, *entity.Group, *entity.GroupMember) error) error {
 	if userID <= 0 || groupID <= 0 {
 		return exception.ErrBadRequest
 	}
@@ -264,6 +276,18 @@ func (s *luckyDrawService) withGroupAccess(ctx context.Context, userID, groupID 
 		if err != nil {
 			return err
 		}
+		if (!write && groupadmin.Allows(trxCtx, userID, groupID, groupadmin.Read)) || (write && moderate && groupadmin.Allows(trxCtx, userID, groupID, groupadmin.DeleteDraw)) {
+			if user.SystemRole != enum.UserRoleAdmin {
+				return exception.ErrForbiddenRole
+			}
+			if write && !group.IsActiveAt(time.Now()) {
+				return exception.ErrLuckyDrawGroupInactive
+			}
+			return fn(trxCtx, group, &entity.GroupMember{})
+		}
+		if groupadmin.IsScoped(trxCtx) {
+			return exception.ErrForbiddenRole
+		}
 		member, err := s.drawRepo.FindActiveMemberByUserID(trxCtx, groupID, userID)
 		if err != nil {
 			return err
@@ -278,11 +302,11 @@ func (s *luckyDrawService) withGroupAccess(ctx context.Context, userID, groupID 
 	})
 }
 
-func (s *luckyDrawService) withDrawAccess(ctx context.Context, userID, groupID, drawID int64, write bool, fn func(context.Context, *entity.Group, *entity.GroupMember, *entity.LuckyDraw) error) error {
+func (s *luckyDrawService) withDrawAccess(ctx context.Context, userID, groupID, drawID int64, write, moderate bool, fn func(context.Context, *entity.Group, *entity.GroupMember, *entity.LuckyDraw) error) error {
 	if drawID <= 0 {
 		return exception.ErrBadRequest
 	}
-	return s.withGroupAccess(ctx, userID, groupID, write, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember) error {
+	return s.withGroupAccess(ctx, userID, groupID, write, moderate, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember) error {
 		var draw *entity.LuckyDraw
 		var err error
 		if write {

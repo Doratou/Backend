@@ -59,6 +59,29 @@ type WalletPurchaseRequest struct {
 	ExpectedAmountToman *int64  `json:"expected_amount_toman" binding:"omitempty,gt=0"`
 }
 
+type AdminWalletAdjustmentRequest struct {
+	Direction   enum.WalletAdjustmentDirection `json:"direction" binding:"required,oneof=INCREASE DECREASE"`
+	TokenAmount int64                          `json:"token_amount" binding:"required,gt=0"`
+	Reason      enum.WalletAdjustmentReason    `json:"reason" binding:"required"`
+	Note        *string                        `json:"note" binding:"omitempty,max=1000"`
+}
+
+type AdminWalletTransactionResponse struct {
+	WalletTransactionResponse
+	AdjustedByUserID    *int64                          `json:"adjusted_by_user_id,omitempty"`
+	AdjustedByName      *string                         `json:"adjusted_by_name,omitempty"`
+	AdjustmentDirection *enum.WalletAdjustmentDirection `json:"adjustment_direction,omitempty"`
+	AdjustmentReason    *enum.WalletAdjustmentReason    `json:"adjustment_reason,omitempty"`
+	AdjustmentNote      *string                         `json:"adjustment_note,omitempty"`
+}
+
+type AdminWalletSummaryResponse struct {
+	WalletSummaryResponse
+	UserID             int64  `json:"user_id"`
+	Name               string `json:"name"`
+	AvatarAttachmentID *int64 `json:"avatar_attachment_id"`
+}
+
 type WalletTransactionResponse struct {
 	ID                 int64                        `json:"id"`
 	Type               enum.WalletTransactionType   `json:"type"`

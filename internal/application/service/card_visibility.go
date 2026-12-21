@@ -5,6 +5,7 @@ import (
 
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
+	"github.com/Doratou/Backend/internal/domain/groupadmin"
 	domainDB "github.com/Doratou/Backend/internal/domain/repository/DB"
 )
 
@@ -47,6 +48,9 @@ func resolveVisibleCardNumbers(
 	users []*entity.User,
 	friends domainDB.FriendshipRepository,
 ) (map[int64]*string, error) {
+	if groupadmin.Group(ctx, viewerUserID, groupadmin.Read) > 0 {
+		return nil, nil
+	}
 	result := make(map[int64]*string, len(users))
 	privateTargetIDs := make([]int64, 0, len(users))
 	seenPrivate := make(map[int64]bool)

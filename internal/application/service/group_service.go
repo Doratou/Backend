@@ -14,6 +14,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
+	"github.com/Doratou/Backend/internal/domain/groupadmin"
 	domainrepo "github.com/Doratou/Backend/internal/domain/repository/DB"
 )
 
@@ -245,6 +246,9 @@ func (s *groupService) ownedGroup(ctx context.Context, userID int64, role enum.U
 }
 
 func (s *groupService) Update(ctx context.Context, userID int64, role enum.UserRole, groupID int64, req dto.UpdateGroupRequest) (*dto.GroupResponse, error) {
+	if groupadmin.Allows(ctx, userID, groupID, groupadmin.ManageGroup) && req.CoverAttachmentID != nil {
+		return nil, exception.ErrBadRequest
+	}
 	if req.Title == nil && req.Description == nil && req.CoverAttachmentID == nil {
 		return nil, exception.ErrGroupNoFieldsToUpdate
 	}
@@ -274,7 +278,11 @@ func (s *groupService) Update(ctx context.Context, userID int64, role enum.UserR
 		}
 		group.CoverAttachmentID = req.CoverAttachmentID
 	}
-	if err := s.groups.Update(ctx, group); err != nil {
+	if groupadmin.Allows(ctx, userID, groupID, groupadmin.ManageGroup) {
+		if err := s.groups.UpdateAdminInfo(ctx, groupID, req.Title, req.Description); err != nil {
+			return nil, err
+		}
+	} else if err := s.groups.Update(ctx, group); err != nil {
 		return nil, err
 	}
 	updated, count, err := s.groups.FindByID(ctx, groupID)

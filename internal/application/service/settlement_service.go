@@ -15,6 +15,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	"github.com/Doratou/Backend/internal/domain/finance"
+	"github.com/Doratou/Backend/internal/domain/groupadmin"
 	domainDB "github.com/Doratou/Backend/internal/domain/repository/DB"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
 )
@@ -50,6 +51,15 @@ func (s *settlementService) withGroup(ctx context.Context, userID, groupID int64
 		group, err := s.repo.FindGroupByID(tx, groupID, write)
 		if err != nil {
 			return err
+		}
+		if !write && groupadmin.Allows(tx, userID, groupID, groupadmin.Read) {
+			if user.SystemRole != enum.UserRoleAdmin {
+				return exception.ErrForbiddenRole
+			}
+			return fn(tx, group, &entity.GroupMember{})
+		}
+		if groupadmin.IsScoped(tx) {
+			return exception.ErrForbiddenRole
 		}
 		member, err := s.repo.FindMemberByUserID(tx, groupID, userID)
 		if err != nil {
@@ -198,7 +208,7 @@ func (s *settlementService) Get(ctx context.Context, userID, groupID, id int64) 
 		if err != nil {
 			return err
 		}
-		if !settlementVisible(payment, member.ID) {
+		if !settlementVisible(payment, member.ID) && !groupadmin.Allows(tx, userID, groupID, groupadmin.Read) {
 			return exception.ErrSettlementForbidden
 		}
 		res = dto.ToSettlementResponse(payment, group, member)
@@ -221,12 +231,12 @@ func (s *settlementService) List(ctx context.Context, userID, groupID int64, req
 	if req.Direction == "" {
 		req.Direction = enum.SettlementDirectionAll
 	}
-	if !req.Direction.IsValid() || (req.Status != nil && !req.Status.IsValid()) {
+	if (groupadmin.Allows(ctx, userID, groupID, groupadmin.Read) && req.Direction != enum.SettlementDirectionAll) || !req.Direction.IsValid() || (req.Status != nil && !req.Status.IsValid()) {
 		return nil, exception.ErrBadRequest
 	}
 	var res dto.SettlementListResponse
 	err = s.withGroup(ctx, userID, groupID, false, func(tx context.Context, group *entity.Group, member *entity.GroupMember) error {
-		payments, total, err := s.repo.List(tx, groupID, member.ID, domainDB.SettlementFilter{Status: req.Status, Direction: req.Direction}, limit, offset)
+		payments, total, err := s.repo.List(tx, groupID, member.ID, domainDB.SettlementFilter{Status: req.Status, Direction: req.Direction, AdminView: groupadmin.Allows(tx, userID, groupID, groupadmin.Read)}, limit, offset)
 		if err != nil {
 			return err
 		}
@@ -249,6 +259,13 @@ func (s *settlementService) List(ctx context.Context, userID, groupID int64, req
 			return err
 		}
 		res = dto.SettlementListResponse{Items: items, Pagination: dto.ExpensePaginationResponse{Page: page, Limit: limit, Total: total}, Counts: counts}
+		if member.ID == 0 {
+			groupCounts, err := s.repo.CountGroupSettlements(tx, groupID)
+			if err != nil {
+				return err
+			}
+			res.GroupCounts = &groupCounts
+		}
 		return nil
 	})
 	if err != nil {

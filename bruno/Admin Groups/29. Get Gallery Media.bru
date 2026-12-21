@@ -1,0 +1,172 @@
+meta {
+  name: 29. Get Gallery Media
+  type: http
+  seq: 29
+}
+
+get {
+  url: {{baseUrl}}/api/v1/admin/groups/{{adminGroupId}}/gallery/albums/{{adminGroupAlbumId}}/media/{{adminGroupMediaId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  # Get Gallery Media
+
+  - **Method** `GET`
+
+  - **Endpoint** `/api/v1/admin/groups/:groupID/gallery/albums/:albumID/media/:mediaID`
+
+  - **Auth** Bearer access token with system role `ADMIN`.
+
+  ## Description
+
+  Inspect gallery albums and media with signed originals and previews. Each photo or video may be removed in ACTIVE if inappropriate. Album creation/edit/deletion and media creation/edit are disabled in this moderation panel. Archived and settling media are read-only. Signed URL download_path is an absolute URL in admin mode, so download directly from it. Refresh media metadata to renew expired URLs.
+
+  Every path is explicitly authorized for the administrator. The caller retains their own identity and is not added as a group member. Group-scoped resources must belong to the requested group. Reads remain available in ACTIVE, SETTLING and CLOSED; mutations of group content require ACTIVE and an unexpired premium period.
+
+  ## Enum values
+
+  `ACTIVE`, `SETTLING`, `CLOSED` are group lifecycle states. Media kind IMAGE/VIDEO; sort newest/oldest.
+
+  ## Request
+
+  ### Headers
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | Authorization | string | Yes | Bearer access token. |
+
+  ### Path parameters
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `groupID` | positive int64 | Yes | Set `adminGroupId` from the corresponding list response. |
+  | `albumID` | positive int64 | Yes | Set `adminGroupAlbumId` from the corresponding list response. |
+  | `mediaID` | positive int64 | Yes | Set `adminGroupMediaId` from the corresponding list response. |
+
+  ### Query parameters
+
+  None.
+
+  ### Body
+
+  No request body.
+
+  ### Example request
+
+  ```http
+  GET /api/v1/admin/groups/10/gallery/albums/31/media/31
+  Authorization: Bearer <access_token>
+  ```
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "id": 301,
+      "album_id": 101,
+      "attachment_id": 201,
+      "kind": "IMAGE",
+      "title": "Lakeside sunset",
+      "description": "Friends at the lake",
+      "original_filename": "beach.jpg",
+      "mime_type": "image/jpeg",
+      "file_size_bytes": 284130,
+      "width": 1920,
+      "height": 1080,
+      "duration_ms": null,
+      "rotation": 0,
+      "access_url": "https://storage.example.com/signed/beach.jpg",
+      "preview_url": "https://storage.example.com/signed/beach-preview.jpg",
+      "download_path": "https://storage.example.com/signed/beach.jpg",
+      "url_expires_in_seconds": 900,
+      "created_by": {
+        "member_id": 31,
+        "user_id": 131,
+        "name": "Sara",
+        "avatar_url": null,
+        "is_former_member": false
+      },
+      "can_edit": false,
+      "can_delete": true,
+      "created_at": "2026-12-12T10:00:00Z",
+      "updated_at": "2026-12-12T10:00:00Z",
+      "preview_attachment_id": 202,
+      "navigation": {
+        "position": 1,
+        "total": 1,
+        "previous_media_id": null,
+        "next_media_id": null
+      }
+    }
+  }
+  ```
+
+  ### Response fields
+
+  All identifiers and amounts in this example are illustrative. Dates use RFC 3339 and displayed currency values are integer toman.
+
+  | Field | Meaning |
+  | --- | --- |
+  | `id` | Resource identifier. Use the ID of this resource in its detail or moderation path. |
+  | `album_id` | Containing album ID. |
+  | `attachment_id` | Original storage attachment ID. |
+  | `kind` | IMAGE or VIDEO. |
+  | `title` | Stored title. |
+  | `description` | Optional description or text; null if unset where nullable. |
+  | `original_filename` | Original file name. |
+  | `mime_type` | Detected MIME type. |
+  | `file_size_bytes` | Size in bytes. |
+  | `width` | Image width in pixels, or null/omitted if unknown. |
+  | `height` | Image height in pixels, or null/omitted if unknown. |
+  | `duration_ms` | Video duration in milliseconds, otherwise null. |
+  | `rotation` | Image display rotation (0, 90, 180, 270). |
+  | `access_url` | Signed or public file URL according to resource policy. Fetch fresh URLs when expired. |
+  | `preview_url` | Signed preview URL or null. |
+  | `download_path` | In admin mode, signed original URL to download directly. |
+  | `url_expires_in_seconds` | Signed URL lifetime, usually 900 seconds. |
+  | `created_by` | Actual creator/uploader profile. |
+  | `created_by.member_id` | Group membership ID, distinct from user_id. |
+  | `created_by.user_id` | Global user ID. |
+  | `created_by.name` | Current display name. |
+  | `created_by.avatar_url` | Signed profile image URL, or null. |
+  | `created_by.is_former_member` | Whether a historic participant is no longer active in the group. |
+  | `can_edit` | Whether this viewer may edit this particular resource. |
+  | `can_delete` | Whether this viewer may delete this resource now. |
+  | `created_at` | Creation timestamp in RFC 3339. |
+  | `updated_at` | Last stored update timestamp in RFC 3339. |
+  | `preview_attachment_id` | Generated preview attachment ID or null. |
+  | `navigation` | Relative position and adjacent IDs in the album's canonical order. |
+  | `navigation.position` | One-based position in canonical ordering. |
+  | `navigation.total` | Total matching rows before paging. |
+  | `navigation.previous_media_id` | Previous media ID or null. |
+  | `navigation.next_media_id` | Next media ID or null. |
+
+  ## Errors
+
+  Error body uses `success: false`, `code` and `error`. Unauthenticated calls use MISSING_TOKEN.
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 401 | MISSING_TOKEN / TOKEN_EXPIRED | Missing or expired access token. |
+  | 403 | FORBIDDEN_ROLE | Caller has no ADMIN role. |
+  | 400 | BAD_REQUEST | Invalid identifier or request parameters. |
+  | 404 | GROUP_NOT_FOUND | The requested group does not exist. |
+  | 404 | GALLERY_ALBUM_NOT_FOUND | The album was not found in this group. |
+  | 404 | GALLERY_MEDIA_NOT_FOUND | The media was not found in this group. |
+  | 503 | STORAGE_UNAVAILABLE | Signed file access unavailable. |
+  | 500 | INTERNAL_SERVER_ERROR | Unexpected persistence or service failure. |
+
+  ```json
+  {"success": false, "code": "FORBIDDEN_ROLE", "error": "you do not have permission to access this resource"}
+  ```
+}

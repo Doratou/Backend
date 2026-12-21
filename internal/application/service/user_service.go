@@ -336,42 +336,6 @@ func (s *userService) RegenerateFriendCode(ctx context.Context, userID int64) (*
 	return &response, nil
 }
 
-func (s *userService) AdminListUsers(ctx context.Context, filter dto.AdminUserFilterRequest, page, limit, offset int) (*dto.PaginatedResponse[dto.UserResponse], error) {
-	repoFilter := domain_db.UserFilter{
-		Role:   filter.Role,
-		Status: filter.Status,
-		Search: filter.Search,
-	}
-
-	users, total, err := s.userRepo.FindAll(ctx, repoFilter, limit, offset)
-	if err != nil {
-		return nil, err
-	}
-
-	items := make([]dto.UserResponse, len(users))
-	for i, u := range users {
-		items[i] = dto.ToUserResponse(u)
-	}
-
-	return &dto.PaginatedResponse[dto.UserResponse]{
-		Items: items,
-		Pagination: dto.PaginationResponse{
-			Page:  page,
-			Limit: limit,
-			Total: total,
-		},
-	}, nil
-}
-
-func (s *userService) AdminGetUserByID(ctx context.Context, targetUserID int64) (*dto.UserResponse, error) {
-	user, err := s.userRepo.FindByIDUnscoped(ctx, targetUserID)
-	if err != nil {
-		return nil, err
-	}
-	response := dto.ToUserResponse(user)
-	return &response, nil
-}
-
 func (s *userService) AdminUpdateUserRole(ctx context.Context, adminUserID, targetUserID int64, req dto.ChangeUserRoleRequest) (*dto.UserResponse, error) {
 	if adminUserID == targetUserID {
 		return nil, exception.ErrAdminSelfRoleChange

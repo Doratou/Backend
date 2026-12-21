@@ -2,6 +2,7 @@ package DB
 
 import (
 	"context"
+	"time"
 
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
@@ -9,9 +10,22 @@ import (
 
 // UserFilter defines query filtering parameters for listing users.
 type UserFilter struct {
-	Role   *enum.UserRole
-	Status *enum.UserStatus
-	Search *string
+	Role               *enum.UserRole
+	Status             *enum.UserStatus
+	Search             *string
+	RegistrationMethod *enum.AdminUserRegistrationMethod
+	HasPremiumGroup    *bool
+	MinWallet          *int64
+	MaxWallet          *int64
+	CreatedFrom        *time.Time
+	CreatedBefore      *time.Time
+	Sort               enum.AdminUserSort
+}
+
+type AdminUserMembership struct {
+	UserID          int64
+	GroupCount      int64
+	HasPremiumGroup bool
 }
 
 // UserTelegramTarget holds only the minimal user identifiers needed for Telegram delivery.
@@ -55,6 +69,8 @@ type UserRepository interface {
 
 	// FindAll returns a paginated slice of users and the total count.
 	FindAll(ctx context.Context, filter UserFilter, limit, offset int) ([]*entity.User, int64, error)
+	AdminMemberships(ctx context.Context, userIDs []int64) (map[int64]AdminUserMembership, error)
+	UpdateAdminProfile(ctx context.Context, userID int64, name *string, avatarID *int64) error
 
 	// FindByStatus returns users filtered by user status (ACTIVE, INACTIVE).
 	FindByStatus(ctx context.Context, status enum.UserStatus, limit, offset int) ([]*entity.User, error)

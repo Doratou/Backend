@@ -91,6 +91,10 @@ func (r *financialReportRepository) OverviewTotals(ctx context.Context, groupID,
 	return totals, financialReportPersistenceError(err)
 }
 
+func (r *financialReportRepository) CountGroupSettlements(ctx context.Context, groupID int64) (domainDB.SettlementStatusCounts, error) {
+	return countGroupSettlements(r.getDB(ctx), groupID)
+}
+
 func (r *financialReportRepository) CountPersonalSettlements(ctx context.Context, groupID, memberID int64) (domainDB.PersonalSettlementCounts, error) {
 	counts, err := countPersonalSettlements(r.getDB(ctx), groupID, memberID)
 	return counts, financialReportPersistenceError(err)

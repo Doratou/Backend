@@ -33,6 +33,7 @@ var (
 	ErrGroupInvalidID               = &AppError{Code: "GROUP_INVALID_ID", Message: "groupID must be a positive integer", HTTPStatus: http.StatusBadRequest, Err: ErrDomainBadRequest}
 	ErrGroupInvalidMemberID         = &AppError{Code: "GROUP_INVALID_MEMBER_ID", Message: "memberID must be a positive integer", HTTPStatus: http.StatusBadRequest, Err: ErrDomainBadRequest}
 	ErrGroupInvalidPagination       = &AppError{Code: "GROUP_INVALID_PAGINATION", Message: "page must be a positive integer and limit must be an integer from 1 to 100", HTTPStatus: http.StatusBadRequest, Err: ErrDomainBadRequest}
+	ErrAdminGroupInvalidTransition  = &AppError{Code: "ADMIN_GROUP_INVALID_TRANSITION", Message: "admin may move an active group to settlement or archive, or archive a settling group", HTTPStatus: http.StatusConflict}
 	ErrGroupInvalidStatus           = &AppError{Code: "GROUP_INVALID_STATUS", Message: "status must be ACTIVE, SETTLING or CLOSED", HTTPStatus: http.StatusBadRequest, Err: ErrDomainBadRequest}
 	ErrGroupInvalidIsPremium        = &AppError{Code: "GROUP_INVALID_IS_PREMIUM", Message: "is_premium must be true or false", HTTPStatus: http.StatusBadRequest, Err: ErrDomainBadRequest}
 	ErrGroupInvalidRole             = &AppError{Code: "GROUP_INVALID_ROLE", Message: "role must be OWNER or MEMBER", HTTPStatus: http.StatusBadRequest, Err: ErrDomainBadRequest}

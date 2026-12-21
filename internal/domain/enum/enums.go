@@ -498,19 +498,65 @@ func (c ChecklistFilter) IsValid() bool {
 type WalletTransactionType string
 
 const (
-	WalletTransactionPurchase WalletTransactionType = "PURCHASE"
-	WalletTransactionSpend    WalletTransactionType = "SPEND"
-	WalletTransactionReward   WalletTransactionType = "REWARD"
+	WalletTransactionPurchase   WalletTransactionType = "PURCHASE"
+	WalletTransactionSpend      WalletTransactionType = "SPEND"
+	WalletTransactionReward     WalletTransactionType = "REWARD"
+	WalletTransactionAdjustment WalletTransactionType = "ADJUSTMENT"
 )
 
 func (t WalletTransactionType) IsValid() bool {
 	switch t {
-	case WalletTransactionPurchase, WalletTransactionSpend, WalletTransactionReward:
+	case WalletTransactionPurchase, WalletTransactionSpend, WalletTransactionReward, WalletTransactionAdjustment:
 		return true
 	default:
 		return false
 	}
 }
+
+type WalletAdjustmentDirection string
+
+const (
+	WalletAdjustmentIncrease WalletAdjustmentDirection = "INCREASE"
+	WalletAdjustmentDecrease WalletAdjustmentDirection = "DECREASE"
+)
+
+type WalletAdjustmentReason string
+
+const (
+	WalletAdjustmentCorrection          WalletAdjustmentReason = "ERROR_CORRECTION"
+	WalletAdjustmentGift                WalletAdjustmentReason = "GIFT"
+	WalletAdjustmentRefund              WalletAdjustmentReason = "REFUND"
+	WalletAdjustmentUnregisteredPayment WalletAdjustmentReason = "UNREGISTERED_PAYMENT"
+	WalletAdjustmentOther               WalletAdjustmentReason = "OTHER"
+)
+
+func (r WalletAdjustmentReason) IsValid() bool {
+	switch r {
+	case WalletAdjustmentCorrection, WalletAdjustmentGift, WalletAdjustmentRefund, WalletAdjustmentUnregisteredPayment, WalletAdjustmentOther:
+		return true
+	default:
+		return false
+	}
+}
+
+type AdminUserSort string
+
+const (
+	AdminUserNewest       AdminUserSort = "NEWEST"
+	AdminUserOldest       AdminUserSort = "OLDEST"
+	AdminUserName         AdminUserSort = "NAME_ASC"
+	AdminUserMostTokens   AdminUserSort = "WALLET_DESC"
+	AdminUserFewestTokens AdminUserSort = "WALLET_ASC"
+	AdminUserMostGroups   AdminUserSort = "GROUP_COUNT_DESC"
+)
+
+type AdminUserRegistrationMethod string
+
+const (
+	AdminUserRegistrationEmail   AdminUserRegistrationMethod = "EMAIL"
+	AdminUserRegistrationPhone   AdminUserRegistrationMethod = "PHONE"
+	AdminUserRegistrationUnknown AdminUserRegistrationMethod = "UNKNOWN"
+)
 
 type WalletTransactionStatus string
 
@@ -540,3 +586,14 @@ func (v CardVisibility) IsValid() bool {
 		return false
 	}
 }
+
+// AdminGroupSort enumerates the list ordering available to administrators.
+type AdminGroupSort string
+
+const (
+	AdminGroupSortNewest        AdminGroupSort = "NEWEST"
+	AdminGroupSortOldest        AdminGroupSort = "OLDEST"
+	AdminGroupSortMostMembers   AdminGroupSort = "MOST_MEMBERS"
+	AdminGroupSortMostStorage   AdminGroupSort = "MOST_STORAGE"
+	AdminGroupSortLongestActive AdminGroupSort = "LONGEST_ACTIVE"
+)

@@ -50,40 +50,44 @@ func (s *walletService) Summary(ctx context.Context, userID int64) (*dto.WalletS
 		if err != nil {
 			return err
 		}
-		totals, err := s.repo.Totals(txCtx, userID)
-		if err != nil {
-			return err
-		}
-		response.Wallet = account.Wallet
-		response.PurchasedTokens = totals.PurchasedTokens
-		response.SpentTokens = totals.SpentTokens
-		response.RewardedTokens = totals.RewardedTokens
-		response.ProfileCompletion, err = s.profileCompletion(txCtx, userID)
-		if err != nil {
-			return err
-		}
-
-		price, err := s.prices.CurrentPrice(txCtx)
-		if errors.Is(err, exception.ErrWalletPriceUnavailable) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if price.PriceToman > 0 {
-			response.TokenPriceToman = &price.PriceToman
-			response.PriceUpdatedAt = &price.UpdatedAt
-			if account.Wallet >= 0 && account.Wallet <= math.MaxInt64/price.PriceToman {
-				value := account.Wallet * price.PriceToman
-				response.EstimatedValueToman = &value
-			}
-		}
-		return nil
+		return s.populateWalletSummary(txCtx, account, response)
 	})
 	if err != nil {
 		return nil, err
 	}
 	return response, nil
+}
+
+func (s *walletService) populateWalletSummary(ctx context.Context, account *entity.User, response *dto.WalletSummaryResponse) error {
+	totals, err := s.repo.Totals(ctx, account.ID)
+	if err != nil {
+		return err
+	}
+	response.Wallet = account.Wallet
+	response.PurchasedTokens = totals.PurchasedTokens
+	response.SpentTokens = totals.SpentTokens
+	response.RewardedTokens = totals.RewardedTokens
+	response.ProfileCompletion, err = s.profileCompletion(ctx, account.ID)
+	if err != nil {
+		return err
+	}
+
+	price, err := s.prices.CurrentPrice(ctx)
+	if errors.Is(err, exception.ErrWalletPriceUnavailable) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if price.PriceToman > 0 {
+		response.TokenPriceToman = &price.PriceToman
+		response.PriceUpdatedAt = &price.UpdatedAt
+		if account.Wallet >= 0 && account.Wallet <= math.MaxInt64/price.PriceToman {
+			value := account.Wallet * price.PriceToman
+			response.EstimatedValueToman = &value
+		}
+	}
+	return nil
 }
 
 // Note from Matin: What kind of cursed garbage architecture puts business-critical

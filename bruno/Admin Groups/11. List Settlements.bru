@@ -1,0 +1,244 @@
+meta {
+  name: 11. List Settlements
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{baseUrl}}/api/v1/admin/groups/{{adminGroupId}}/settlements
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+params:query {
+  page: 1
+  limit: 20
+  ~status: PENDING
+  direction: all
+}
+
+docs {
+  # List Settlements
+
+  - **Method** `GET`
+
+  - **Endpoint** `/api/v1/admin/groups/:groupID/settlements`
+
+  - **Auth** Bearer access token with system role `ADMIN`.
+
+  ## Description
+
+  All group receipts are visible to admins, including PENDING, SUCCESS, REJECT and CANCELED, along with receipt files. Ordinary users still have participant-only visibility for pending/canceled records. Admin cannot create, confirm, reject or delete receipts. Personal counts are zero; group_counts counts all statuses before filtering on lists. Refresh signed URLs by requesting this endpoint again.
+
+  Every path is explicitly authorized for the administrator. The caller retains their own identity and is not added as a group member. Group-scoped resources must belong to the requested group. Reads remain available in ACTIVE, SETTLING and CLOSED; mutations of group content require ACTIVE and an unexpired premium period.
+
+  ## Enum values
+
+  `ACTIVE`, `SETTLING`, `CLOSED` are group lifecycle states. Settlement status PENDING, SUCCESS, REJECT, CANCELED. direction=all only.
+
+  ## Request
+
+  ### Headers
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | Authorization | string | Yes | Bearer access token. |
+
+  ### Path parameters
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `groupID` | positive int64 | Yes | Set `adminGroupId` from the corresponding list response. |
+
+  ### Query parameters
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `page` | integer | No | Page number, default 1, minimum 1. |
+  | `limit` | integer | No | Page size, default 20, from 1 to 100. |
+  | `status` | string | No | PENDING, SUCCESS, REJECT or CANCELED. |
+  | `direction` | string | No | Only all in admin mode; incoming/outgoing return BAD_REQUEST. |
+
+  ### Body
+
+  No request body.
+
+  ### Example request
+
+  ```http
+  GET /api/v1/admin/groups/10/settlements
+  Authorization: Bearer <access_token>
+  ```
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "items": [
+        {
+          "id": 701,
+          "group_id": 10,
+          "from_member_id": 30,
+          "to_member_id": 32,
+          "from_member": {
+            "member_id": 30,
+            "user_id": 130,
+            "name": "Ali",
+            "avatar_url": null,
+            "is_former_member": false
+          },
+          "to_member": {
+            "member_id": 32,
+            "user_id": 132,
+            "name": "Sara",
+            "avatar_url": null,
+            "is_former_member": false
+          },
+          "amount_toman": 200000,
+          "status": "PENDING",
+          "note": "Bank transfer",
+          "paid_at": "2026-11-20T14:00:00Z",
+          "confirmed_at": null,
+          "rejected_at": null,
+          "canceled_at": null,
+          "created_at": "2026-11-20T14:00:00Z",
+          "updated_at": "2026-11-20T14:00:00Z",
+          "is_frozen": false,
+          "is_external": false,
+          "can_confirm": false,
+          "can_reject": false,
+          "can_delete": false,
+          "attachment_ids": [
+            1301
+          ],
+          "attachments": [
+            {
+              "id": 1301,
+              "original_filename": "receipt.pdf",
+              "mime_type": "application/pdf",
+              "file_size_bytes": 28413,
+              "access_url": "https://storage.example.com/signed/receipt.pdf"
+            }
+          ],
+          "warnings": []
+        }
+      ],
+      "pagination": {
+        "page": 1,
+        "limit": 20,
+        "total": 1
+      },
+      "counts": {
+        "incoming": {
+          "pending": 0,
+          "confirmed": 0,
+          "rejected": 0,
+          "canceled": 0
+        },
+        "outgoing": {
+          "pending": 0,
+          "confirmed": 0,
+          "rejected": 0,
+          "canceled": 0
+        }
+      },
+      "group_counts": {
+        "pending": 1,
+        "confirmed": 0,
+        "rejected": 0,
+        "canceled": 0
+      }
+    }
+  }
+  ```
+
+  ### Response fields
+
+  All identifiers and amounts in this example are illustrative. Dates use RFC 3339 and displayed currency values are integer toman.
+
+  | Field | Meaning |
+  | --- | --- |
+  | `items` | Page of matching resource objects. Empty array when there are no matches. |
+  | `items[].id` | Resource identifier. Use the ID of this resource in its detail or moderation path. |
+  | `items[].group_id` | ID of the requested group. |
+  | `items[].from_member_id` | Sender/debtor membership ID. |
+  | `items[].to_member_id` | Receiver/creditor membership ID. |
+  | `items[].from_member` | Sender profile. |
+  | `items[].from_member.member_id` | Group membership ID, distinct from user_id. |
+  | `items[].from_member.user_id` | Global user ID. |
+  | `items[].from_member.name` | Current display name. |
+  | `items[].from_member.avatar_url` | Signed profile image URL, or null. |
+  | `items[].from_member.is_former_member` | Whether a historic participant is no longer active in the group. |
+  | `items[].to_member` | Recipient profile. |
+  | `items[].to_member.member_id` | Group membership ID, distinct from user_id. |
+  | `items[].to_member.user_id` | Global user ID. |
+  | `items[].to_member.name` | Current display name. |
+  | `items[].to_member.avatar_url` | Signed profile image URL, or null. |
+  | `items[].to_member.is_former_member` | Whether a historic participant is no longer active in the group. |
+  | `items[].amount_toman` | Whole-toman amount. |
+  | `items[].status` | Current lifecycle/status. Interpret according to the enum values documented above. |
+  | `items[].note` | Optional recorded payment note. |
+  | `items[].paid_at` | Date payment took place. |
+  | `items[].confirmed_at` | Timestamp of confirmation, or null. |
+  | `items[].rejected_at` | Timestamp of rejection, or null. |
+  | `items[].canceled_at` | Timestamp of cancellation, or null. |
+  | `items[].created_at` | Creation timestamp in RFC 3339. |
+  | `items[].updated_at` | Last stored update timestamp in RFC 3339. |
+  | `items[].is_frozen` | The group lifecycle prevents ordinary mutations. |
+  | `items[].is_external` | One or both parties are former/inactive members. |
+  | `items[].can_confirm` | Always false in admin mode. |
+  | `items[].can_reject` | Always false in admin mode. |
+  | `items[].can_delete` | Whether this viewer may delete this resource now. |
+  | `items[].attachment_ids` | IDs of files linked to this record. |
+  | `items[].attachments` | File metadata including available URL. |
+  | `items[].attachments[].id` | Resource identifier. Use the ID of this resource in its detail or moderation path. |
+  | `items[].attachments[].original_filename` | Original file name. |
+  | `items[].attachments[].mime_type` | Detected MIME type. |
+  | `items[].attachments[].file_size_bytes` | Size in bytes. |
+  | `items[].attachments[].access_url` | Signed or public file URL according to resource policy. Fetch fresh URLs when expired. |
+  | `items[].warnings` | Advisory warning objects (code and message); do not change balances. |
+  | `pagination` | Pagination metadata for the matching filtered set. |
+  | `pagination.page` | Current one-based page number. |
+  | `pagination.limit` | Requested page size. |
+  | `pagination.total` | Total matching rows before paging. |
+  | `counts` | List group counts or personal receipt counts, depending on endpoint; see example and description. |
+  | `counts.incoming` | Personal incoming counts; zero in admin context. |
+  | `counts.incoming.pending` | Count of PENDING receipts. |
+  | `counts.incoming.confirmed` | Count of SUCCESS receipts. |
+  | `counts.incoming.rejected` | Count of REJECT receipts. |
+  | `counts.incoming.canceled` | Count of CANCELED receipts. |
+  | `counts.outgoing` | Personal outgoing counts; zero in admin context. |
+  | `counts.outgoing.pending` | Count of PENDING receipts. |
+  | `counts.outgoing.confirmed` | Count of SUCCESS receipts. |
+  | `counts.outgoing.rejected` | Count of REJECT receipts. |
+  | `counts.outgoing.canceled` | Count of CANCELED receipts. |
+  | `group_counts` | Unfiltered group-wide receipt totals by status, including all pending/canceled records. |
+  | `group_counts.pending` | Count of PENDING receipts. |
+  | `group_counts.confirmed` | Count of SUCCESS receipts. |
+  | `group_counts.rejected` | Count of REJECT receipts. |
+  | `group_counts.canceled` | Count of CANCELED receipts. |
+
+  ## Errors
+
+  Error body uses `success: false`, `code` and `error`. Unauthenticated calls use MISSING_TOKEN.
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 401 | MISSING_TOKEN / TOKEN_EXPIRED | Missing or expired access token. |
+  | 403 | FORBIDDEN_ROLE | Caller has no ADMIN role. |
+  | 400 | BAD_REQUEST | Invalid identifier or request parameters. |
+  | 404 | GROUP_NOT_FOUND | The requested group does not exist. |
+  | 500 | INTERNAL_SERVER_ERROR | Unexpected persistence or service failure. |
+
+  ```json
+  {"success": false, "code": "FORBIDDEN_ROLE", "error": "you do not have permission to access this resource"}
+  ```
+}

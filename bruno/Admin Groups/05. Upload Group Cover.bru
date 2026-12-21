@@ -1,0 +1,142 @@
+meta {
+  name: 05. Upload Group Cover
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/v1/admin/groups/{{adminGroupId}}/cover/upload
+  body: multipartForm
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:multipart-form {
+  file: @file()
+}
+
+docs {
+  # Upload Group Cover
+
+  - **Method** `POST`
+
+  - **Endpoint** `/api/v1/admin/groups/:groupID/cover/upload`
+
+  - **Auth** Bearer access token with system role `ADMIN`.
+
+  ## Description
+
+  Upload a replacement GROUP_COVER as the admin. File is linked to the requested group for storage accounting; use returned data.id in Update Group Cover to publish it. Image MIME type detected from file bytes (for example JPEG, PNG, GIF or WebP); per-file limit 10 MiB and group storage quota apply.
+
+  Every path is explicitly authorized for the administrator. The caller retains their own identity and is not added as a group member. Group-scoped resources must belong to the requested group. Reads remain available in ACTIVE, SETTLING and CLOSED; mutations of group content require ACTIVE and an unexpired premium period.
+
+  ## Enum values
+
+  `ACTIVE`, `SETTLING`, `CLOSED` are group lifecycle states. Attachment type GROUP_COVER.
+
+  ## Request
+
+  ### Headers
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | Authorization | string | Yes | Bearer access token. |
+  | Content-Type | string | Yes | multipart/form-data with boundary (set by client). |
+
+  ### Path parameters
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `groupID` | positive int64 | Yes | Set `adminGroupId` from the corresponding list response. |
+
+  ### Query parameters
+
+  None.
+
+  ### Body
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | file | binary | Yes | Image file, maximum 10 MiB. Select the local file in Bruno. Type, group ID and visibility are set by the backend. |
+
+  ### Example request
+
+  ```http
+  POST /api/v1/admin/groups/10/cover/upload
+  Authorization: Bearer <access_token>
+  ```
+
+  ## Response
+
+  **`201 Created`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "id": 201,
+      "uploaded_by_user_id": 99,
+      "group_id": 10,
+      "type": "GROUP_COVER",
+      "original_filename": "cover.png",
+      "object_key": "attachments/group_cover/2026/12/example_cover.png",
+      "mime_type": "image/png",
+      "file_size_bytes": 284130,
+      "file_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "width": 1200,
+      "height": 800,
+      "is_public": true,
+      "access_url": "https://storage.example.com/cover.png",
+      "uploaded_at": "2026-12-20T10:00:00Z",
+      "created_at": "2026-12-20T10:00:00Z",
+      "updated_at": "2026-12-20T10:00:00Z"
+    }
+  }
+  ```
+
+  ### Response fields
+
+  All identifiers and amounts in this example are illustrative. Dates use RFC 3339 and displayed currency values are integer toman.
+
+  | Field | Meaning |
+  | --- | --- |
+  | `id` | Resource identifier. Use the ID of this resource in its detail or moderation path. |
+  | `uploaded_by_user_id` | Actual uploader (the administrator). |
+  | `group_id` | ID of the requested group. |
+  | `type` | Resource type, see relevant enums. |
+  | `original_filename` | Original file name. |
+  | `object_key` | Storage object key, managed by backend. |
+  | `mime_type` | Detected MIME type. |
+  | `file_size_bytes` | Size in bytes. |
+  | `file_hash` | SHA-256 of uploaded bytes. |
+  | `width` | Image width in pixels, or null/omitted if unknown. |
+  | `height` | Image height in pixels, or null/omitted if unknown. |
+  | `is_public` | Public access flag for the group cover. |
+  | `access_url` | Signed or public file URL according to resource policy. Fetch fresh URLs when expired. |
+  | `uploaded_at` | Upload completion timestamp. |
+  | `created_at` | Creation timestamp in RFC 3339. |
+  | `updated_at` | Last stored update timestamp in RFC 3339. |
+
+  ## Errors
+
+  Error body uses `success: false`, `code` and `error`. Unauthenticated calls use MISSING_TOKEN.
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 401 | MISSING_TOKEN / TOKEN_EXPIRED | Missing or expired access token. |
+  | 403 | FORBIDDEN_ROLE | Caller has no ADMIN role. |
+  | 400 | BAD_REQUEST | Invalid identifier or request parameters. |
+  | 404 | GROUP_NOT_FOUND | The requested group does not exist. |
+  | 400 | GROUP_INVALID_STATUS / INVALID_FILE_TYPE | Inactive group or unsupported file. |
+  | 413 | FILE_TOO_LARGE | File exceeds permitted size. |
+  | 409 | GROUP_STORAGE_CAPACITY | The group has insufficient storage for this cover. |
+  | 503 | STORAGE_UNAVAILABLE | Object storage unavailable. |
+  | 500 | INTERNAL_SERVER_ERROR | Unexpected persistence or service failure. |
+
+  ```json
+  {"success": false, "code": "FORBIDDEN_ROLE", "error": "you do not have permission to access this resource"}
+  ```
+}

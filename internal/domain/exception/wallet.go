@@ -6,6 +6,10 @@ import (
 )
 
 var (
+	ErrWalletInvalidAdjustment  = &AppError{Code: "WALLET_INVALID_ADJUSTMENT", Message: "provide a valid adjustment direction, amount and reason", HTTPStatus: http.StatusBadRequest}
+	ErrWalletAdjustmentConflict = &AppError{Code: "WALLET_ADJUSTMENT_CONFLICT", Message: "this idempotency key was already used for a different transaction", HTTPStatus: http.StatusConflict}
+	ErrWalletBalanceOverflow    = &AppError{Code: "WALLET_BALANCE_OVERFLOW", Message: "adjustment exceeds the supported wallet balance", HTTPStatus: http.StatusBadRequest}
+
 	ErrWalletInvalidPurchase = &AppError{
 		Code: "WALLET_INVALID_PURCHASE", Message: "provide a valid package_id or a token quantity from 1 to 1000",
 		HTTPStatus: http.StatusBadRequest, Err: errors.New("invalid wallet purchase selection"),

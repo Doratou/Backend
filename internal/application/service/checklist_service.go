@@ -15,6 +15,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
+	"github.com/Doratou/Backend/internal/domain/groupadmin"
 	domainrepo "github.com/Doratou/Backend/internal/domain/repository/DB"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
 )
@@ -42,7 +43,7 @@ func (s *checklistService) Get(ctx context.Context, userID, groupID int64, req d
 	if req.Limit == 0 {
 		req.Limit = 20
 	}
-	if !req.Filter.IsValid() || req.Page < 1 || req.Limit < 1 || req.Limit > 100 || req.Page-1 > math.MaxInt/req.Limit {
+	if (groupadmin.Allows(ctx, userID, groupID, groupadmin.Read) && req.Filter == enum.ChecklistFilterMine) || !req.Filter.IsValid() || req.Page < 1 || req.Limit < 1 || req.Limit > 100 || req.Page-1 > math.MaxInt/req.Limit {
 		return nil, exception.ErrBadRequest
 	}
 
@@ -51,7 +52,7 @@ func (s *checklistService) Get(ctx context.Context, userID, groupID int64, req d
 	var items []entity.ChecklistItem
 	var members []entity.GroupMember
 	var counts []domainrepo.ChecklistItemCount
-	err := s.withGroupAccess(ctx, userID, groupID, false, func(txCtx context.Context, authorizedGroup *entity.Group, member *entity.GroupMember) error {
+	err := s.withGroupAccess(ctx, userID, groupID, false, false, func(txCtx context.Context, authorizedGroup *entity.Group, member *entity.GroupMember) error {
 		group, viewer = authorizedGroup, member
 		var err error
 		items, err = s.repo.ListItems(txCtx, groupID, viewer.ID, req.Filter, req.Limit, (req.Page-1)*req.Limit)
@@ -95,7 +96,13 @@ func (s *checklistService) Get(ctx context.Context, userID, groupID int64, req d
 	}
 	canSetCompletion := checklistGroupWritable(group)
 	for i := range items {
-		response.Items = append(response.Items, dto.ToChecklistItemResponse(&items[i], group, viewer, urls, canSetCompletion))
+		item := dto.ToChecklistItemResponse(&items[i], group, viewer, urls, canSetCompletion)
+		if viewer.ID == 0 {
+			item.CanClaim, item.CanRelease = false, false
+			item.CanDelete = canSetCompletion
+			item.MyCompleted, item.CanSetCompletion = nil, nil
+		}
+		response.Items = append(response.Items, item)
 	}
 	return response, nil
 }
@@ -107,7 +114,7 @@ func (s *checklistService) CreateItem(ctx context.Context, userID, groupID int64
 	}
 	var response *dto.ChecklistItemResponse
 	var groupTitle, actorName string
-	err := s.withGroupAccess(ctx, userID, groupID, true, func(txCtx context.Context, group *entity.Group, member *entity.GroupMember) error {
+	err := s.withGroupAccess(ctx, userID, groupID, true, false, func(txCtx context.Context, group *entity.Group, member *entity.GroupMember) error {
 		item := &entity.ChecklistItem{GroupID: group.ID, Title: title, Type: req.Type, CreatedByMemberID: member.ID, CreatedByMember: member}
 		if err := s.repo.CreateItem(txCtx, item); err != nil {
 			return err
@@ -144,7 +151,7 @@ func (s *checklistService) SetClaim(ctx context.Context, userID, groupID, itemID
 	var response *dto.ChecklistItemResponse
 	var groupTitle, actorName string
 	var changed bool
-	err := s.withItemForUpdate(ctx, userID, groupID, itemID, func(txCtx context.Context, group *entity.Group, member *entity.GroupMember, item *entity.ChecklistItem) error {
+	err := s.withItemForUpdate(ctx, userID, groupID, itemID, false, func(txCtx context.Context, group *entity.Group, member *entity.GroupMember, item *entity.ChecklistItem) error {
 		if item.Type != enum.ChecklistItemTypeGroup {
 			return exception.ErrChecklistItemNotClaimable
 		}
@@ -210,7 +217,7 @@ func (s *checklistService) setClaim(ctx context.Context, item *entity.ChecklistI
 
 func (s *checklistService) SetPersonalCompletion(ctx context.Context, userID, groupID, itemID int64, completed bool) (*dto.ChecklistItemResponse, error) {
 	var response *dto.ChecklistItemResponse
-	err := s.withItemForUpdate(ctx, userID, groupID, itemID, func(txCtx context.Context, group *entity.Group, member *entity.GroupMember, item *entity.ChecklistItem) error {
+	err := s.withItemForUpdate(ctx, userID, groupID, itemID, false, func(txCtx context.Context, group *entity.Group, member *entity.GroupMember, item *entity.ChecklistItem) error {
 		if item.Type != enum.ChecklistItemTypePersonal {
 			return exception.ErrChecklistItemNotPersonal
 		}
@@ -230,8 +237,8 @@ func (s *checklistService) SetPersonalCompletion(ctx context.Context, userID, gr
 
 func (s *checklistService) DeleteItem(ctx context.Context, userID, groupID, itemID int64) error {
 	var groupTitle, actorName string
-	err := s.withItemForUpdate(ctx, userID, groupID, itemID, func(txCtx context.Context, group *entity.Group, member *entity.GroupMember, item *entity.ChecklistItem) error {
-		if item.AssignedToMemberID != nil && group.CreatedByUserID != member.UserID {
+	err := s.withItemForUpdate(ctx, userID, groupID, itemID, true, func(txCtx context.Context, group *entity.Group, member *entity.GroupMember, item *entity.ChecklistItem) error {
+		if item.AssignedToMemberID != nil && group.CreatedByUserID != member.UserID && !groupadmin.Allows(txCtx, userID, groupID, groupadmin.DeleteChecklistItem) {
 			return exception.ErrChecklistOwnerRequired
 		}
 		if err := s.repo.DeleteItem(txCtx, item); err != nil {
@@ -260,7 +267,7 @@ func (s *checklistService) DeleteItem(ctx context.Context, userID, groupID, item
 	return nil
 }
 
-func (s *checklistService) withGroupAccess(ctx context.Context, userID, groupID int64, write bool, fn func(context.Context, *entity.Group, *entity.GroupMember) error) error {
+func (s *checklistService) withGroupAccess(ctx context.Context, userID, groupID int64, write, moderate bool, fn func(context.Context, *entity.Group, *entity.GroupMember) error) error {
 	if groupID <= 0 || userID <= 0 {
 		return exception.ErrBadRequest
 	}
@@ -272,6 +279,15 @@ func (s *checklistService) withGroupAccess(ctx context.Context, userID, groupID 
 		group, err := s.repo.FindGroup(txCtx, groupID, write)
 		if err != nil {
 			return err
+		}
+		if (!write && groupadmin.Allows(txCtx, userID, groupID, groupadmin.Read)) || (write && moderate && groupadmin.Allows(txCtx, userID, groupID, groupadmin.DeleteChecklistItem)) {
+			if write && !checklistGroupWritable(group) {
+				return exception.ErrChecklistGroupInactive
+			}
+			return fn(txCtx, group, &entity.GroupMember{UserID: userID})
+		}
+		if groupadmin.IsScoped(txCtx) {
+			return exception.ErrForbiddenRole
 		}
 		member, err := s.repo.FindActiveMember(txCtx, groupID, userID, write)
 		if err != nil {
@@ -294,11 +310,11 @@ func checklistGroupWritable(group *entity.Group) bool {
 	return group.IsActiveAt(time.Now())
 }
 
-func (s *checklistService) withItemForUpdate(ctx context.Context, userID, groupID, itemID int64, fn func(context.Context, *entity.Group, *entity.GroupMember, *entity.ChecklistItem) error) error {
+func (s *checklistService) withItemForUpdate(ctx context.Context, userID, groupID, itemID int64, moderate bool, fn func(context.Context, *entity.Group, *entity.GroupMember, *entity.ChecklistItem) error) error {
 	if itemID <= 0 {
 		return exception.ErrBadRequest
 	}
-	return s.withGroupAccess(ctx, userID, groupID, true, func(txCtx context.Context, group *entity.Group, member *entity.GroupMember) error {
+	return s.withGroupAccess(ctx, userID, groupID, true, moderate, func(txCtx context.Context, group *entity.Group, member *entity.GroupMember) error {
 		item, err := s.repo.FindItemForUpdate(txCtx, groupID, itemID)
 		if err != nil {
 			return err
