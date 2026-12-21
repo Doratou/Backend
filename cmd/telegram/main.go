@@ -226,7 +226,7 @@ func run() error {
 		}
 		return sqlDB.PingContext(pingCtx)
 	}
-	tgBotService := service.NewTelegramBotCommandService(userRepo, deliveryRepo, linkRepo, dbPing, prefRepo, friendshipService, inviteService)
+	tgBotService := service.NewTelegramBotCommandService(userRepo, deliveryRepo, linkRepo, dbPing, prefRepo, friendshipService, inviteService, wsPub)
 	cmdHandler := tgHandler.NewBotCommandHandler(tgBotService, tgHandler.BotConfig{
 		UpdateMode:      tgCfg.UpdateMode,
 		SupportUsername: tgCfg.SupportUsername,
