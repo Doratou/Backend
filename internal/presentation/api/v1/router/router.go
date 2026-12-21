@@ -93,12 +93,7 @@ func New(deps Dependencies) *gin.Engine {
 		RegisterUserRoutes(v1, deps.UserHandler, authMiddleware)
 	}
 	if deps.TelegramAccountLinkHandler != nil {
-		tg := v1.Group("/users/me/telegram", authMiddleware)
-		{
-			tg.GET("", deps.TelegramAccountLinkHandler.GetLinkStatus)
-			tg.POST("/link-token", deps.TelegramAccountLinkHandler.CreateLinkToken)
-			tg.DELETE("", deps.TelegramAccountLinkHandler.UnlinkTelegram)
-		}
+		RegisterTelegramRoutes(v1, deps.TelegramAccountLinkHandler, authMiddleware)
 	}
 	if deps.AdminStatisticsHandler != nil {
 		registerAdminStatisticsRoutes(v1, deps.AdminStatisticsHandler, authMiddleware)

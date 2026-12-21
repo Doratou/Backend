@@ -77,12 +77,16 @@ func (s *telegramAccountLinkService) CreateLinkToken(ctx context.Context, userID
 		return nil, exception.Wrap(exception.ErrInternal, errors.New("telegram link: dependencies are not configured"))
 	}
 
-	exists, err := s.userRepo.ExistsByID(ctx, userID)
+	user, err := s.userRepo.FindByID(ctx, userID)
 	if err != nil {
+		if errors.Is(err, exception.ErrUserNotFound) {
+			return nil, exception.ErrUserNotFound
+		}
 		return nil, err
 	}
-	if !exists {
-		return nil, exception.ErrUserNotFound
+
+	if user.TelegramChatID != nil || user.TelegramUserID != nil {
+		return nil, exception.ErrTelegramAlreadyLinkedToOtherUser
 	}
 
 	code, err := generateTelegramLinkCode(telegramLinkCodeLength)
