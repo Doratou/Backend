@@ -2,7 +2,7 @@ package event
 
 import "github.com/Doratou/Backend/internal/domain/enum"
 
-// AdminReportReviewed is raised after an admin updates a report's review status.
+// AdminReportReviewed is raised after an administrator resolves a report.
 type AdminReportReviewed struct {
 	BaseEvent
 	ReportID       int64

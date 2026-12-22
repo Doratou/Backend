@@ -196,14 +196,14 @@ func TestNotificationSubscriber_AdminReportTerminalOnly(t *testing.T) {
 	reporterID := int64(42)
 	now := time.Now().UTC()
 
-	// Non-terminal status UNDER_REVIEW must NOT emit notification.
+	// Pending reports do not send a reply notification.
 	if err := bus.Publish(ctx, event.AdminReportReviewed{
 		BaseEvent:      event.BaseEvent{At: now},
 		ReportID:       10,
 		ReporterUserID: &reporterID,
 		ReviewerUserID: 99,
 		Reason:         enum.ReportReasonSpam,
-		Status:         enum.ReportStatusUnderReview,
+		Status:         enum.ReportStatusPending,
 		Response:       "Looking into it",
 	}); err != nil {
 		t.Fatalf("unexpected publish error: %v", err)
