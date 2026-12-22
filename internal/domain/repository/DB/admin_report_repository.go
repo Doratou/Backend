@@ -70,3 +70,20 @@ type AdminReportRepository interface {
 	// Checks if a report exists & not solved yet by ID.
 	NotSolvedByID(ctx context.Context, id int64) (bool, error)
 }
+
+type ReportTargetGroup struct {
+	ID                int64            `json:"id"`
+	Title             string           `json:"title"`
+	Status            enum.GroupStatus `json:"status"`
+	MemberCount       int64            `json:"member_count"`
+	CoverAttachmentID *int64           `json:"cover_attachment_id"`
+	IsFormerMember    bool             `json:"is_former_member"`
+}
+
+type ReportTargetMember struct {
+	MemberID           int64  `json:"member_id"`
+	UserID             int64  `json:"user_id"`
+	Name               string `json:"name"`
+	AvatarAttachmentID *int64 `json:"avatar_attachment_id"`
+	IsFormerMember     bool   `json:"is_former_member"`
+}

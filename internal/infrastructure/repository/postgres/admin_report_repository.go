@@ -12,6 +12,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/exception"
 	domain_repo "github.com/Doratou/Backend/internal/domain/repository/DB"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
+	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 )
 
@@ -308,4 +309,22 @@ func (r *adminReportRepository) NotSolvedByID(ctx context.Context, id int64) (bo
 		return false, exception.Wrap(exception.ErrInternal, err)
 	}
 	return count > 0, nil
+}
+
+func reportPersistenceError(err error) error {
+	if err == nil {
+		return nil
+	}
+	var app *exception.AppError
+	if errors.As(err, &app) {
+		return err
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		switch pgErr.ConstraintName {
+		case "uq_admin_reports_pending_user", "uq_admin_reports_pending_group", "uq_admin_reports_pending_technical":
+			return exception.ErrReportAlreadyPending
+		}
+	}
+	return exception.Wrap(exception.ErrInternal, err)
 }
