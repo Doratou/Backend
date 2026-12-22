@@ -216,6 +216,18 @@ func (r ReportReason) IsValid() bool {
 	}
 }
 
+type ReportType string
+
+const (
+	ReportTypeUser      ReportType = "USER"
+	ReportTypeGroup     ReportType = "GROUP"
+	ReportTypeTechnical ReportType = "TECHNICAL"
+)
+
+func (t ReportType) IsValid() bool {
+	return t == ReportTypeUser || t == ReportTypeGroup || t == ReportTypeTechnical
+}
+
 // ReportStatus enum values: "PENDING", "UNDER_REVIEW", "RESOLVED", "REJECTED", "DISMISSED".
 type ReportStatus string
 
