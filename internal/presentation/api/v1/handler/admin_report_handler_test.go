@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"image"
+	"image/png"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -294,5 +297,90 @@ func TestAdminReportHandler_SubmitAndPaginationAndReviewHTTPStatuses(t *testing.
 	adminRouter.ServeHTTP(w, req)
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 reviewing already resolved report, got %d body=%s", w.Code, w.Body.String())
+	}
+}
+
+func TestAdminReportHandler_TechnicalTicketScreenshot(t *testing.T) {
+	svc, _ := newReportHandlerTestSvc()
+	reporter := setupReportHandlerRouter(1, enum.UserRoleUser, svc)
+	admin := setupReportHandlerRouter(9, enum.UserRoleAdmin, svc)
+
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	if err := form.WriteField("report_type", "TECHNICAL"); err != nil {
+		t.Fatal(err)
+	}
+	if err := form.WriteField("description", "The expense button is not working."); err != nil {
+		t.Fatal(err)
+	}
+	part, err := form.CreateFormFile("screenshot", "screen.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := png.Encode(part, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
+		t.Fatal(err)
+	}
+	if err := form.Close(); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/reports", &body)
+	req.Header.Set("Content-Type", form.FormDataContentType())
+	w := httptest.NewRecorder()
+	reporter.ServeHTTP(w, req)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create multipart ticket: %d %s", w.Code, w.Body)
+	}
+	var result struct {
+		Data dto.ReportResponse `json:"data"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	ticket := result.Data
+	if ticket.Screenshot == nil || ticket.Type == nil || *ticket.Type != enum.ReportTypeTechnical ||
+		ticket.Status != enum.ReportStatusPending || ticket.ReportedUserID != nil || ticket.ReportedGroupID != nil {
+		t.Fatalf("invalid technical ticket: %+v", ticket)
+	}
+
+	for _, app := range []*gin.Engine{reporter, admin} {
+		w = httptest.NewRecorder()
+		app.ServeHTTP(w, httptest.NewRequest(http.MethodGet, ticket.Screenshot.DownloadURL, nil))
+		if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "image/png" || w.Header().Get("Cache-Control") != "private, no-store" {
+			t.Fatalf("unexpected screenshot response: %d %v", w.Code, w.Header())
+		}
+		if _, err := png.Decode(w.Body); err != nil {
+			t.Fatalf("response is not PNG: %v", err)
+		}
+	}
+
+	w = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/reports", bytes.NewBufferString(`{"report_type":"TECHNICAL","description":"The expense button is not working.","status":"RESOLVED"}`))
+	req.Header.Set("Content-Type", "application/json")
+	reporter.ServeHTTP(w, req)
+	if w.Code != http.StatusBadRequest || !bytes.Contains(w.Body.Bytes(), []byte("INVALID_REPORT_STATUS")) {
+		t.Fatalf("accepted client initial status: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestAdminReportHandler_RejectsInvalidStatus(t *testing.T) {
+	svc, _ := newReportHandlerTestSvc()
+	admin := setupReportHandlerRouter(9, enum.UserRoleAdmin, svc)
+	for _, status := range []string{"UNDER_REVIEW", "REJECTED", "DISMISSED", "UNKNOWN", "pending"} {
+		w := httptest.NewRecorder()
+		admin.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/admin/reports?status="+status, nil))
+		if w.Code != http.StatusBadRequest || !bytes.Contains(w.Body.Bytes(), []byte("INVALID_REPORT_STATUS")) {
+			t.Fatalf("list accepted status %q: %d %s", status, w.Code, w.Body)
+		}
+		body, err := json.Marshal(dto.ReviewReportRequest{Status: enum.ReportStatus(status), Response: "Attempt invalid resolution"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPut, "/api/v1/admin/reports/1/review", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		w = httptest.NewRecorder()
+		admin.ServeHTTP(w, req)
+		if w.Code != http.StatusBadRequest || !bytes.Contains(w.Body.Bytes(), []byte("INVALID_REPORT_STATUS")) {
+			t.Fatalf("review accepted status %q: %d %s", status, w.Code, w.Body)
+		}
 	}
 }
