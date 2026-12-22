@@ -1,0 +1,183 @@
+meta {
+  name: 12. Admin List Tickets
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{baseUrl}}/api/v1/admin/reports?page=1&limit=20&order_by=created_at&order_desc=true
+  body: none
+  auth: bearer
+}
+
+params:query {
+  page: 1
+  limit: 20
+  ~id: {{reportTicketId}}
+  ~status: PENDING
+  ~report_type: USER
+  ~reason: HARASSMENT
+  ~reported_user_id: {{reportTargetUserId}}
+  ~reported_group_id: {{reportGroupId}}
+  ~reporter_user_id: 3
+  ~reviewed_by_user_id: 99
+  ~recent_days: 7
+  ~year: 1405
+  ~search: سفر
+  order_by: created_at
+  order_desc: true
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+
+docs {
+  # Admin List Tickets
+
+  - **Method** `GET`
+  - **Endpoint** `/api/v1/admin/reports`
+  - **Access** System administrator
+
+  ## Description
+
+  List all non-deleted tickets with filters, sorting and pagination. The returned total counts the filtered results. Use **Admin Get Ticket Counts** for the unfiltered waiting badge.
+
+  ## Request
+
+  ### Headers
+
+  | Header | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `Authorization` | string | Yes | Bearer access token with system role `ADMIN`. |
+
+  ### Path Parameters
+
+  None.
+
+  ### Query Parameters
+
+  | Parameter | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `page` | integer | No | Page number, default 1. |
+  | `limit` | integer | No | Page size, default 20, from 1 to 100. |
+  | `id` | positive int64 | No | Exact report ID. Use this for the search-by-ID field. |
+  | `status` | string | No | `PENDING` (waiting for an answer) or `RESOLVED` (answered and closed). |
+  | `report_type` | string | No | `USER`, `GROUP`, or `TECHNICAL`. |
+  | `reason` | string | No | `SPAM`, `HARASSMENT`, `INAPPROPRIATE_CONTENT`, `FRAUD`, `PRIVACY_VIOLATION`, `OTHER`. |
+  | `reported_user_id` | positive int64 | No | Exact reported user ID. |
+  | `reported_group_id` | positive int64 | No | Exact group ID, including user reports with group context. |
+  | `reporter_user_id` | positive int64 | No | Exact reporter user ID. |
+  | `reviewed_by_user_id` | positive int64 | No | Exact reviewer user ID. |
+  | `recent_days` | integer | No | `7` or `30`, relative to the request time. Omit for all dates. Cannot be combined with `year`. |
+  | `year` | integer | No | Solar Hijri 1300 to 1599, or Gregorian 1900 to 2200. Cannot be combined with `recent_days`. |
+  | `search` | string | No | Legacy text search in the report description and answer. |
+  | `order_by` | string | No | `created_at` (default), `id`, `status`, `reason`, `updated_at`, or `resolved_at`. |
+  | `order_desc` | boolean | No | `true` (default) for descending, `false` for ascending. Null dates sort last. |
+
+  ### Body
+
+  None.
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "items": [
+        {
+          "report_type": "USER",
+          "screenshot": {
+            "mime_type": "image/png",
+            "file_size_bytes": 28413,
+            "download_url": "/api/v1/reports/120/screenshot"
+          },
+          "can_edit": false,
+          "can_delete": false,
+          "id": 120,
+          "reporter_user_id": 3,
+          "reporter_user": {
+            "id": 3,
+            "name": "علی رضایی",
+            "email": "ali@example.com"
+          },
+          "reported_user_id": 4,
+          "reported_user": {
+            "id": 4,
+            "name": "رضا موسوی"
+          },
+          "reported_group_id": 10,
+          "reported_group": {
+            "id": 10,
+            "title": "سفر شمال",
+            "status": "CLOSED"
+          },
+          "reason": "HARASSMENT",
+          "description": "این عضو چند بار در گفت‌وگوی اکیپ به اعضا توهین کرده و با وجود تذکر به این رفتار ادامه داده است.",
+          "status": "RESOLVED",
+          "created_at": "2026-12-20T09:00:00Z",
+          "updated_at": "2026-12-21T11:00:00Z",
+          "reviewed_by_user_id": 99,
+          "reviewed_by_user": {
+            "id": 99,
+            "name": "ادمین پشتیبانی"
+          },
+          "response": "گزارش شما بررسی شد و به کاربر گزارش‌شده تذکر داده شد.",
+          "resolved_at": "2026-12-21T11:00:00Z"
+        }
+      ],
+      "total": 1,
+      "page": 1,
+      "limit": 20,
+      "total_pages": 1
+    }
+  }
+  ```
+
+  ### Response Fields
+
+  | Field | Meaning |
+  | --- | --- |
+  | `items` | List of report objects. Empty pages return `[]`. |
+  | `total` | Matching records before pagination. |
+  | `page`, `limit`, `total_pages` | Current page, page size, and number of pages. |
+  | `id` | Report identifier. |
+  | `report_type` | `USER`, `GROUP`, or `TECHNICAL`. May be null for historical reports whose target was removed before this feature. |
+  | `status` | `PENDING` (waiting for an answer) or `RESOLVED` (answered and closed). |
+  | `reason` | `SPAM`, `HARASSMENT`, `INAPPROPRIATE_CONTENT`, `FRAUD`, `PRIVACY_VIOLATION`, `OTHER`. Technical reports return `OTHER`. |
+  | `description` | Text submitted by the reporter. New or edited descriptions contain 10 to 500 characters after trimming. |
+  | `reporter_user_id`, `reporter_user` | Reporter ID and summary when available. |
+  | `reported_user_id`, `reported_user` | Reported user ID and summary for user reports, when available. |
+  | `reported_group_id`, `reported_group` | Reported group for group reports, or context group for user reports. Summary has `id`, `title`, `status`. |
+  | `reviewed_by_user_id`, `reviewed_by_user` | Reviewer ID and summary, present when available after resolution. |
+  | `response`, `resolved_at` | Final answer and timestamp, omitted while pending. |
+  | `created_at`, `updated_at` | UTC or offset-aware ISO 8601 timestamps. Format dates in the client. |
+  | `can_edit`, `can_delete` | True for the reporter while the report is pending in the user view. Both false in the admin view. |
+  | `screenshot` | Null or object with `mime_type`, `file_size_bytes`, and `download_url`. Fetch the relative URL using the same bearer token. |
+  | `..._user` summaries | Contain `id` and `name`. Contact fields `email` and `phone` are optional and only included in admin views. |
+
+  ## Errors
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 401 | `MISSING_TOKEN` / `TOKEN_EXPIRED` | Access token is missing or expired. |
+  | 403 | `FORBIDDEN_ROLE` | The caller lacks the required role or access to the report. |
+  | 400 | `BAD_REQUEST` | Invalid input, identifier, or pagination. |
+  | 400 | `INVALID_REPORT_STATUS` | Only the documented report statuses are allowed. Creation and edit omit status. |
+  | 400 | `INVALID_REPORT_REASON` / `INVALID_REPORT_TYPE` | Invalid reason or report type filter. |
+  | 500 | `INTERNAL_SERVER_ERROR` | Unexpected application or persistence failure. |
+
+  Error responses use this envelope.
+
+  ```json
+  {
+    "success": false,
+    "code": "FORBIDDEN_ROLE",
+    "error": "you do not have permission to access this resource"
+  }
+  ```
+}
