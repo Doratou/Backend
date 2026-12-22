@@ -228,44 +228,15 @@ func (t ReportType) IsValid() bool {
 	return t == ReportTypeUser || t == ReportTypeGroup || t == ReportTypeTechnical
 }
 
-// ReportStatus enum values: "PENDING", "UNDER_REVIEW", "RESOLVED", "REJECTED", "DISMISSED".
 type ReportStatus string
 
 const (
-	ReportStatusPending     ReportStatus = "PENDING"
-	ReportStatusUnderReview ReportStatus = "UNDER_REVIEW"
-	ReportStatusResolved    ReportStatus = "RESOLVED"
-	ReportStatusRejected    ReportStatus = "REJECTED"
-	ReportStatusDismissed   ReportStatus = "DISMISSED"
+	ReportStatusPending  ReportStatus = "PENDING"
+	ReportStatusResolved ReportStatus = "RESOLVED"
 )
 
-func (r ReportStatus) IsValid() bool {
-	switch r {
-	case ReportStatusPending, ReportStatusUnderReview, ReportStatusResolved, ReportStatusRejected, ReportStatusDismissed:
-		return true
-	default:
-		return false
-	}
-}
-
-// IsReviewTarget reports whether an admin can set this status during report review.
-func (r ReportStatus) IsReviewTarget() bool {
-	switch r {
-	case ReportStatusUnderReview, ReportStatusResolved, ReportStatusRejected, ReportStatusDismissed:
-		return true
-	default:
-		return false
-	}
-}
-
-// IsTerminal reports whether a report has reached a final moderation outcome.
-func (r ReportStatus) IsTerminal() bool {
-	switch r {
-	case ReportStatusResolved, ReportStatusRejected, ReportStatusDismissed:
-		return true
-	default:
-		return false
-	}
+func (s ReportStatus) IsValid() bool {
+	return s == ReportStatusPending || s == ReportStatusResolved
 }
 
 // FriendshipStatus enum values: "PENDING", "ACCEPTED", "REJECTED".

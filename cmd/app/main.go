@@ -314,6 +314,8 @@ func main() {
 		adminReportRepo,
 		userRepo,
 		groupRepo,
+		friendshipRepo,
+		attachmentService,
 		eventBus,
 	)
 	tokenPriceService := service.NewTokenPriceService(tokenPriceRepo, eventBus)

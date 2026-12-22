@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"errors"
+	"mime"
 	"net/http"
 
 	"github.com/Doratou/Backend/internal/application/adapter"
@@ -9,6 +11,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/exception"
 	"github.com/Doratou/Backend/internal/domain/tokencontext"
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
 )
 
 type AdminReportHandler struct {
@@ -34,8 +37,8 @@ func (h *AdminReportHandler) SubmitReport(c *gin.Context) {
 	}
 
 	var req dto.CreateReportRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		fail(c, exception.Wrap(exception.ErrBadRequest, err))
+	if err := bindReportForm(c, &req); err != nil {
+		fail(c, err)
 		return
 	}
 
@@ -110,8 +113,8 @@ func (h *AdminReportHandler) UpdateMyPendingReport(c *gin.Context) {
 	}
 
 	var req dto.UpdateReportRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		fail(c, exception.Wrap(exception.ErrBadRequest, err))
+	if err := bindReportForm(c, &req); err != nil {
+		fail(c, err)
 		return
 	}
 
@@ -270,4 +273,109 @@ func (h *AdminReportHandler) AdminHardDeleteReport(c *gin.Context) {
 	}
 
 	success(c, http.StatusOK, gin.H{"message": "report permanently deleted"})
+}
+
+func bindReportForm(c *gin.Context, req any) error {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, (5<<20)+(64<<10))
+	var err error
+	switch c.ContentType() {
+	case binding.MIMEMultipartPOSTForm:
+		err = c.ShouldBindWith(req, binding.FormMultipart)
+		if err == nil {
+			form := c.Request.MultipartForm
+			if _, provided := form.Value["status"]; provided {
+				return exception.ErrInvalidReportStatus
+			}
+			if len(form.File["screenshot"]) > 1 {
+				return exception.ErrBadRequest
+			}
+			for name := range form.File {
+				if name != "screenshot" {
+					return exception.ErrBadRequest
+				}
+			}
+		}
+	case binding.MIMEJSON:
+		err = c.ShouldBindJSON(req)
+	default:
+		return exception.ErrBadRequest
+	}
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		return exception.ErrFileTooLarge
+	}
+	if err != nil {
+		return exception.Wrap(exception.ErrBadRequest, err)
+	}
+	return nil
+}
+
+func (h *AdminReportHandler) GetScreenshot(c *gin.Context) {
+	id, err := parseIDParam(c, "id")
+	if err != nil || id <= 0 {
+		fail(c, exception.ErrBadRequest)
+		return
+	}
+	userID, ok := tokencontext.GetUserID(c)
+	if !ok {
+		fail(c, exception.ErrMissingToken)
+		return
+	}
+	role, _ := tokencontext.GetUserRole(c)
+	screenshot, err := h.reportService.GetScreenshot(c.Request.Context(), id, userID, role)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	filename := "screenshot.png"
+	if screenshot.MIMEType == "image/jpeg" {
+		filename = "screenshot.jpg"
+	}
+	c.Header("Cache-Control", "private, no-store")
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.Header("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": filename}))
+	c.Data(http.StatusOK, screenshot.MIMEType, screenshot.Content)
+}
+
+func (h *AdminReportHandler) ListTargetGroups(c *gin.Context) {
+	userID, ok := tokencontext.GetUserID(c)
+	if !ok {
+		fail(c, exception.ErrMissingToken)
+		return
+	}
+	page, limit, _, err := parsePagination(c)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	res, err := h.reportService.ListTargetGroups(c.Request.Context(), userID, page, limit)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	success(c, http.StatusOK, res)
+}
+
+func (h *AdminReportHandler) ListTargetMembers(c *gin.Context) {
+	userID, ok := tokencontext.GetUserID(c)
+	if !ok {
+		fail(c, exception.ErrMissingToken)
+		return
+	}
+	groupID, err := parseIDParam(c, "groupID")
+	if err != nil || groupID <= 0 {
+		fail(c, exception.ErrBadRequest)
+		return
+	}
+	page, limit, _, err := parsePagination(c)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	res, err := h.reportService.ListTargetMembers(c.Request.Context(), userID, groupID, page, limit)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	success(c, http.StatusOK, res)
 }

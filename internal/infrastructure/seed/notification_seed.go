@@ -212,6 +212,7 @@ func SeedNotificationEvents(ctx context.Context, deps NotificationSeedDeps) erro
 
 	// 7. Admin Report Answered (Bob creates report -> Admin resolves it)
 	repRes, err := deps.AdminReportService.CreateReport(ctx, bob.ID, dto.CreateReportRequest{
+		Type:            enum.ReportTypeGroup,
 		ReportedGroupID: &groupRes.ID,
 		Reason:          enum.ReportReasonSpam,
 		Description:     "گزارش آزمایشی جهت تولید واقعی اعلان پاسخ ادمین",

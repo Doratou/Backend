@@ -10,6 +10,8 @@ import (
 
 // ReportFilter defines comprehensive criteria for querying and filtering admin reports.
 type ReportFilter struct {
+	ID               *int64
+	Type             *enum.ReportType
 	Status           *enum.ReportStatus
 	Reason           *enum.ReportReason
 	ReporterUserID   *int64
@@ -46,11 +48,15 @@ type AdminReportRepository interface {
 	// FindByReportedGroup lists reports targeting a specific group with pagination.
 	FindByReportedGroup(ctx context.Context, groupID int64, limit, offset int) ([]*entity.AdminReport, int64, error)
 
-	// Update updates all writable fields of an existing report.
-	Update(ctx context.Context, report *entity.AdminReport) error
-
-	// UpdateReview updates status, reviewer, response text, and nullable resolved_at timestamp.
-	UpdateReview(ctx context.Context, id int64, status enum.ReportStatus, reviewerID int64, response string, resolvedAt *time.Time) error
+	UpdatePending(ctx context.Context, id, reporterID int64, edit ReportEdit) error
+	CancelPending(ctx context.Context, id, reporterID int64) error
+	ResolvePending(ctx context.Context, id, reviewerID int64, response string, resolvedAt time.Time) error
+	FindScreenshot(ctx context.Context, id int64) (*entity.ReportScreenshot, error)
+	CountPendingByReporter(ctx context.Context, reporterID int64) (int64, error)
+	HasGroupHistory(ctx context.Context, userID, groupID int64) (bool, error)
+	HasSharedGroupHistory(ctx context.Context, reporterID, reportedID int64, groupID *int64) (bool, error)
+	ListTargetGroups(ctx context.Context, userID int64, limit, offset int) ([]ReportTargetGroup, int64, error)
+	ListTargetMembers(ctx context.Context, userID, groupID int64, limit, offset int) ([]ReportTargetMember, int64, error)
 
 	// DeleteByID performs a soft delete on a report record.
 	DeleteByID(ctx context.Context, id int64) error
@@ -66,9 +72,13 @@ type AdminReportRepository interface {
 
 	// ExistsByID checks if a report exists by ID.
 	ExistsByID(ctx context.Context, id int64) (bool, error)
+}
 
-	// Checks if a report exists & not solved yet by ID.
-	NotSolvedByID(ctx context.Context, id int64) (bool, error)
+type ReportEdit struct {
+	Reason           *enum.ReportReason
+	Description      *string
+	Screenshot       *entity.ReportScreenshot
+	RemoveScreenshot bool
 }
 
 type ReportTargetGroup struct {
