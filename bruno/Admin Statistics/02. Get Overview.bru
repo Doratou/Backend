@@ -32,8 +32,8 @@ docs {
   | Group status | `ACTIVE`, `SETTLING`, `CLOSED` | Feeds the active, settling and archived counts respectively. |
   | Group plan | `is_premium: true`, `is_premium: false` | Feeds premium and regular counts respectively. Plan and lifecycle are separate categories. |
   | User status | `INACTIVE` | A user is counted as blocked if the account is inactive and has a stored block timestamp. |
-  | Report status | `PENDING`, `UNDER_REVIEW` | Counts towards open reports. |
-  | Report status | `RESOLVED`, `REJECTED`, `DISMISSED` | Eligible for response-time averages if a valid resolution time exists. |
+  | Report status | `PENDING` | Counts towards open reports. |
+  | Report status | `RESOLVED` | Eligible for response-time averages if a valid resolution time exists. |
   | Wallet transaction status | `SUCCEEDED` | Used for token buyers, package sales and initial premium purchase averages. |
 
   ## Request
@@ -189,7 +189,7 @@ docs {
   | Field | Type | Meaning |
   | --- | --- | --- |
   | `reports` | `object` | Current figures for non-deleted support reports. |
-  | `reports.open` | `integer` | Reports currently in `PENDING` or `UNDER_REVIEW`. |
+  | `reports.open` | `integer` | Reports currently in `PENDING`. |
   | `reports.average_response_hours` | `number \| null` | Average elapsed hours from creation to final resolution for reports with valid timestamps. Final statuses are listed above. Null when no report qualifies. |
 
   ### Frontend display and empty results

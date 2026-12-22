@@ -227,9 +227,9 @@ SELECT package_id, token_amount, count(*) AS sales FROM wallet_transactions
  GROUP BY package_id, token_amount ORDER BY sales DESC, package_id, token_amount LIMIT 1`
 
 const adminReportOverview = `
-SELECT count(*) FILTER (WHERE status IN ('PENDING','UNDER_REVIEW')) AS open,
+SELECT count(*) FILTER (WHERE status = 'PENDING') AS open,
        avg(EXTRACT(epoch FROM (resolved_at - created_at)) / 3600)
-           FILTER (WHERE status IN ('RESOLVED','REJECTED','DISMISSED') AND resolved_at >= created_at) AS average_response_hours
+           FILTER (WHERE status = 'RESOLVED' AND resolved_at >= created_at) AS average_response_hours
   FROM admin_reports WHERE deleted_at IS NULL`
 
 const adminRankBuyers = `
