@@ -25,6 +25,9 @@ func RegisterAdminReportRoutes(
 	{
 		reports.POST("", reportHandler.SubmitReport)
 		reports.GET("/my", reportHandler.ListMyReports)
+		reports.GET("/targets/groups", reportHandler.ListTargetGroups)
+		reports.GET("/targets/groups/:groupID/members", reportHandler.ListTargetMembers)
+		reports.GET("/:id/screenshot", reportHandler.GetScreenshot)
 		reports.GET("/:id", reportHandler.GetReport)
 		reports.PATCH("/:id", reportHandler.UpdateMyPendingReport)
 		reports.DELETE("/:id", reportHandler.CancelMyReport)

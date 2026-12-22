@@ -5,11 +5,12 @@ import (
 	"strconv"
 
 	"github.com/Doratou/Backend/internal/domain/broker/payload"
+	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/event"
 )
 
 func (h *notificationHandler) OnAdminReportReviewed(ctx context.Context, ev event.AdminReportReviewed) error {
-	if !ev.Status.IsTerminal() || ev.ReporterUserID == nil || *ev.ReporterUserID <= 0 {
+	if ev.Status != enum.ReportStatusResolved || ev.ReporterUserID == nil || *ev.ReporterUserID <= 0 {
 		return nil
 	}
 

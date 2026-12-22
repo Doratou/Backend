@@ -16,12 +16,11 @@ import (
 
 type testAdminReportRepo struct {
 	domainDB.AdminReportRepository
-	nextID             int64
-	reports            map[int64]*entity.AdminReport
-	users              map[int64]*entity.User
-	groups             map[int64]*entity.Group
-	lastResolvedAtSeen **time.Time
-	lastFilter         domainDB.ReportFilter
+	nextID     int64
+	reports    map[int64]*entity.AdminReport
+	users      map[int64]*entity.User
+	groups     map[int64]*entity.Group
+	lastFilter domainDB.ReportFilter
 }
 
 func newTestAdminReportRepo(users map[int64]*entity.User, groups map[int64]*entity.Group) *testAdminReportRepo {
@@ -97,29 +96,38 @@ func (r *testAdminReportRepo) FindAll(_ context.Context, filter domainDB.ReportF
 	return out, int64(len(out)), nil
 }
 
-func (r *testAdminReportRepo) Update(_ context.Context, report *entity.AdminReport) error {
-	if _, ok := r.reports[report.ID]; !ok {
-		return exception.ErrReportNotFound
-	}
-	cp := *report
-	cp.UpdatedAt = time.Now().UTC()
-	r.reports[report.ID] = &cp
-	return nil
-}
-
-func (r *testAdminReportRepo) UpdateReview(_ context.Context, id int64, status enum.ReportStatus, reviewerID int64, response string, resolvedAt *time.Time) error {
+func (r *testAdminReportRepo) ResolvePending(_ context.Context, id int64, reviewerID int64, response string, resolvedAt time.Time) error {
 	rep, ok := r.reports[id]
 	if !ok {
 		return exception.ErrReportNotFound
 	}
-	r.lastResolvedAtSeen = &resolvedAt
-	rep.Status = status
+	rep.Status = enum.ReportStatusResolved
 	rep.ReviewedByUserID = &reviewerID
 	resp := response
 	rep.Response = &resp
-	rep.ResolvedAt = resolvedAt
+	rep.ResolvedAt = &resolvedAt
 	rep.UpdatedAt = time.Now().UTC()
 	return nil
+}
+
+func (r *testAdminReportRepo) CancelPending(ctx context.Context, id, _ int64) error {
+	return r.DeleteByID(ctx, id)
+}
+
+func (r *testAdminReportRepo) HasGroupHistory(_ context.Context, userID, groupID int64) (bool, error) {
+	return userID == 1 && groupID == 10, nil
+}
+
+func (r *testAdminReportRepo) HasSharedGroupHistory(_ context.Context, reporterID, reportedID int64, groupID *int64) (bool, error) {
+	return reporterID == 1 && reportedID == 2 && (groupID == nil || *groupID == 10), nil
+}
+
+type testReportFriends struct {
+	domainDB.FriendshipRepository
+}
+
+func (testReportFriends) FindAcceptedFriendIDs(context.Context, int64, []int64) (map[int64]bool, error) {
+	return nil, nil
 }
 
 func (r *testAdminReportRepo) DeleteByID(_ context.Context, id int64) error {
@@ -174,7 +182,7 @@ func newAdminReportServiceTestHarness(t *testing.T) (*adminReportService, *testA
 	bus := newSyncBus()
 	var captured []capturedPubEvent
 	subscribeCaptured[event.AdminReportReviewed](t, bus, nil, &captured)
-	svc := NewAdminReportService(reportRepo, userRepo, groupRepo, bus).(*adminReportService)
+	svc := NewAdminReportService(reportRepo, userRepo, groupRepo, testReportFriends{}, nil, bus).(*adminReportService)
 	return svc, reportRepo
 }
 
@@ -291,8 +299,8 @@ func TestAdminReportService_UserOperations_ActiveAndStateChecks(t *testing.T) {
 	}
 
 	if _, err := svc.ReviewReport(ctx, created.ID, 9, dto.ReviewReportRequest{
-		Status:   enum.ReportStatusUnderReview,
-		Response: "Under review now",
+		Status:   enum.ReportStatusResolved,
+		Response: "Reviewed and closed",
 	}); err != nil {
 		t.Fatalf("review failed: %v", err)
 	}
@@ -320,7 +328,7 @@ func TestAdminReportService_UserOperations_ActiveAndStateChecks(t *testing.T) {
 
 func TestAdminReportService_ReviewReport_StatusAndResolvedAt(t *testing.T) {
 	ctx := context.Background()
-	svc, repo := newAdminReportServiceTestHarness(t)
+	svc, _ := newAdminReportServiceTestHarness(t)
 	groupID := int64(10)
 
 	created, err := svc.CreateReport(ctx, 1, dto.CreateReportRequest{
@@ -340,7 +348,7 @@ func TestAdminReportService_ReviewReport_StatusAndResolvedAt(t *testing.T) {
 	}
 
 	if _, err := svc.ReviewReport(ctx, created.ID, 9, dto.ReviewReportRequest{
-		Status:   enum.ReportStatusUnderReview,
+		Status:   enum.ReportStatusResolved,
 		Response: " ",
 	}); !errors.Is(err, exception.ErrBadRequest) {
 		t.Fatalf("expected ErrBadRequest for blank response, got %v", err)
@@ -351,20 +359,6 @@ func TestAdminReportService_ReviewReport_StatusAndResolvedAt(t *testing.T) {
 		Response: "Missing report",
 	}); !errors.Is(err, exception.ErrReportNotFound) {
 		t.Fatalf("expected ErrReportNotFound for missing id, got %v", err)
-	}
-
-	underReview, err := svc.ReviewReport(ctx, created.ID, 9, dto.ReviewReportRequest{
-		Status:   enum.ReportStatusUnderReview,
-		Response: "Investigating",
-	})
-	if err != nil {
-		t.Fatalf("UNDER_REVIEW failed: %v", err)
-	}
-	if underReview.ResolvedAt != nil {
-		t.Fatalf("expected nil ResolvedAt for UNDER_REVIEW, got %v", underReview.ResolvedAt)
-	}
-	if repo.lastResolvedAtSeen == nil || *repo.lastResolvedAtSeen != nil {
-		t.Fatalf("expected UpdateReview to receive nil resolvedAt on UNDER_REVIEW")
 	}
 
 	resolved, err := svc.ReviewReport(ctx, created.ID, 9, dto.ReviewReportRequest{
@@ -379,7 +373,7 @@ func TestAdminReportService_ReviewReport_StatusAndResolvedAt(t *testing.T) {
 	}
 
 	if _, err := svc.ReviewReport(ctx, created.ID, 9, dto.ReviewReportRequest{
-		Status:   enum.ReportStatusRejected,
+		Status:   enum.ReportStatusResolved,
 		Response: "Second review",
 	}); !errors.Is(err, exception.ErrReportAlreadyResolved) {
 		t.Fatalf("expected ErrReportAlreadyResolved on already terminal report, got %v", err)

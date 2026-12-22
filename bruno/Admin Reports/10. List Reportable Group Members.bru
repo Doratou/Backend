@@ -1,0 +1,117 @@
+meta {
+  name: 10. List Reportable Group Members
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{baseUrl}}/api/v1/reports/targets/groups/{{reportGroupId}}/members?page=1&limit=20
+  body: none
+  auth: bearer
+}
+
+params:query {
+  page: 1
+  limit: 20
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+
+docs {
+  # List Reportable Group Members
+
+  - **Method** `GET`
+  - **Endpoint** `/api/v1/reports/targets/groups/:groupID/members`
+  - **Access** Authenticated user
+
+  ## Description
+
+  List the current and former members of the selected group, excluding the caller and deleted accounts. The caller must currently belong to the group or have membership history. Former members appear after current members.
+
+  ## Request
+
+  ### Headers
+
+  | Header | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `Authorization` | string | Yes | Bearer access token. |
+
+  ### Path Parameters
+
+  | Parameter | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `groupID` | positive int64 | Yes | Group ID from List Reportable Groups. Set `reportGroupId` in Local. |
+
+  ### Query Parameters
+
+  | Parameter | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `page` | integer | No | Page number, default 1. |
+  | `limit` | integer | No | Page size, default 20, from 1 to 100. |
+
+  ### Body
+
+  None.
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "items": [
+        {
+          "member_id": 31,
+          "user_id": 4,
+          "name": "رضا موسوی",
+          "avatar_attachment_id": null,
+          "avatar_url": null,
+          "is_former_member": true
+        }
+      ],
+      "pagination": {
+        "page": 1,
+        "limit": 20,
+        "total": 1
+      }
+    }
+  }
+  ```
+
+  ### Response Fields
+
+  | Field | Meaning |
+  | --- | --- |
+  | `pagination.page`, `pagination.limit`, `pagination.total` | Current page, page size, and total matching records. |
+  | `member_id` | Membership ID. Use `user_id` in the report body. |
+  | `user_id`, `name` | User ID and display name. |
+  | `is_former_member` | True for a member who left or was removed. |
+  | `avatar_attachment_id`, `avatar_url` | Nullable attachment ID and usable avatar URL, when available. |
+
+  ## Errors
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 401 | `MISSING_TOKEN` / `TOKEN_EXPIRED` | Access token is missing or expired. |
+  | 403 | `FORBIDDEN_ROLE` | The caller lacks the required role or access to the report. |
+  | 400 | `BAD_REQUEST` | Invalid input, identifier, or pagination. |
+  | 403 | `USER_INACTIVE` | The account submitting or viewing its own reports is inactive. |
+  | 403 | `REPORT_TARGET_FORBIDDEN` | The caller has no membership history in the selected group. |
+  | 404 | `GROUP_NOT_FOUND` | The group does not exist. |
+  | 500 | `INTERNAL_SERVER_ERROR` | Unexpected application or persistence failure. |
+
+  Error responses use this envelope.
+
+  ```json
+  {
+    "success": false,
+    "code": "FORBIDDEN_ROLE",
+    "error": "you do not have permission to access this resource"
+  }
+  ```
+}

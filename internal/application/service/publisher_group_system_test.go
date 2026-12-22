@@ -27,19 +27,15 @@ func (m *mockAdminReportRepo) FindByID(_ context.Context, id int64) (*entity.Adm
 	return nil, exception.ErrReportNotFound
 }
 
-func (m *mockAdminReportRepo) UpdateReview(_ context.Context, _ int64, status enum.ReportStatus, reviewerID int64, response string, resolvedAt *time.Time) error {
+func (m *mockAdminReportRepo) ResolvePending(_ context.Context, _ int64, reviewerID int64, response string, resolvedAt time.Time) error {
 	if m.updateErr != nil {
 		return m.updateErr
 	}
-	m.report.Status = status
+	m.report.Status = enum.ReportStatusResolved
 	m.report.ReviewedByUserID = &reviewerID
 	m.report.ReviewedByUser = &entity.User{BaseEntity: entity.BaseEntity{ID: reviewerID}, Name: "Mod"}
 	m.report.Response = &response
-	if resolvedAt != nil && !resolvedAt.IsZero() {
-		m.report.ResolvedAt = resolvedAt
-	} else {
-		m.report.ResolvedAt = nil
-	}
+	m.report.ResolvedAt = &resolvedAt
 	return nil
 }
 
@@ -60,7 +56,7 @@ func TestAdminReportService_ReviewReport_Publishes(t *testing.T) {
 	}
 	bus := newSyncBus()
 	var captured []capturedPubEvent
-	svc := NewAdminReportService(repo, &pubTestUserRepo{}, nil, bus)
+	svc := NewAdminReportService(repo, &pubTestUserRepo{}, nil, nil, nil, bus)
 	subscribeCaptured[event.AdminReportReviewed](t, bus, nil, &captured)
 	if err := bus.Validate(); err != nil {
 		t.Fatalf("validate failed: %v", err)

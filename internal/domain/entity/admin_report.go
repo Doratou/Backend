@@ -6,9 +6,11 @@ import (
 	"github.com/Doratou/Backend/internal/domain/enum"
 )
 
-// AdminReport represents a moderation report submitted by a user against another user or group.
+// AdminReport represents a user, group, or technical support report.
 type AdminReport struct {
 	BaseEntity
+	Type             *enum.ReportType  `gorm:"column:report_type" json:"report_type,omitempty"`
+	Screenshot       *ReportScreenshot `gorm:"foreignKey:ReportID" json:"-"`
 	ReporterUserID   *int64            `gorm:"column:reporter_user_id" json:"reporter_user_id,omitempty"`
 	ReporterUser     *User             `gorm:"foreignKey:ReporterUserID;constraint:OnUpdate:CASCADE,OnDelete:SET NULL;" json:"reporter_user,omitempty"`
 	ReportedUserID   *int64            `gorm:"column:reported_user_id" json:"reported_user_id,omitempty"`

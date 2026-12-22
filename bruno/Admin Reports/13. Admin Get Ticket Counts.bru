@@ -1,0 +1,92 @@
+meta {
+  name: 13. Admin Get Ticket Counts
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{baseUrl}}/api/v1/admin/reports/stats
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+
+docs {
+  # Admin Get Ticket Counts
+
+  - **Method** `GET`
+  - **Endpoint** `/api/v1/admin/reports/stats`
+  - **Access** System administrator
+
+  ## Description
+
+  Get unfiltered counts for the admin panel. Soft-deleted tickets are excluded. Both status keys are always present.
+
+  ## Request
+
+  ### Headers
+
+  | Header | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `Authorization` | string | Yes | Bearer access token with system role `ADMIN`. |
+
+  ### Path Parameters
+
+  None.
+
+  ### Query Parameters
+
+  None.
+
+  ### Body
+
+  None.
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "total_reports": 12,
+      "by_status": {
+        "PENDING": 4,
+        "RESOLVED": 8
+      }
+    }
+  }
+  ```
+
+  ### Response Fields
+
+  | Field | Meaning |
+  | --- | --- |
+  | `total_reports` | Sum of pending and resolved tickets. |
+  | `by_status.PENDING` | Number of pending tickets. |
+  | `by_status.RESOLVED` | Number of resolved tickets. |
+
+  ## Errors
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 401 | `MISSING_TOKEN` / `TOKEN_EXPIRED` | Access token is missing or expired. |
+  | 403 | `FORBIDDEN_ROLE` | The caller lacks the required role or access to the report. |
+  | 400 | `BAD_REQUEST` | Invalid input, identifier, or pagination. |
+  | 500 | `INTERNAL_SERVER_ERROR` | Unexpected application or persistence failure. |
+
+  Error responses use this envelope.
+
+  ```json
+  {
+    "success": false,
+    "code": "FORBIDDEN_ROLE",
+    "error": "you do not have permission to access this resource"
+  }
+  ```
+}

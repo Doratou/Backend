@@ -1,0 +1,89 @@
+meta {
+  name: 16. Admin Soft Delete Ticket
+  type: http
+  seq: 16
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/admin/reports/{{reportTicketId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+
+docs {
+  # Admin Soft Delete Ticket
+
+  - **Method** `DELETE`
+  - **Endpoint** `/api/v1/admin/reports/:id`
+  - **Access** System administrator
+
+  ## Description
+
+  Soft-delete an existing ticket using the retained administrative maintenance route. The ticket and its screenshot are hidden from normal reads.
+
+  ## Request
+
+  ### Headers
+
+  | Header | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `Authorization` | string | Yes | Bearer access token with system role `ADMIN`. |
+
+  ### Path Parameters
+
+  | Parameter | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `id` | positive int64 | Yes | Report ID from `data.id` or a list item. Set `reportTicketId` in the Local environment. |
+
+  ### Query Parameters
+
+  None.
+
+  ### Body
+
+  None.
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "message": "report soft deleted successfully"
+    }
+  }
+  ```
+
+  ### Response Fields
+
+  | Field | Meaning |
+  | --- | --- |
+  | `message` | Confirmation of the operation. |
+
+  ## Errors
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 401 | `MISSING_TOKEN` / `TOKEN_EXPIRED` | Access token is missing or expired. |
+  | 403 | `FORBIDDEN_ROLE` | The caller lacks the required role or access to the report. |
+  | 400 | `BAD_REQUEST` | Invalid input, identifier, or pagination. |
+  | 404 | `REPORT_NOT_FOUND` | Report does not exist or is soft deleted. |
+  | 500 | `INTERNAL_SERVER_ERROR` | Unexpected application or persistence failure. |
+
+  Error responses use this envelope.
+
+  ```json
+  {
+    "success": false,
+    "code": "FORBIDDEN_ROLE",
+    "error": "you do not have permission to access this resource"
+  }
+  ```
+}

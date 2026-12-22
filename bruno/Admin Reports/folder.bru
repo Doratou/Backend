@@ -1,0 +1,23 @@
+meta {
+  name: Admin Reports
+  seq: 31
+}
+
+docs {
+  # Tickets
+
+  ## Reporter flow
+
+  - Open **List My Tickets** for the user's ticket list and pending total.
+  - Report an accepted friend using their user ID from **List Reportable Friends**.
+  - Report a group or group member through **List Reportable Groups** and **List Reportable Group Members**. Both current and former membership apply, including archived groups.
+  - Use **Create Ticket** for JSON or **Create Ticket with Screenshot** for an optional JPEG or PNG up to 5 MiB.
+  - Use the returned ticket ID for details. The reporter can edit or cancel their own tickets while they are pending.
+  - Use **Get Private Ticket Screenshot** with the reporter's or administrator's bearer access token.
+
+  ## Administrator flow
+
+  Open **Admin List Tickets** and **Admin Get Ticket Counts**, then **Admin Get Ticket Details**. Use **Admin Answer and Close Ticket** once per pending ticket. On success the ticket becomes RESOLVED and the reporter is notified. Administrative deletion and restoration routes are available for maintenance.
+
+  The two lifecycle values are PENDING and RESOLVED. USER, GROUP and TECHNICAL are report types.
+}
