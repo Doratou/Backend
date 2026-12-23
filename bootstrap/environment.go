@@ -22,32 +22,32 @@ type Environment struct {
 	SMS        SMSConfig     `mapstructure:",squash"`
 	OAuth      OAuthConfig   `mapstructure:",squash"`
 
-	Invite       InvitationConfig   `mapstructure:",squash"`
-	Friendship   FriendshipConfig   `mapstructure:",squash"`
-	RustFS       RustFSConfig       `mapstructure:",squash"`
-	PoW          PoWConfig          `mapstructure:",squash"`
-	Google       GoogleOAuthConfig  `mapstructure:",squash"`
-	AI           AIConfig           `mapstructure:",squash"`
-	AvalAI       AvalAIConfig       `mapstructure:",squash"`
-	TokenRouter  TokenRouterConfig  `mapstructure:",squash"`
-	Workers      WorkerConfig       `mapstructure:",squash"`
-	QueueTTL     QueueTTLConfig     `mapstructure:",squash"`
-	Notification NotificationConfig `mapstructure:",squash"`
-	WS           WSConfig           `mapstructure:",squash"`
-	Wallet       WalletConfig       `mapstructure:",squash"`
+	Invite       InvitationConfig       `mapstructure:",squash"`
+	Friendship   FriendshipConfig       `mapstructure:",squash"`
+	RustFS       RustFSConfig           `mapstructure:",squash"`
+	PoW          PoWConfig              `mapstructure:",squash"`
+	Google       GoogleOAuthConfig      `mapstructure:",squash"`
+	AI           AIConfig               `mapstructure:",squash"`
+	AvalAI       AvalAIConfig           `mapstructure:",squash"`
+	TokenRouter  TokenRouterConfig      `mapstructure:",squash"`
+	Workers      WorkerConfig           `mapstructure:",squash"`
+	QueueTTL     QueueTTLConfig         `mapstructure:",squash"`
+	Notification NotificationConfig     `mapstructure:",squash"`
+	WS           WSConfig               `mapstructure:",squash"`
+	Wallet       WalletConfig           `mapstructure:",squash"`
 	EventBus     EventBusConfig         `mapstructure:",squash"`
 	Telegram     TelegramConfig         `mapstructure:",squash"`
 	Cron         CronNotificationConfig `mapstructure:",squash"`
 }
 
 type CronNotificationConfig struct {
-	PremiumExpiringInterval   time.Duration `mapstructure:"CRON_PREMIUM_EXPIRING_INTERVAL"`
-	PremiumExpiringRatioPct   int           `mapstructure:"CRON_PREMIUM_EXPIRING_RATIO_PERCENT"`
-	AppReviewInterval         time.Duration `mapstructure:"CRON_APP_REVIEW_INTERVAL"`
-	AppReviewMinAge           time.Duration `mapstructure:"CRON_APP_REVIEW_MIN_AGE"`
-	DongReminderInterval      time.Duration `mapstructure:"CRON_DONG_REMINDER_INTERVAL"`
-	DongReminderGrace         time.Duration `mapstructure:"CRON_DONG_REMINDER_GRACE"`
-	DongReminderMinAmountToman int64        `mapstructure:"CRON_DONG_REMINDER_MIN_AMOUNT_TOMAN"`
+	PremiumExpiringInterval    time.Duration `mapstructure:"CRON_PREMIUM_EXPIRING_INTERVAL"`
+	PremiumExpiringRatioPct    int           `mapstructure:"CRON_PREMIUM_EXPIRING_RATIO_PERCENT"`
+	AppReviewInterval          time.Duration `mapstructure:"CRON_APP_REVIEW_INTERVAL"`
+	AppReviewMinAge            time.Duration `mapstructure:"CRON_APP_REVIEW_MIN_AGE"`
+	DongReminderInterval       time.Duration `mapstructure:"CRON_DONG_REMINDER_INTERVAL"`
+	DongReminderGrace          time.Duration `mapstructure:"CRON_DONG_REMINDER_GRACE"`
+	DongReminderMinAmountToman int64         `mapstructure:"CRON_DONG_REMINDER_MIN_AMOUNT_TOMAN"`
 }
 
 type EventBusConfig struct {
