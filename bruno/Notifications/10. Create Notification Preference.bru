@@ -43,12 +43,12 @@ docs {
 
   ## Configurable `platform` & `event` Values
 
-  - **`WEBSOCKET` toggleable (12):**
-    `friend_request.received`, `friend_request.responded`, `poll.created`, `poll.closed`, `draw.created`, `draw.result`, `checklist.updated`, `admin_report.answered`, `group.member_joined`, `group.member_left`, `group.invite_received`, `hamyar.trip_suggestion_ready`
-  - **`TELEGRAM` toggleable (5):**
-    `friend_request.received`, `friend_request.responded`, `poll.created`, `admin_report.answered`, `group.invite_received`
+  - **`WEBSOCKET` toggleable (14):**
+    `friend_request.received`, `friend_request.responded`, `poll.created`, `poll.closed`, `draw.created`, `draw.result`, `checklist.updated`, `admin_report.answered`, `group.member_joined`, `group.member_left`, `group.invite_received`, `group.premium_expiring`, `hamyar.trip_suggestion_ready`, `settlement.dong_reminder`
+  - **`TELEGRAM` toggleable (6):**
+    `friend_request.received`, `friend_request.responded`, `poll.created`, `admin_report.answered`, `group.invite_received`, `settlement.dong_reminder`
   - **Mandatory (cannot be modified — returns `400`):**
-    `settlement.paid`, `settlement.debt_reminder`, `settlement.review_reminder`, `group.announcement`, `token.price_updated` (WebSocket only)
+    `settlement.paid`, `settlement.debt_reminder`, `settlement.review_reminder`, `group.announcement`, `user.app_review_reminder`, `token.price_updated` (WebSocket only)
 
   ## Response
 
