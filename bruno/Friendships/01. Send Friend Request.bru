@@ -30,6 +30,7 @@ docs {
   **Method:** `POST`
   **Endpoint:** `/api/v1/friendships/requests`
   **Auth:** Required
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
   
   ## Description
   
@@ -136,6 +137,7 @@ docs {
   | 409 | `FRIENDSHIP_ALREADY_EXISTS` | `a friendship already exists between these users` | Concurrent sends collide with the unique unordered user-pair constraint. |
   | 409 | `FRIENDSHIP_INVALID_STATUS` | `friendship status does not allow this operation` | An existing relationship has a status that cannot be reopened. |
   | 429 | `FRIEND_REQUEST_COOLDOWN` | `please wait before sending another friend request to this user` | The same sender resends before the rejection or cancellation cooldown expires. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | `too many requests, please try again later` | API rate limit exceeded; wait `Retry-After` seconds before retrying. |
   | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | Redis blacklist lookup, database access, or a transaction fails. |
   
   **Example: 429 Too Many Requests**

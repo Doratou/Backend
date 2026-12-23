@@ -27,6 +27,7 @@ docs {
   - **Method** `GET`
   - **Endpoint** `/api/v1/groups/:groupID/settlements`
   - **Auth** Bearer access token
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -267,6 +268,7 @@ docs {
   | 404 | `USER_NOT_FOUND` | `user not found` | Caller account is missing or soft-deleted. |
   | 404 | `GROUP_NOT_FOUND` | `group not found` | Group is missing or soft-deleted. |
   | 422 | `FINANCIAL_AMOUNT_OUT_OF_RANGE` | `financial balance exceeds the supported range` | The current ledger balance is outside the supported signed 64-bit range. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | `too many requests, please try again later` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
   | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | Database, transaction or token verification dependency failed. |
   | 503 | `STORAGE_UNAVAILABLE` | `storage service is temporarily unavailable` | Required attachment URL signing failed. |
 

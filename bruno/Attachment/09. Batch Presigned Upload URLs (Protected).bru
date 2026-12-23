@@ -66,6 +66,7 @@ docs {
   **Method:** `POST`
   **Endpoint:** `/api/v1/attachments/batch/presigned-upload`
   **Auth:** Required (Bearer Token)
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -119,6 +120,7 @@ docs {
   * `400 Bad Request` — Empty files list or exceeds maximum limit of 50 items
   * `401 Unauthorized` — Missing or invalid token
   * `403 Forbidden` — Requester is not a member of the associated group
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
 
   ## Group gallery rules
 

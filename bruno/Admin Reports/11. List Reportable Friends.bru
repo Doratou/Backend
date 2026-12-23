@@ -26,6 +26,7 @@ docs {
   - **Method** `GET`
   - **Endpoint** `/api/v1/friendships`
   - **Access** Authenticated user
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -102,6 +103,7 @@ docs {
   | 403 | `FORBIDDEN_ROLE` | The caller lacks the required role or access to the report. |
   | 400 | `BAD_REQUEST` | Invalid input, identifier, or pagination. |
   | 403 | `USER_INACTIVE` | The account submitting or viewing its own reports is inactive. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
   | 500 | `INTERNAL_SERVER_ERROR` | Unexpected application or persistence failure. |
 
   Error responses use this envelope.

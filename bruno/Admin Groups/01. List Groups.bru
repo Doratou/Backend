@@ -35,6 +35,7 @@ docs {
   - **Endpoint** `/api/v1/admin/groups`
 
   - **Auth** Bearer access token with system role `ADMIN`.
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -186,6 +187,7 @@ docs {
   | 403 | FORBIDDEN_ROLE | Caller has no ADMIN role. |
   | 400 | BAD_REQUEST | Invalid identifier or request parameters. |
   | 400 | GROUP_INVALID_YEAR / GROUP_INVALID_STATUS / GROUP_INVALID_IS_PREMIUM | Invalid filter. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
   | 500 | INTERNAL_SERVER_ERROR | Unexpected persistence or service failure. |
 
   ```json

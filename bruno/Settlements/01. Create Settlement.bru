@@ -33,6 +33,7 @@ docs {
   - **Method** `POST`
   - **Endpoint** `/api/v1/groups/:groupID/settlements`
   - **Auth** Bearer access token
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -222,6 +223,7 @@ docs {
   | 409 | `SETTLEMENT_GROUP_CLOSED` | `payments cannot be changed after the group is closed` | The group is CLOSED or its settlement deadline has passed. |
   | 409 | `GROUP_STORAGE_CAPACITY` | `the group has insufficient storage for this file` | Attaching the uploaded file exceeds the group's storage quota. |
   | 422 | `FINANCIAL_AMOUNT_OUT_OF_RANGE` | `financial balance exceeds the supported range` | The current ledger balance is outside the supported signed 64-bit range. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | `too many requests, please try again later` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
   | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | Database, transaction or token verification dependency failed. |
   | 503 | `STORAGE_UNAVAILABLE` | `storage service is temporarily unavailable` | Required attachment URL signing failed. |
 

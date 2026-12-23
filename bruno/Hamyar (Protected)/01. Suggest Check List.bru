@@ -51,6 +51,8 @@ docs {
   ## Method, Endpoint, and Authentication
   
   `POST /api/v1/groups/{groupID}/hamyar/trip-suggestions` — requires a Bearer access token and the requester must own the group. `groupID` is the positive integer ID of the group for which the checklist is being generated.
+
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
   
   Enqueues an asynchronous trip suggestion job to RabbitMQ (`q.hamyar.classic`) to generate a Persian packing and preparation checklist using destination details, dates, group size, trip preferences, companions, activities, optional notes, weather data when available, and the group's existing checklist (to avoid duplicate suggestions). Each suggested item is classified as `GROUP` or `PERSONAL` to match the group's checklist model. Only one `PENDING` or `PROCESSING` request is allowed per group at a time. When the worker finishes (`COMPLETED` or `FAILED`), the result is saved to the suggestion record and a `hamyar.trip_suggestion_ready` notification (both persistent in `notifications` and real-time via WebSocket) is dispatched to the requesting group owner.
   
@@ -113,6 +115,7 @@ docs {
   - `404` — the specified group does not exist.
   - `409` — either `GROUP_HAMYAR_QUOTA` (plan/quota unavailable) or a trip suggestion request is already `PENDING`/`PROCESSING` for this group.
   - `422` — `city_name` is empty, exceeds 60 characters, or contains disallowed characters; `notes` exceeds 250 characters; date format/order is invalid, a trip date is before today or more than 14 days ahead, or the trip is longer than 60 days. For a date outside the forecast window, the `error` field explains that `start_date` and `end_date` must be between today and the latest supported forecast date.
+  - `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
   - `500` — unexpected server error or failure to enqueue the job.
   
   Example `422` response when a requested date falls outside the forecast window (the displayed latest date is calculated at request time):

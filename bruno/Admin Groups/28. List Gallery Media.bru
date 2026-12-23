@@ -30,6 +30,7 @@ docs {
   - **Endpoint** `/api/v1/admin/groups/:groupID/gallery/albums/:albumID/media`
 
   - **Auth** Bearer access token with system role `ADMIN`.
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -230,6 +231,7 @@ docs {
   | 400 | BAD_REQUEST | Invalid identifier or request parameters. |
   | 404 | GROUP_NOT_FOUND | The requested group does not exist. |
   | 404 | GALLERY_ALBUM_NOT_FOUND | The album was not found in this group. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
   | 503 | STORAGE_UNAVAILABLE | Signed file access unavailable. |
   | 500 | INTERNAL_SERVER_ERROR | Unexpected persistence or service failure. |
 

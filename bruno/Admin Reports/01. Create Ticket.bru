@@ -34,6 +34,7 @@ docs {
   - **Method** `POST`
   - **Endpoint** `/api/v1/reports`
   - **Access** Authenticated user
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -189,6 +190,7 @@ docs {
   | 404 | `USER_NOT_FOUND` / `GROUP_NOT_FOUND` | The target user or group does not exist. |
   | 400 | `INVALID_REPORT_STATUS` | Only the documented report statuses are allowed. Creation and edit omit status. |
   | 409 | `REPORT_ALREADY_PENDING` | A pending report already exists for the same target or matching technical description. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
   | 500 | `INTERNAL_SERVER_ERROR` | Unexpected application or persistence failure. |
 
   Error responses use this envelope.

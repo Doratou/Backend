@@ -31,6 +31,7 @@ docs {
   **Protocol:** `WebSocket` (`ws://` / `wss://`)
   **Endpoint:** `/api/v1/ws?token=<access_token>`
   **Auth:** Required (`token` query parameter or `Authorization: Bearer`)
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   > **Important:** You do **NOT** need to call `ws.subscribe` to receive personal or group notifications (`group:<id>`). Domain notifications are routed automatically by the backend based on PostgreSQL group membership.
   > This control event is only for optional generic room/topic subscriptions at the transport layer.
@@ -57,4 +58,5 @@ docs {
 
   ## Errors
   * `ws.error` (`code: "SUBSCRIBE_FAILED"`) — Empty or invalid `channel` name
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
 }

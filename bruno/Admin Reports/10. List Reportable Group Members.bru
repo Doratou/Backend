@@ -26,6 +26,7 @@ docs {
   - **Method** `GET`
   - **Endpoint** `/api/v1/reports/targets/groups/:groupID/members`
   - **Access** Authenticated user
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -103,6 +104,7 @@ docs {
   | 403 | `USER_INACTIVE` | The account submitting or viewing its own reports is inactive. |
   | 403 | `REPORT_TARGET_FORBIDDEN` | The caller has no membership history in the selected group. |
   | 404 | `GROUP_NOT_FOUND` | The group does not exist. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
   | 500 | `INTERNAL_SERVER_ERROR` | Unexpected application or persistence failure. |
 
   Error responses use this envelope.

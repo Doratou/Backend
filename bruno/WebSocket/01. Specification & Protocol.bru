@@ -59,6 +59,7 @@ docs {
   | `401` | `TOKEN_EXPIRED` | Access token lifetime elapsed | Refresh via `POST /api/v1/auth/refresh` and reconnect |
   | `401` | `TOKEN_INVALID` | Bad signature, malformed JWT, or refresh token passed | Re-authenticate or use an access token |
   | `401` | `TOKEN_REVOKED` | Token was revoked (e.g. logout / password change) | Re-authenticate |
+  | `429` | `RATE_LIMIT_EXCEEDED` | Handshake rate limit exceeded | Read `Retry-After` header and wait before reconnecting |
   | `500` | `INTERNAL_ERROR` | Server error checking revocation store | Retry with backoff |
 
   *(When `WS_AUTH_REQUIRED=false` and no token is provided, the connection is accepted as an anonymous session with `user_id: 0`, which receives only broadcast events.)*

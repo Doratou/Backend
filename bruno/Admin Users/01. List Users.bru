@@ -35,6 +35,7 @@ docs {
   - **Method** `GET`
   - **Endpoint** `/api/v1/admin/users`
   - **Auth** Bearer access token with system role `ADMIN`.
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -125,4 +126,5 @@ docs {
   | 401 | `MISSING_TOKEN / TOKEN_INVALID / TOKEN_EXPIRED / TOKEN_REVOKED` | Sign in and provide a valid administrator access token. |
   | 403 | `FORBIDDEN_ROLE` | The caller lacks the ADMIN system role. |
   | 403 | `USER_INACTIVE` | The caller's account is inactive. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
 }

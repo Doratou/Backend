@@ -33,6 +33,7 @@ docs {
   **Method:** `POST`
   **Endpoint:** `/api/v1/notifications/preferences`
   **Auth:** Required
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -73,4 +74,5 @@ docs {
 
   - `400 Bad Request` — Invalid enum/event, unsupported event on `platform`, or mandatory event (`NOTIFICATION_PREFERENCE_UNSUPPORTED` / `NOTIFICATION_PREFERENCE_MANDATORY`)
   - `409 Conflict` — Override already exists (`NOTIFICATION_PREFERENCE_ALREADY_EXISTS`)
+  - `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
 }

@@ -26,6 +26,7 @@ docs {
   **Method:** `PUT`
   **Endpoint:** `/api/v1/admin/token-price`
   **Auth:** Required (Admin)
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
   
   ## Description
   
@@ -64,4 +65,5 @@ docs {
   * `400 Bad Request` — Invalid payload or non-positive price
   * `401 Unauthorized` — Missing or invalid access token
   * `403 Forbidden` — Caller does not have `ADMIN` role
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
 }

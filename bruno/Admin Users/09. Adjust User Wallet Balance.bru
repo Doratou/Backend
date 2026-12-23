@@ -34,6 +34,7 @@ docs {
   - **Method** `POST`
   - **Endpoint** `/api/v1/admin/users/:id/wallet/adjustments`
   - **Auth** Bearer access token with system role `ADMIN`.
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -109,6 +110,7 @@ docs {
   | 404 | `USER_NOT_FOUND` | No account matches the ID. |
   | 409 | `WALLET_ADJUSTMENT_CONFLICT` | The key is already associated with a different operation on this account. |
   | 409 | `WALLET_INSUFFICIENT_BALANCE` | Debit exceeds the current balance. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
 
   Example error envelope
 

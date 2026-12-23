@@ -36,6 +36,7 @@ docs {
   **Method:** `PUT`
   **Endpoint:** `/api/v1/notifications/preferences/:platform/:event`
   **Auth:** Required
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
   
   ## Description
   
@@ -66,4 +67,9 @@ docs {
     }
   }
   ```
+  
+  ## Errors
+  
+  * `401 Unauthorized` — Missing or invalid token
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
 }

@@ -30,6 +30,7 @@ docs {
   **Method:** `GET`
   **Endpoint:** `/api/v1/attachments/expense/:expense_id`
   **Auth:** Required (Bearer Token: active account and active group membership)
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -87,4 +88,5 @@ docs {
   * `401 Unauthorized` — Missing or invalid token
   * `403 Forbidden` — Requester is not a member of the expense's group
   * `404 Not Found` — Expense not found
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
 }

@@ -20,6 +20,7 @@ docs {
   - **Method** `DELETE`
   - **Endpoint** `/api/v1/groups/:groupID/gallery/albums/:albumID`
   - **Auth** Bearer access token
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -95,6 +96,7 @@ docs {
   | 403 | `GALLERY_FORBIDDEN` | Caller is not an active group member, including former members. |
   | 403 | `USER_INACTIVE` | Account is inactive. |
   | 404 | `GROUP_NOT_FOUND` | Group is missing/deleted. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
   | 500 | `INTERNAL_SERVER_ERROR` | Unexpected database/internal failure. |
   | 404 | `GALLERY_ALBUM_NOT_FOUND` | Album is absent/deleted or belongs to a different group. |
   | 403 | `GALLERY_EDITOR_REQUIRED` | Caller is neither album creator nor current group owner. |

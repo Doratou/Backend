@@ -30,6 +30,7 @@ docs {
   - **Method** `PATCH`
   - **Endpoint** `/api/v1/reports/:id`
   - **Access** Authenticated user
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -140,6 +141,7 @@ docs {
   | 400 | `INVALID_REPORT_STATUS` | Only the documented report statuses are allowed. Creation and edit omit status. |
   | 409 | `REPORT_ALREADY_PENDING` | A pending report already exists for the same target or matching technical description. |
   | 400 | `INVALID_REPORT_REASON` | Invalid reason or incompatible with a technical report. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
   | 500 | `INTERNAL_SERVER_ERROR` | Unexpected application or persistence failure. |
 
   Error responses use this envelope.

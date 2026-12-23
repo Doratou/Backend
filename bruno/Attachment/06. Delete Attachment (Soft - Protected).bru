@@ -30,6 +30,7 @@ docs {
   **Method:** `DELETE`
   **Endpoint:** `/api/v1/attachments/:id`
   **Auth:** Required (Bearer Token: Uploader, Group Owner, or Platform Admin)
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -69,6 +70,7 @@ docs {
   * `401 Unauthorized` — Missing or invalid token
   * `403 Forbidden` — Requester is not uploader, group owner, or admin
   * `404 Not Found` — Attachment not found
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
 
   ## Group gallery rules
 

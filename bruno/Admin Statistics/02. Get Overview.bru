@@ -20,6 +20,7 @@ docs {
   - **Method** `GET`
   - **Endpoint** `/api/v1/admin/statistics/overview`
   - **Auth** Bearer access token with system role `ADMIN`
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -210,6 +211,7 @@ docs {
   | 401 | `TOKEN_REVOKED` | authorization token has been revoked | The session was revoked, the token predates a block, or the caller account was deleted. |
   | 403 | `USER_INACTIVE` | user account is deactivated | The caller account is inactive. |
   | 403 | `FORBIDDEN_ROLE` | you do not have permission to access this resource | The caller lacks the system ADMIN role. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | `too many requests, please try again later` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
   | 500 | `INTERNAL_SERVER_ERROR` | an internal server error occurred | Account or token verification could not complete because an authentication dependency failed. |
   | 503 | `ADMIN_STATISTICS_UNAVAILABLE` | statistics are temporarily unavailable, please retry | The backend could not serve a usable snapshot. This can happen during a concurrent first calculation or when Redis or the statistics query fails. |
 

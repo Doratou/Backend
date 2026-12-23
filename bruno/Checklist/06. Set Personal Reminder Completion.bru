@@ -30,6 +30,7 @@ docs {
   - **Method** `PUT`
   - **Endpoint** `/api/v1/groups/:groupID/checklist/items/:itemID/completion`
   - **Auth** Bearer access token
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -85,4 +86,5 @@ docs {
   | 404 | `GROUP_NOT_FOUND`, `USER_NOT_FOUND` or `CHECKLIST_ITEM_NOT_FOUND` | The group, caller or item is missing. An item in another group also returns `CHECKLIST_ITEM_NOT_FOUND`. |
   | 409 | `CHECKLIST_GROUP_INACTIVE` | The group is frozen. |
   | 409 | `CHECKLIST_ITEM_NOT_PERSONAL` | The item is a GROUP item. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
 }

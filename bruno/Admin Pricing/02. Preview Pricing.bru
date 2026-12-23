@@ -35,6 +35,7 @@ docs {
   - **Method** `POST`
   - **Endpoint** `/api/v1/admin/pricing/preview`
   - **Auth** Bearer access token for a system `ADMIN` account
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -303,6 +304,7 @@ docs {
   | 401 | `TOKEN_REVOKED` | authorization token has been revoked | Revoked token. |
   | 403 | `USER_INACTIVE` | user account is deactivated | An inactive account attempted access. |
   | 403 | `FORBIDDEN_ROLE` | you do not have permission to access this resource | Authenticated account lacks ADMIN role. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | `too many requests, please try again later` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
   | 503 | `WALLET_PRICE_UNAVAILABLE` | token pricing is temporarily unavailable | Base token price unavailable or outside representable range. |
   | 500 | `INTERNAL_SERVER_ERROR` | an internal server error occurred | Unexpected persistence or server failure. |
   | 400 | `BAD_REQUEST` | bad request payload or parameters | Missing required values, malformed JSON or wrong field types. |

@@ -32,6 +32,7 @@ docs {
   # Register
   
   **Method:** `POST` **Endpoint:** `/api/v1/auth/register` **Auth:** None
+  **Rate Limit:** Proof-of-Work (PoW) + Standard Rate Limit (see `Rate Limiter (PoW)`)
   
   ## Description
   
@@ -83,4 +84,7 @@ docs {
   - `400 Bad Request` — Missing password or neither email nor phone provided
   - `403 Forbidden` — Credentials not verified with OTP
   - `409 Conflict` — Email or phone number is already registered
+  - `422 Unprocessable Entity` — `POW_CHALLENGE_INVALID`: Submitted PoW solution is invalid or expired (returns a fresh `challenge`)
+  - `423 Locked` — `POW_CHALLENGE_REQUIRED`: PoW challenge required; solve `challenge` and retry with `X-PoW-*` headers
+  - `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
 }

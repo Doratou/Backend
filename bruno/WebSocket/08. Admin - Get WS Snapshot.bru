@@ -30,6 +30,7 @@ docs {
   **Method:** `GET`
   **Endpoint:** `/api/v1/admin/ws/snapshot`
   **Auth:** Required (Admin Access Token — `ADMIN` role)
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
   Returns a filtered, bounded point-in-time snapshot of the WebSocket hub on the responding instance, including summary `stats`, active `channels` with subscriber counts, and active `connections` with queue depth and timestamps.
@@ -121,4 +122,5 @@ docs {
   * `400 Bad Request` — Invalid `user_id` or `limit` query parameter (must be positive integers)
   * `401 Unauthorized` — Missing, expired, invalid, or revoked token
   * `403 Forbidden` — Insufficient permissions (requires `ADMIN` role)
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
 }

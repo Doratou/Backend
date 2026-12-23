@@ -18,6 +18,7 @@ docs {
   **Method:** `GET`
   **Endpoint:** `/api/v1/users/me/wallet`
   **Auth:** Required
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -39,4 +40,5 @@ docs {
 
   * `401 Unauthorized` — Missing or invalid token
   * `403 Forbidden` — Account deactivated
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
 }

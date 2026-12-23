@@ -31,6 +31,8 @@ docs {
 
   ## Method, Endpoint, and Auth
   `POST /api/v1/invites/links/:token/join` — Authenticated user; Bearer access token required.
+
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
   ## Description
   Joins the authenticated user to the group using a valid invitation token and password.
   ## Request
@@ -77,5 +79,6 @@ docs {
   - `410 INVITE_DEACTIVATED` — Invitation has been revoked.
   - `410 INVITE_EXPIRED` — Invitation has expired.
   - `410 INVITE_USES_EXHAUSTED` — Invitation reached its use limit.
+  - `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
   - `500 INTERNAL_SERVER_ERROR` — Group membership could not be created.
 }

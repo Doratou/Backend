@@ -34,6 +34,7 @@ docs {
   - **Method** `PUT`
   - **Endpoint** `/api/v1/groups/:groupID/expenses/:expenseID`
   - **Auth** Bearer access token
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -257,6 +258,7 @@ docs {
   | 404 | `ATTACHMENT_NOT_FOUND` | `attachment not found` | A supplied receipt is missing or soft-deleted. |
   | 409 | `PREMIUM_EXPENSE_MANAGED` | `premium expenses are managed from group premium payments` | Use Group Premium to include new premium payments. The aggregate expense is updated through that flow. |
   | 409 | `EXPENSE_GROUP_INACTIVE` | `expenses cannot be changed while the group is inactive` | The group is SETTLING or CLOSED. Expense writes are frozen. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | `too many requests, please try again later` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
   | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | Database, transaction or token verification dependency failed. |
   | 503 | `STORAGE_UNAVAILABLE` | `storage service is temporarily unavailable` | Required attachment URL signing failed. |
 

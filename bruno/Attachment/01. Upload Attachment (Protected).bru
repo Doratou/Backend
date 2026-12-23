@@ -49,6 +49,7 @@ docs {
   **Method:** `POST`
   **Endpoint:** `/api/v1/attachments/upload`
   **Auth:** Required (Bearer Token)
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
   
   ## Description
   
@@ -108,6 +109,7 @@ docs {
   * `403 Forbidden` — Requester is not a member of the specified group
   * `413 Payload Too Large` — File size exceeds allowed limit for the specified type
   * `415 Unsupported Media Type` — MIME sniffing failed or invalid file format
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
 
   ## Group gallery rules
 

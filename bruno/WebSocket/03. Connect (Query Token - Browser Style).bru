@@ -30,6 +30,7 @@ docs {
   **Protocol:** `WebSocket` (`ws://` / `wss://`)
   **Endpoint:** `/api/v1/ws?token=<access_token>`
   **Auth:** Query Parameter `token` (Access Token)
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
   Primary browser-compatible handshake flow. Because browser WebSocket clients cannot attach custom `Authorization` headers during the upgrade handshake, pass the JWT access token via `?token=<access_token>`.
@@ -59,4 +60,5 @@ docs {
   * `401 TOKEN_INVALID` — Invalid token or refresh token used instead of access token
   * `401 TOKEN_REVOKED` — Token has been revoked
   * `403 Forbidden` — `Origin` host not allowed by `WS_ORIGIN_PATTERNS`
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
 }

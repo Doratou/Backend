@@ -20,6 +20,7 @@ docs {
   **Method:** `GET`
   **Endpoint:** `/api/v1/users/me/telegram`
   **Auth:** Required
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -48,5 +49,6 @@ docs {
 
   * `401 Unauthorized` — Missing or invalid token
   * `404 Not Found` — User not found
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
   * `500 Internal Server Error` — Failed to retrieve Telegram link status
 }

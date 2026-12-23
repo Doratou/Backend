@@ -24,6 +24,7 @@ docs {
   - **Method** `POST`
   - **Endpoint** `/api/v1/admin/users/:id/avatar`
   - **Auth** Bearer access token with system role `ADMIN`.
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -78,6 +79,7 @@ docs {
   | 400 | `INVALID_FILE_TYPE` | Content is not an image. |
   | 404 | `USER_NOT_FOUND` | No account matches the ID. |
   | 413 | `FILE_TOO_LARGE` | Image is larger than 5 MiB. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
   | 503 | `STORAGE_UNAVAILABLE` | Object storage could not save the image. |
 
   Example error envelope

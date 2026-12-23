@@ -26,6 +26,7 @@ docs {
   **Method:** `GET`
   **Endpoint:** `/api/v1/attachments/:id/download`
   **Auth:** Optional (`OptionalAuth` middleware). Public attachments require no auth; private attachments require Bearer token.
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
   
   ## Description
   
@@ -69,6 +70,7 @@ docs {
   | 400 | BAD_REQUEST | The attachment ID is invalid. |
   | 403 | ATTACHMENT_FORBIDDEN / GALLERY_FORBIDDEN | The requester has no access to the private file. A missing or invalid Bearer token is treated as an anonymous request. |
   | 404 | ATTACHMENT_NOT_FOUND | The attachment record is missing or deleted. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
   | 503 | STORAGE_UNAVAILABLE | The backend cannot open the stored file. |
 
   ## Group gallery rules

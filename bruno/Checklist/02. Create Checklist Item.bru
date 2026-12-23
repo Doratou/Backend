@@ -31,6 +31,7 @@ docs {
   - **Method** `POST`
   - **Endpoint** `/api/v1/groups/:groupID/checklist/items`
   - **Auth** Bearer access token
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -156,6 +157,7 @@ docs {
   | 404 | `USER_NOT_FOUND` | `user not found` | An active membership exists but its user is missing or soft-deleted. |
   | 404 | `GROUP_NOT_FOUND` | `group not found` | The group is missing or soft-deleted. |
   | 409 | `CHECKLIST_GROUP_INACTIVE` | `the checklist cannot be changed while the group is inactive` | The group is SETTLING or CLOSED. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | `too many requests, please try again later` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
   | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | The database, transaction or token blacklist lookup failed. |
 
   **Example 400**

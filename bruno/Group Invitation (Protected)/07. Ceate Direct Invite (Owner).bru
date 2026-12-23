@@ -33,6 +33,8 @@ docs {
   ## Method, Endpoint, and Auth
   
   `POST /api/v1/invites/direct` — Group owner; Bearer access token required.
+
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
   
   ## Description
   
@@ -79,5 +81,6 @@ docs {
   - `403 DIRECT_INVITE_FORBIDDEN` — Requester is not the group owner or has a role that cannot send direct invites.
   - `404 GROUP_NOT_FOUND` — Group does not exist or was deleted.
   - `409 GROUP_INACTIVE` — Direct invites require an `ACTIVE` group.
+  - `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
   - `500 INTERNAL_SERVER_ERROR` — The group could not be checked or the request could not be processed.
 }

@@ -26,6 +26,7 @@ docs {
   **Method:** `GET`
   **Endpoint:** `/api/v1/groups/{groupID}/draws`
   **Auth:** Bearer access token
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -151,6 +152,7 @@ docs {
   | 403 | `USER_INACTIVE` | `user account is deactivated` | The caller account is inactive. |
   | 404 | `GROUP_NOT_FOUND` | `group not found` | The group is missing or soft-deleted. |
   | 404 | `USER_NOT_FOUND` | `user not found` | The caller account is missing or soft-deleted. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | `too many requests, please try again later` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
   | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | Database, transaction, randomness or token-blacklist infrastructure fails. Internal details are not returned. |
 
   The error envelope contains success=false, code and error; internal causes are not exposed. Example:

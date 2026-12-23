@@ -30,6 +30,8 @@ docs {
   ## Method, Endpoint, and Auth
   
   `GET /api/v1/groups` — Bearer access token required.
+
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
   
   ## Description
   
@@ -92,5 +94,6 @@ docs {
   - `400 GROUP_INVALID_YEAR` — `year` is not a valid Jalali (`1300`–`1599`) or Gregorian (`1900`–`2200`) year.
   - `400 GROUP_INVALID_SORT_BY` — `sort_by` is not `NEWEST`, `OLDEST`, `TITLE_ASC`, `MOST_MEMBERS` or `ARCHIVED_AT`.
   - `401 MISSING_TOKEN` — Access token is missing or invalid.
+  - `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
   - `500 INTERNAL_SERVER_ERROR` — Groups could not be retrieved.
 }

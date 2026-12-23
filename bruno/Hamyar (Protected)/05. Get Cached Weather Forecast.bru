@@ -33,6 +33,8 @@ docs {
   ## Method, Endpoint, and Authentication
   
   `GET /api/v1/groups/{groupID}/hamyar/weather/cached?lat=<latitude>&lng=<longitude>&start_date=<YYYY-MM-DD>&end_date=<YYYY-MM-DD>` — requires a Bearer access token; requester must own the group. `groupID` is the positive integer ID of the group whose owner is making the request.
+
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
   
   Returns the cached weather forecast from Redis for the supplied WGS84 coordinates (rounded to 2 decimal places) and requested date range, if available. Unlike `GET /weather`, this endpoint **never** calls Open-Meteo on a cache miss; instead it immediately returns `404`.
   
@@ -55,5 +57,6 @@ docs {
   - `401` — access token is missing or invalid.
   - `403` — requester is not the owner of the specified group.
   - `404` — either the specified group does not exist, or no cached weather forecast exists for the requested coordinates and date range (`{"error": "cached weather forecast not found"}`).
+  - `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
   - `500` — unexpected server error.
 }

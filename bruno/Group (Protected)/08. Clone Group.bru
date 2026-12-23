@@ -32,6 +32,8 @@ docs {
 
   `POST /api/v1/groups/:groupID/clone` — Group owner or site admin; Bearer access token required.
 
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
+
   ## Description
 
   Creates an active copy of a SETTLING or CLOSED group and copies its active members.
@@ -88,4 +90,5 @@ docs {
   - `409 GROUP_MUST_BE_INACTIVE_TO_CLONE` — Source group is still active.
   - `409 FREE_GROUP_MEMBERSHIP_CAPACITY` — The requester or a copied member already belongs to 10 active free groups.
   - `409 GROUP_MEMBER_CAPACITY` — The copied memberships would exceed the new free group's limit of 100 active members.
+  - `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
 }

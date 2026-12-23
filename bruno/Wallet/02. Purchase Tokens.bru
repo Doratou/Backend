@@ -31,6 +31,7 @@ docs {
   - **Method** `POST`
   - **Endpoint** `/api/v1/wallet/purchases`
   - **Auth** Bearer access token
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -196,6 +197,7 @@ docs {
   | 404 | `USER_NOT_FOUND` | `user not found` | The caller's account is missing or soft-deleted. |
   | 409 | `WALLET_PRICE_CHANGED` | `purchase price changed; refresh wallet offers and confirm the new amount` | The expected amount differs from the current total for a new purchase. |
   | 409 | `WALLET_IDEMPOTENCY_CONFLICT` | `this idempotency key was already used for a different purchase` | The key already belongs to a purchase with a different package, quantity, or expected amount. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | `too many requests, please try again later` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
   | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | A database, transaction, random outcome generator, or token verification dependency failed, or the resulting balance is outside the supported range. |
   | 503 | `WALLET_PRICE_UNAVAILABLE` | `token pricing is temporarily unavailable` | The base price is missing, non-positive, or too large to price the full custom quantity range within signed 64-bit integers. |
 

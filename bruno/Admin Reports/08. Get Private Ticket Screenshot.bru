@@ -21,6 +21,7 @@ docs {
   - **Method** `GET`
   - **Endpoint** `/api/v1/reports/:id/screenshot`
   - **Access** Authenticated user
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -79,6 +80,7 @@ docs {
   | 404 | `REPORT_NOT_FOUND` | Report does not exist or is soft deleted. |
   | 403 | `USER_INACTIVE` | The account submitting or viewing its own reports is inactive. |
   | 404 | `REPORT_SCREENSHOT_NOT_FOUND` | The report has no screenshot. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
   | 500 | `INTERNAL_SERVER_ERROR` | Unexpected application or persistence failure. |
 
   Error responses use this envelope.
