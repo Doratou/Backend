@@ -75,15 +75,9 @@ func (r *rustFSRepository) StatObject(ctx context.Context, objectKey string) (*d
 
 // GetPresignedURL generates a temporary presigned GET URL.
 func (r *rustFSRepository) GetPresignedURL(ctx context.Context, objectKey string, expiry time.Duration) (string, error) {
-	presigned, err := r.client.PresignedGetObject(ctx, r.bucket, objectKey, expiry, url.Values{})
+	presigned, err := r.downloadClient.PresignedGetObject(ctx, r.bucket, objectKey, expiry, url.Values{})
 	if err != nil {
 		return "", fmt.Errorf("rustfs: presign GET %q: %w", objectKey, err)
-	}
-	if r.publicOrigin != nil {
-		// The storage ingress preserves the request path and restores the
-		// internal Host header used by RustFS to verify the signature.
-		presigned.Scheme = r.publicOrigin.Scheme
-		presigned.Host = r.publicOrigin.Host
 	}
 	return presigned.String(), nil
 }
