@@ -34,10 +34,12 @@ import (
 	"github.com/Doratou/Backend/internal/infrastructure/storage"
 	weatherInfra "github.com/Doratou/Backend/internal/infrastructure/weather"
 	wsInfra "github.com/Doratou/Backend/internal/infrastructure/websocket"
+	"github.com/Doratou/Backend/internal/presentation/api/middleware"
 	"github.com/Doratou/Backend/internal/presentation/api/v1/handler"
 	"github.com/Doratou/Backend/internal/presentation/api/v1/router"
 	"github.com/Doratou/Backend/pkg/captcha"
 	"github.com/Doratou/Backend/pkg/hasher"
+	"github.com/Doratou/Backend/pkg/pow"
 	mail "github.com/Doratou/Backend/pkg/wneessen-go-mail"
 )
 
@@ -495,6 +497,47 @@ func main() {
 		wsHandler = handler.NewWSHandler(wsRuntime.HTTPHandler(), wsRuntime.Monitor())
 	}
 
+	var routeLimiters router.RouteLimiters
+	if cfg.Environment.RateLimit.Enabled {
+		redisLimiter := middleware.NewRedisLimiter(redisCache)
+		var powLimiter *middleware.TwoLayerLimiter
+		powEnabled := cfg.Environment.PoW.Enabled && strings.TrimSpace(cfg.Environment.PoW.HMACSecret) != ""
+		if cfg.Environment.PoW.Enabled && !powEnabled {
+			log.Print("[RATE LIMITER NOTICE] POW_ENABLED is true but POW_HMAC_SECRET is empty; falling back to single-layer RedisLimiter for PoW tiers")
+		}
+		if powEnabled {
+			powBlockRepo := redisRepo.NewPoWBlockRepository(redisCache, cfg.Environment.PoW.BlockTTL)
+			powServer := pow.NewPOWServer(cfg.Environment.PoW.ChallengeTTL, cfg.Environment.PoW.HMACSecret)
+			powLimiter = middleware.NewTwoLayerLimiter(redisCache, powBlockRepo, powServer, middleware.TwoLayerLimiterConfig{
+				L1Limit:    cfg.Environment.PoW.L1Limit,
+				L2Limit:    cfg.Environment.PoW.L2Limit,
+				Difficulty: cfg.Environment.PoW.Difficulty,
+			})
+		}
+		rlCfg := cfg.Environment.RateLimit
+		routeLimiters = router.NewRouteLimiters(redisLimiter, powLimiter, router.RateLimitSettings{
+			Enabled:              rlCfg.Enabled,
+			PoWEnabled:           powEnabled,
+			GlobalPerMinute:      rlCfg.GlobalPerMinute,
+			OTPPerMinute:         rlCfg.OTPPerMinute,
+			AuthL1PerMinute:      rlCfg.AuthL1PerMinute,
+			AuthL2PerMinute:      rlCfg.AuthL2PerMinute,
+			CaptchaL1PerMinute:   rlCfg.CaptchaL1PerMinute,
+			CaptchaL2PerMinute:   rlCfg.CaptchaL2PerMinute,
+			LookupL1PerMinute:    rlCfg.LookupL1PerMinute,
+			LookupL2PerMinute:    rlCfg.LookupL2PerMinute,
+			AIPerMinute:          rlCfg.AIPerMinute,
+			WeatherPerMinute:     rlCfg.WeatherPerMinute,
+			UploadPerMinute:      rlCfg.UploadPerMinute,
+			DownloadPerMinute:    rlCfg.DownloadPerMinute,
+			SocialWritePerMinute: rlCfg.SocialWritePerMinute,
+			GroupWritePerMinute:  rlCfg.GroupWritePerMinute,
+			ReadPerMinute:        rlCfg.ReadPerMinute,
+			WSConnectPerMinute:   rlCfg.WSConnectPerMinute,
+			AdminPerMinute:       rlCfg.AdminPerMinute,
+		})
+	}
+
 	engine := router.New(router.Dependencies{
 		AuthHandler:                authHandler,
 		UserHandler:                userHandler,
@@ -525,6 +568,7 @@ func main() {
 		TokenMaker:                 jwtMaker,
 		TokenRepo:                  tokenRepo,
 		EmailFontFiles:             emailFontFiles,
+		RateLimiters:               routeLimiters,
 	})
 
 	// 9. HTTP Server Lifecycle & Graceful Shutdown
