@@ -55,3 +55,14 @@ func (h *notificationHandler) OnHamyarTripSuggestionReady(ctx context.Context, e
 		CompletedAt:  ev.OccurredAt(),
 	})
 }
+
+func (h *notificationHandler) OnUserAppReviewReminderDue(ctx context.Context, ev event.UserAppReviewReminderDue) error {
+	return h.notifSvc.DispatchToUser(ctx, ev.UserID, nil, nil, payload.NotificationEventUserAppReviewReminder, payload.UserAppReviewReminderData{
+		UserID:         strconv.FormatInt(ev.UserID, 10),
+		UserName:       ev.UserName,
+		RegisteredDays: ev.RegisteredDays,
+		RegisteredAt:   ev.RegisteredAt,
+		ReviewURL:      ev.ReviewURL,
+		SentAt:         ev.OccurredAt(),
+	})
+}

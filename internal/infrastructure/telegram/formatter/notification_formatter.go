@@ -16,31 +16,40 @@ import (
 
 // Options configures optional presentation details (such as web app deep links) for notification messages.
 type Options struct {
-	WebBaseURL string
-	Renderer   *templates.Renderer
+	WebBaseURL   string
+	AppReviewURL string
+	Renderer     *templates.Renderer
 }
 
 type notificationFormatter struct {
-	webBaseURL string
-	renderer   *templates.Renderer
+	webBaseURL   string
+	appReviewURL string
+	renderer     *templates.Renderer
+}
+
+func normalizeHTTPBaseURL(raw string) string {
+	trimmed := strings.TrimRight(strings.TrimSpace(raw), "/")
+	if trimmed == "" {
+		return ""
+	}
+	u, err := url.ParseRequestURI(trimmed)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return ""
+	}
+	return trimmed
 }
 
 // NewNotificationFormatter creates a TelegramNotificationFormatter that renders structured
 // NotificationEvents into escaped HTML Persian messages and optional inline action buttons.
 func NewNotificationFormatter(opts Options) adapter.TelegramNotificationFormatter {
-	base := strings.TrimRight(strings.TrimSpace(opts.WebBaseURL), "/")
-	if base != "" {
-		if u, err := url.ParseRequestURI(base); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			base = ""
-		}
-	}
 	renderer := opts.Renderer
 	if renderer == nil {
 		renderer = templates.MustNewRenderer()
 	}
 	return &notificationFormatter{
-		webBaseURL: base,
-		renderer:   renderer,
+		webBaseURL:   normalizeHTTPBaseURL(opts.WebBaseURL),
+		appReviewURL: normalizeHTTPBaseURL(opts.AppReviewURL),
+		renderer:     renderer,
 	}
 }
 
@@ -64,6 +73,8 @@ func (f *notificationFormatter) Format(event payload.NotificationEvent, data jso
 		text, markup, err = f.formatSettlementReminder(data, true)
 	case payload.NotificationEventSettlementReviewReminder:
 		text, markup, err = f.formatSettlementReminder(data, false)
+	case payload.NotificationEventSettlementDongReminder:
+		text, markup, err = f.formatSettlementDongReminder(data)
 	case payload.NotificationEventPollCreated:
 		text, markup, err = f.formatPollCreated(data)
 	case payload.NotificationEventPollClosed:
@@ -82,12 +93,16 @@ func (f *notificationFormatter) Format(event payload.NotificationEvent, data jso
 		text, markup, err = f.formatGroupMemberLeft(data)
 	case payload.NotificationEventGroupInviteReceived:
 		text, markup, err = f.formatGroupInviteReceived(data)
+	case payload.NotificationEventGroupPremiumExpiring:
+		text, markup, err = f.formatGroupPremiumExpiring(data)
 	case payload.NotificationEventTokenPriceUpdated:
 		text, markup, err = f.formatTokenPriceUpdated(data)
 	case payload.NotificationEventGroupAnnouncement:
 		text, markup, err = f.formatGroupAnnouncement(data)
 	case payload.NotificationEventHamyarTripSuggestionReady:
 		text, markup, err = f.formatHamyarTripSuggestionReady(data)
+	case payload.NotificationEventUserAppReviewReminder:
+		text, markup, err = f.formatUserAppReviewReminder(data)
 	default:
 		text, err = f.renderer.RenderNotification("fallback.html", struct{ Event string }{Event: string(event)})
 	}
@@ -378,6 +393,59 @@ func (f *notificationFormatter) formatHamyarTripSuggestionReady(raw json.RawMess
 		label = "تلاش مجدد در همیار"
 	}
 	return text, f.webLinkMarkup(label, fmt.Sprintf("/groups/%d/hamyar", d.GroupID)), nil
+}
+
+func (f *notificationFormatter) formatGroupPremiumExpiring(raw json.RawMessage) (string, models.ReplyMarkup, error) {
+	d, err := decodeEventData[payload.GroupPremiumExpiringData](raw)
+	if err != nil {
+		return "", nil, err
+	}
+	text, err := f.renderer.RenderNotification("group_premium_expiring.html", d)
+	if err != nil {
+		return "", nil, err
+	}
+	return text, f.webLinkMarkup("تمدید اشتراک ویژه", fmt.Sprintf("/groups/%d/plan", d.GroupID)), nil
+}
+
+func (f *notificationFormatter) formatUserAppReviewReminder(raw json.RawMessage) (string, models.ReplyMarkup, error) {
+	d, err := decodeEventData[payload.UserAppReviewReminderData](raw)
+	if err != nil {
+		return "", nil, err
+	}
+	text, err := f.renderer.RenderNotification("user_app_review_reminder.html", d)
+	if err != nil {
+		return "", nil, err
+	}
+	targetURL := normalizeHTTPBaseURL(d.ReviewURL)
+	if targetURL == "" {
+		targetURL = f.appReviewURL
+	}
+	var markup models.ReplyMarkup
+	if targetURL != "" {
+		markup = &models.InlineKeyboardMarkup{
+			InlineKeyboard: [][]models.InlineKeyboardButton{
+				{
+					{
+						Text: "⭐ ثبت نظر و حمایت از دوراتو",
+						URL:  targetURL,
+					},
+				},
+			},
+		}
+	}
+	return text, markup, nil
+}
+
+func (f *notificationFormatter) formatSettlementDongReminder(raw json.RawMessage) (string, models.ReplyMarkup, error) {
+	d, err := decodeEventData[payload.SettlementDongReminderData](raw)
+	if err != nil {
+		return "", nil, err
+	}
+	text, err := f.renderer.RenderNotification("settlement_dong_reminder.html", d)
+	if err != nil {
+		return "", nil, err
+	}
+	return text, f.webLinkMarkup("پرداخت و ثبت تسویه", fmt.Sprintf("/groups/%d/settlements", d.GroupID)), nil
 }
 
 func (f *notificationFormatter) webLinkMarkup(label, relativePath string) models.ReplyMarkup {

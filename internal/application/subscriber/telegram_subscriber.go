@@ -15,11 +15,14 @@ import (
 //   - friend_request.responded (FriendRequestResponded)
 //   - group.invite_received (GroupInviteSent)
 //   - group.announcement (GroupAnnouncementCreated)
+//   - group.premium_expiring (GroupPremiumExpiring)
 //   - settlement.paid (SettlementCreated)
 //   - settlement.debt_reminder (SettlementDebtReminderDue)
 //   - settlement.review_reminder (SettlementReviewReminderDue)
+//   - settlement.dong_reminder (SettlementDongReminderDue)
 //   - poll.created (PollCreated)
 //   - admin_report.answered (AdminReportReviewed)
+//   - user.app_review_reminder (UserAppReviewReminderDue)
 func RegisterTelegramSubscribers(
 	sub event.Subscriber,
 	tgSvc adapter.TelegramNotificationPublisher,
@@ -41,11 +44,14 @@ func RegisterTelegramSubscribers(
 		batch.add(event.Subscribe(sub, h.OnFriendRequestResponded)),
 		batch.add(event.Subscribe(sub, h.OnGroupInviteSent)),
 		batch.add(event.Subscribe(sub, h.OnGroupAnnouncementCreated)),
+		batch.add(event.Subscribe(sub, h.OnGroupPremiumExpiring)),
 		batch.add(event.Subscribe(sub, h.OnSettlementCreated)),
 		batch.add(event.Subscribe(sub, h.OnSettlementDebtReminderDue)),
 		batch.add(event.Subscribe(sub, h.OnSettlementReviewReminderDue)),
+		batch.add(event.Subscribe(sub, h.OnSettlementDongReminderDue)),
 		batch.add(event.Subscribe(sub, h.OnPollCreated)),
 		batch.add(event.Subscribe(sub, h.OnAdminReportReviewed)),
+		batch.add(event.Subscribe(sub, h.OnUserAppReviewReminderDue)),
 	}
 	for _, err := range steps {
 		if err != nil {

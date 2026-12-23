@@ -20,7 +20,10 @@ func mustJSON(t *testing.T, v any) json.RawMessage {
 }
 
 func TestNotificationFormatter_AllSupportedEvents(t *testing.T) {
-	f := NewNotificationFormatter(Options{WebBaseURL: "https://app.doratou.ir/"})
+	f := NewNotificationFormatter(Options{
+		WebBaseURL:   "https://app.doratou.ir/",
+		AppReviewURL: "https://www.varzesh3.com",
+	})
 	now := time.Now().UTC()
 	errMsg := "timeout"
 
@@ -158,6 +161,27 @@ func TestNotificationFormatter_AllSupportedEvents(t *testing.T) {
 			event:        payload.NotificationEventHamyarTripSuggestionReady,
 			data:         payload.HamyarTripSuggestionReadyData{SuggestionID: 7, GroupID: 4, CityName: "رامسر", Status: "FAILED", ErrorMessage: &errMsg},
 			wantContains: []string{"خطا در پیشنهاد سفر همیار", "timeout"},
+			wantButton:   true,
+		},
+		{
+			name:         "group.premium_expiring",
+			event:        payload.NotificationEventGroupPremiumExpiring,
+			data:         payload.GroupPremiumExpiringData{GroupID: 4, GroupName: "شمال", RemainingHours: 36, RemainingDays: 2, TotalDays: 10},
+			wantContains: []string{"پایان اشتراک ویژه اکیپ", "شمال", "2 روز"},
+			wantButton:   true,
+		},
+		{
+			name:         "user.app_review_reminder",
+			event:        payload.NotificationEventUserAppReviewReminder,
+			data:         payload.UserAppReviewReminderData{UserID: "12", UserName: "Ali", RegisteredDays: 31, ReviewURL: "https://www.varzesh3.com"},
+			wantContains: []string{"یک ماه همراهی با دوراتو", "Ali", "31 روز"},
+			wantButton:   true,
+		},
+		{
+			name:         "settlement.dong_reminder",
+			event:        payload.NotificationEventSettlementDongReminder,
+			data:         payload.SettlementDongReminderData{GroupID: 4, GroupName: "شمال", CreditorName: "Sara", AmountToman: 95000, ReminderCount: 1},
+			wantContains: []string{"یادآوری دنگ پرداخت‌نشده", "شمال", "Sara", "95,000 تومان"},
 			wantButton:   true,
 		},
 	}

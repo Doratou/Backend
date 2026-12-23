@@ -85,3 +85,31 @@ func (h *notificationHandler) OnGroupAnnouncementCreated(ctx context.Context, ev
 		h.resolver.resolveGroupAnnouncementData(ctx, ev),
 	)
 }
+
+func (h *notificationHandler) OnGroupPremiumExpiring(ctx context.Context, ev event.GroupPremiumExpiring) error {
+	if len(ev.RecipientUserIDs) == 0 {
+		return nil
+	}
+	groupTitle := ev.GroupTitle
+	if groupTitle == "" {
+		groupTitle = h.resolver.resolveGroupTitle(ctx, ev.GroupID)
+	}
+	return h.notifSvc.DispatchToGroup(
+		ctx,
+		ev.GroupID,
+		nil,
+		ev.RecipientUserIDs,
+		payload.NotificationEventGroupPremiumExpiring,
+		payload.GroupPremiumExpiringData{
+			GroupID:          ev.GroupID,
+			GroupName:        groupTitle,
+			OwnerID:          strconv.FormatInt(ev.OwnerUserID, 10),
+			PremiumStartedAt: ev.PremiumStartedAt,
+			PremiumUntil:     ev.PremiumUntil,
+			RemainingHours:   ev.RemainingHours,
+			RemainingDays:    ev.RemainingDays,
+			TotalDays:        ev.TotalDays,
+			DetectedAt:       ev.OccurredAt(),
+		},
+	)
+}
