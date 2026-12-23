@@ -25,7 +25,7 @@ docs {
 
   ## Description
 
-  Inspect gallery albums and media with signed originals and previews. Each photo or video may be removed in ACTIVE if inappropriate. Album creation/edit/deletion and media creation/edit are disabled in this moderation panel. Archived and settling media are read-only. Signed URL download_path is an absolute URL in admin mode, so download directly from it. Refresh media metadata to renew expired URLs.
+  Inspect a group's gallery with signed originals and previews. In an ACTIVE group, an admin can delete an album or individual media. Creation and editing are reserved for the member routes. SETTLING and CLOSED galleries are read-only. Open the returned absolute URL directly and refresh media metadata when the link expires.
 
   Every path is explicitly authorized for the administrator. The caller retains their own identity and is not added as a group member. Group-scoped resources must belong to the requested group. Reads remain available in ACTIVE, SETTLING and CLOSED; mutations of group content require ACTIVE and an unexpired premium period.
 
@@ -92,7 +92,7 @@ docs {
       "url_expires_in_seconds": 900,
       "can_add_media": false,
       "can_edit": false,
-      "can_delete": false,
+      "can_delete": true,
       "is_frozen": false,
       "created_at": "2026-12-12T09:00:00Z",
       "updated_at": "2026-12-12T10:00:00Z"

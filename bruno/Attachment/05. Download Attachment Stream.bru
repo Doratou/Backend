@@ -17,7 +17,7 @@ headers {
 docs {
   ## Settlement receipt access
 
-  SETTLEMENT_RECEIPT is always private. Unbound files are uploader-only. Bound PENDING/CANCELED files are visible only to the active sender/recipient; SUCCESS/REJECT files are visible to all active group members. Former/inactive members have no access. This applies to metadata, streams, batch URLs, ZIP and group lists. No owner/admin override. Direct deletion of any bound payment receipt returns 409 SETTLEMENT_RECEIPT_LOCKED; delete its PENDING payment first. No receipt edits are supported.
+  SETTLEMENT_RECEIPT is always private. Unbound files are uploader-only. Bound PENDING/CANCELED files are visible only to the active sender/recipient; SUCCESS/REJECT files are visible to all active group members. Former/inactive members have no access. These are the member permissions for metadata, streams, batch URLs, ZIP and group lists. Direct deletion of any bound payment receipt returns 409 SETTLEMENT_RECEIPT_LOCKED; delete its PENDING payment first. No receipt edits are supported.
 
   Upload/confirm omit settlement_id and expense_id; link uploaded IDs through Create Settlement. SETTLING groups allow settlement receipt uploads; CLOSED does not. Presigned confirmation validates actual MIME and size, then creates a separate server-controlled object. Never re-confirm an already registered receipt key. See the Settlements folder for the complete workflow and errors.
 
@@ -29,11 +29,15 @@ docs {
   
   ## Description
   
-  Streams the binary file contents directly through the backend server from storage. Supports range requests and sets appropriate `Content-Disposition` and `Content-Type` headers.
+  Streams the binary file contents through the backend and sets `Content-Disposition` and `Content-Type` headers.
   
-  EXPENSE_RECEIPT is never publicly readable through these APIs. An unbound receipt is accessible only to its uploader. A linked receipt requires an ACTIVE account and ACTIVE membership with left_at=null in the expense group, including when the uploader is requesting it; former members lose access. `SETTLING` and `CLOSED` groups still allow receipt reads. Site ADMIN alone grants no bypass. Signed URLs already issued remain usable until expiry.
+  EXPENSE_RECEIPT is never publicly readable through these APIs. An unbound receipt is accessible only to its uploader. A linked receipt requires an ACTIVE account and ACTIVE membership with left_at=null in the expense group, including when the uploader is requesting it; former members lose access. `SETTLING` and `CLOSED` groups still allow receipt reads. Signed URLs already issued remain usable until expiry.
+
+  A valid Bearer token for an active site ADMIN grants this download endpoint access to current group covers, published gallery files and previews, and receipts linked to existing expenses or settlements, including pending and canceled settlements. Unlinked uploads and unrelated private files still follow the normal access rules.
 
   ## Request
+
+  In Bruno, select Local and set `attachmentId` to the file's attachment ID. For an admin download, sign in as an admin and enable the Authorization header in this request. The gallery response also includes a signed URL for direct browser access.
   
   ### Path Parameters
   
@@ -58,12 +62,16 @@ docs {
 
   ## Errors
 
-  * `400 Bad Request` — Invalid attachment ID format
-  * `401 Unauthorized` — Authentication required for private attachment
-  * `403 Forbidden` — Access denied to private attachment
-  * `404 Not Found` — Attachment or physical object not found in storage
+  Error responses contain `success: false`, `code` and `error`.
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 400 | BAD_REQUEST | The attachment ID is invalid. |
+  | 403 | ATTACHMENT_FORBIDDEN / GALLERY_FORBIDDEN | The requester has no access to the private file. A missing or invalid Bearer token is treated as an anonymous request. |
+  | 404 | ATTACHMENT_NOT_FOUND | The attachment record is missing or deleted. |
+  | 503 | STORAGE_UNAVAILABLE | The backend cannot open the stored file. |
 
   ## Group gallery rules
 
-  GALLERY_IMAGE uploads accept JPEG/PNG/WebP up to 10 MiB (10,485,760 bytes); GALLERY_VIDEO accepts MP4 up to 50 MiB (52,428,800 bytes). group_id and active membership are required. Gallery files are always private, even if is_public=true is requested. Unpublished uploads are uploader-only. Publish through Gallery / Add Gallery Media; only the album creator/current group owner can modify or delete published content. Use gallery deletion endpoints: direct attachment deletion of bound originals/previews/posters returns 409 GALLERY_USE_MEDIA_ENDPOINT. SETTLING/CLOSED galleries allow viewing/download only for current active members. Generated previews/posters also consume shared group storage; gallery deletion releases quota transactionally and retries physical file removal. See the Gallery folder for the full flow.
+  GALLERY_IMAGE uploads accept JPEG/PNG/WebP up to 10 MiB (10,485,760 bytes); GALLERY_VIDEO accepts MP4 up to 50 MiB (52,428,800 bytes). group_id and active membership are required. Gallery files are always private, even if is_public=true is requested. Unpublished uploads are uploader-only. Publish through Gallery / Add Gallery Media; only the album creator/current group owner can modify or delete published content. Use gallery deletion endpoints: direct attachment deletion of bound originals/previews/posters returns 409 GALLERY_USE_MEDIA_ENDPOINT. SETTLING/CLOSED galleries are read-only. Current active members and authenticated site admins with the permissions above can download published files. Generated previews/posters also consume shared group storage; gallery deletion releases quota transactionally and retries physical file removal. See the Gallery folder for the full flow.
 }

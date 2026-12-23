@@ -14,6 +14,7 @@ import (
 	"log"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -854,13 +855,13 @@ func (s *attachmentService) removeStoredAttachments(ctx context.Context, attachm
 }
 
 // DownloadStream streams the object from storage for direct HTTP proxy download, checking access rights for private files.
-func (s *attachmentService) DownloadStream(ctx context.Context, id int64, requestingUserID *int64) (io.ReadCloser, *dto.FileStreamMeta, error) {
+func (s *attachmentService) DownloadStream(ctx context.Context, id int64, requestingUserID *int64, role enum.UserRole) (io.ReadCloser, *dto.FileStreamMeta, error) {
 	attachment, err := s.attachmentRepo.FindByID(ctx, id)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	if err := s.validateAttachmentAccess(ctx, attachment, requestingUserID); err != nil {
+	if err := s.validateDownloadAccess(ctx, attachment, requestingUserID, role); err != nil {
 		return nil, nil, err
 	}
 
@@ -891,6 +892,17 @@ func (s *attachmentService) DownloadStream(ctx context.Context, id int64, reques
 	}
 
 	return rc, meta, nil
+}
+
+func (s *attachmentService) validateDownloadAccess(ctx context.Context, attachment *entity.Attachment, userID *int64, role enum.UserRole) error {
+	if userID != nil && role == enum.UserRoleAdmin && (attachment.Type == enum.AttachmentTypeGroupCover ||
+		isReceipt(attachment.Type) || isGalleryAttachment(attachment.Type)) {
+		allowed, err := s.attachmentRepo.CanAdminDownloadGroupAttachment(ctx, *userID, attachment.ID)
+		if err != nil || allowed {
+			return err
+		}
+	}
+	return s.validateAttachmentAccess(ctx, attachment, userID)
 }
 
 // --- Internal Helper Functions ---
@@ -976,9 +988,9 @@ func (s *attachmentService) generateObjectKey(userID int64, attType enum.Attachm
 }
 
 func (s *attachmentService) buildAccessURL(ctx context.Context, objectKey string, isPublic bool) (string, error) {
-	if isPublic {
-		prefix := strings.TrimRight(s.cfg.PublicURLPrefix, "/")
-		return fmt.Sprintf("%s/%s", prefix, objectKey), nil
+	if isPublic && s.cfg.PublicURLPrefix != "" {
+		path := &url.URL{Path: "/" + objectKey}
+		return strings.TrimRight(s.cfg.PublicURLPrefix, "/") + path.EscapedPath(), nil
 	}
 	return s.storageRepo.GetPresignedURL(ctx, objectKey, s.cfg.DefaultPresignedTTL)
 }

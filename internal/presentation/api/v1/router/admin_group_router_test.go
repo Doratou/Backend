@@ -47,8 +47,8 @@ func TestAdminGroupRoutesRequireAdminAndRestrictOperations(t *testing.T) {
 			}
 		}
 	}
-	if count != 31 {
-		t.Fatalf("expected 31 admin group routes, got %d", count)
+	if count != 32 {
+		t.Fatalf("expected 32 admin group routes, got %d", count)
 	}
 	// The admin-mode URL space contains only the approved operations.
 	for _, op := range []struct{ method, path string }{
@@ -58,7 +58,7 @@ func TestAdminGroupRoutesRequireAdminAndRestrictOperations(t *testing.T) {
 		{"POST", "/draws/1/run"}, {"PATCH", "/draws/1"}, {"POST", "/draws"},
 		{"PUT", "/checklist/items/1/completion"}, {"PATCH", "/checklist/items/1/claim"}, {"POST", "/checklist/items"},
 		{"POST", "/premium/purchases"}, {"POST", "/premium/quote"}, {"POST", "/hamyar"},
-		{"DELETE", ""}, {"POST", "/transfer-ownership"}, {"POST", "/gallery/albums"}, {"DELETE", "/gallery/albums/1"},
+		{"DELETE", ""}, {"POST", "/transfer-ownership"}, {"POST", "/gallery/albums"},
 	} {
 		req := httptest.NewRequest(op.method, "/api/v1/admin/groups/1"+op.path, nil)
 		req.Header.Set("X-Test-Role", "ADMIN")

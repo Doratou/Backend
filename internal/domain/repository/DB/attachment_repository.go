@@ -43,6 +43,7 @@ type AttachmentRepository interface {
 	// FindByIDs retrieves multiple attachments by primary keys.
 	FindByIDs(ctx context.Context, ids []int64) ([]*entity.Attachment, error)
 	FindAccessibleByIDs(ctx context.Context, userID int64, ids []int64) ([]*entity.Attachment, error)
+	CanAdminDownloadGroupAttachment(ctx context.Context, adminID, attachmentID int64) (bool, error)
 
 	// FindByObjectKey retrieves an attachment by its object storage key.
 	FindByObjectKey(ctx context.Context, objectKey string) (*entity.Attachment, error)

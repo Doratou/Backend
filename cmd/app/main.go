@@ -103,6 +103,7 @@ func main() {
 		UseSSL:          rustfsEnv.UseSSL,
 		Region:          rustfsEnv.Region,
 		MaxConcurrency:  rustfsEnv.MaxConcurrency,
+		PublicURLPrefix: rustfsEnv.PublicURLPrefix,
 	}
 	rustfsConnCtx, cancelRustFS := context.WithTimeout(context.Background(), 10*time.Second)
 	rustfsStorage, err := storage.NewRustFSRepository(rustfsConnCtx, rustfsCfg)

@@ -68,6 +68,7 @@ func registerAdminGroupRoutes(v1 *gin.RouterGroup, d Dependencies, auth gin.Hand
 	if h := d.GalleryHandler; h != nil {
 		groups.GET("/gallery/albums", read, h.ListAlbums)
 		groups.GET("/gallery/albums/:albumID", read, h.GetAlbum)
+		groups.DELETE("/gallery/albums/:albumID", adminGroupScope(groupadmin.DeleteGalleryAlbum), h.DeleteAlbum)
 		groups.GET("/gallery/albums/:albumID/media", read, h.ListMedia)
 		groups.GET("/gallery/albums/:albumID/media/:mediaID", read, h.GetMedia)
 		groups.DELETE("/gallery/albums/:albumID/media/:mediaID", adminGroupScope(groupadmin.DeleteGalleryMedia), h.DeleteMedia)
