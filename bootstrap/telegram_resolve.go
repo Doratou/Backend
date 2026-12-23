@@ -30,6 +30,7 @@ type ResolvedTelegram struct {
 	SupportUsername    string
 	SupportEmail       string
 	MaramURL           string
+	AppReviewURL       string
 	WebBaseURL         string
 
 	WorkerConcurrency int
@@ -78,6 +79,10 @@ func (c *Config) ResolveTelegram() (ResolvedTelegram, error) {
 	supportUsername := strings.TrimSpace(env.SupportUsername)
 	supportEmail := strings.TrimSpace(env.SupportEmail)
 	maramURL := strings.TrimSpace(env.MaramURL)
+	appReviewURL := strings.TrimSpace(env.AppReviewURL)
+	if appReviewURL == "" {
+		appReviewURL = maramURL
+	}
 	webBaseURL := strings.TrimRight(strings.TrimSpace(env.WebBaseURL), "/")
 
 	if enabled {
@@ -91,6 +96,9 @@ func (c *Config) ResolveTelegram() (ResolvedTelegram, error) {
 			return ResolvedTelegram{}, fmt.Errorf("TELEGRAM_SUPPORT_EMAIL is required when TELEGRAM_ENABLED is true")
 		}
 		if err := validateHTTPURL("TELEGRAM_MARAM_URL", maramURL); err != nil {
+			return ResolvedTelegram{}, err
+		}
+		if err := validateHTTPURL("TELEGRAM_APP_REVIEW_URL", appReviewURL); err != nil {
 			return ResolvedTelegram{}, err
 		}
 		if err := validateHTTPURL("TELEGRAM_WEB_BASE_URL", webBaseURL); err != nil {
@@ -128,6 +136,7 @@ func (c *Config) ResolveTelegram() (ResolvedTelegram, error) {
 		SupportUsername:    supportUsername,
 		SupportEmail:       supportEmail,
 		MaramURL:           maramURL,
+		AppReviewURL:       appReviewURL,
 		WebBaseURL:         webBaseURL,
 		WorkerConcurrency:  pickPositive(wEnv.TelegramConcurrency, pickPositive(def.DefaultWorkerConcurrency, 2)),
 		WorkerPrefetch:     pickPositive(wEnv.TelegramPrefetch, pickPositive(def.DefaultWorkerPrefetch, 10)),

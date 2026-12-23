@@ -35,8 +35,19 @@ type Environment struct {
 	Notification NotificationConfig `mapstructure:",squash"`
 	WS           WSConfig           `mapstructure:",squash"`
 	Wallet       WalletConfig       `mapstructure:",squash"`
-	EventBus     EventBusConfig     `mapstructure:",squash"`
-	Telegram     TelegramConfig     `mapstructure:",squash"`
+	EventBus     EventBusConfig         `mapstructure:",squash"`
+	Telegram     TelegramConfig         `mapstructure:",squash"`
+	Cron         CronNotificationConfig `mapstructure:",squash"`
+}
+
+type CronNotificationConfig struct {
+	PremiumExpiringInterval   time.Duration `mapstructure:"CRON_PREMIUM_EXPIRING_INTERVAL"`
+	PremiumExpiringRatioPct   int           `mapstructure:"CRON_PREMIUM_EXPIRING_RATIO_PERCENT"`
+	AppReviewInterval         time.Duration `mapstructure:"CRON_APP_REVIEW_INTERVAL"`
+	AppReviewMinAge           time.Duration `mapstructure:"CRON_APP_REVIEW_MIN_AGE"`
+	DongReminderInterval      time.Duration `mapstructure:"CRON_DONG_REMINDER_INTERVAL"`
+	DongReminderGrace         time.Duration `mapstructure:"CRON_DONG_REMINDER_GRACE"`
+	DongReminderMinAmountToman int64        `mapstructure:"CRON_DONG_REMINDER_MIN_AMOUNT_TOMAN"`
 }
 
 type EventBusConfig struct {
@@ -63,6 +74,7 @@ type TelegramConfig struct {
 	SupportUsername    string        `mapstructure:"TELEGRAM_SUPPORT_USERNAME"`
 	SupportEmail       string        `mapstructure:"TELEGRAM_SUPPORT_EMAIL"`
 	MaramURL           string        `mapstructure:"TELEGRAM_MARAM_URL"`
+	AppReviewURL       string        `mapstructure:"TELEGRAM_APP_REVIEW_URL"`
 	WebBaseURL         string        `mapstructure:"TELEGRAM_WEB_BASE_URL"`
 }
 
@@ -318,6 +330,13 @@ func NewEnvironment() (*Environment, error) {
 	v.SetDefault("TELEGRAM_WORKER_PREFETCH", 10)
 	v.SetDefault("TELEGRAM_WORKER_MAX_RETRIES", 3)
 	v.SetDefault("TELEGRAM_WORKER_RETRY_DELAY", 10*time.Second)
+	v.SetDefault("CRON_PREMIUM_EXPIRING_INTERVAL", 15*time.Minute)
+	v.SetDefault("CRON_PREMIUM_EXPIRING_RATIO_PERCENT", 20)
+	v.SetDefault("CRON_APP_REVIEW_INTERVAL", 1*time.Hour)
+	v.SetDefault("CRON_APP_REVIEW_MIN_AGE", 720*time.Hour)
+	v.SetDefault("CRON_DONG_REMINDER_INTERVAL", 15*time.Minute)
+	v.SetDefault("CRON_DONG_REMINDER_GRACE", 72*time.Hour)
+	v.SetDefault("CRON_DONG_REMINDER_MIN_AMOUNT_TOMAN", 1000)
 
 	for _, key := range EnvKeys {
 		if err := v.BindEnv(key); err != nil {
@@ -339,6 +358,9 @@ func NewEnvironment() (*Environment, error) {
 	}
 	if environment.SMS.RequestTimeout <= 0 {
 		return nil, fmt.Errorf("FERZZ_REQUEST_TIMEOUT must be positive")
+	}
+	if environment.Cron.PremiumExpiringRatioPct <= 0 || environment.Cron.PremiumExpiringRatioPct >= 100 {
+		return nil, fmt.Errorf("CRON_PREMIUM_EXPIRING_RATIO_PERCENT must be between 1 and 99")
 	}
 
 	return &environment, nil
