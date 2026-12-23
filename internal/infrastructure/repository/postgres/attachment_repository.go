@@ -117,6 +117,32 @@ const galleryAttachmentVisibility = `EXISTS (SELECT 1 FROM users gallery_caller 
  OR EXISTS (SELECT 1 FROM gallery_media gm JOIN gallery_albums ga ON ga.id=gm.album_id AND ga.deleted_at IS NULL
  WHERE (gm.attachment_id=attachments.id OR gm.preview_attachment_id=attachments.id) AND gm.deleted_at IS NULL AND ga.group_id=attachments.group_id))`
 
+// All group media grants require an existing group and a current resource association.
+const adminGroupAttachmentCondition = `(
+	(attachments.type = 'GROUP_COVER' AND g.cover_attachment_id = attachments.id)
+	OR (attachments.group_id = g.id AND (
+		(attachments.type = 'EXPENSE_RECEIPT' AND EXISTS (
+			SELECT 1 FROM expenses e WHERE e.id = attachments.expense_id AND e.group_id = g.id AND e.deleted_at IS NULL))
+		OR (attachments.type = 'SETTLEMENT_RECEIPT' AND EXISTS (
+			SELECT 1 FROM settlements s WHERE s.id = attachments.settlement_id AND s.group_id = g.id AND s.deleted_at IS NULL))
+		OR (attachments.type IN ('GALLERY_IMAGE', 'GALLERY_VIDEO') AND EXISTS (
+			SELECT 1 FROM gallery_media gm
+			JOIN gallery_albums ga ON ga.id = gm.album_id AND ga.group_id = g.id AND ga.deleted_at IS NULL
+			WHERE gm.group_id = g.id AND gm.deleted_at IS NULL
+			AND (gm.attachment_id = attachments.id OR gm.preview_attachment_id = attachments.id)))
+	))
+)`
+
+func (r *attachmentRepository) CanAdminDownloadGroupAttachment(ctx context.Context, adminID, attachmentID int64) (bool, error) {
+	var count int64
+	err := r.getDB(ctx).Model(&entity.Attachment{}).Where("attachments.id = ?", attachmentID).
+		Where(`EXISTS (SELECT 1 FROM users u WHERE u.id = ?
+			AND u.system_role = 'ADMIN' AND u.status = 'ACTIVE' AND u.deleted_at IS NULL)`, adminID).
+		Where("EXISTS (SELECT 1 FROM groups g WHERE g.deleted_at IS NULL AND " + adminGroupAttachmentCondition + ")").
+		Count(&count).Error
+	return count > 0, settlementPersistenceError(err)
+}
+
 func (r *attachmentRepository) FindAccessibleByIDs(ctx context.Context, userID int64, ids []int64) ([]*entity.Attachment, error) {
 	attachments := make([]*entity.Attachment, 0)
 	if len(ids) == 0 {
@@ -128,7 +154,11 @@ func (r *attachmentRepository) FindAccessibleByIDs(ctx context.Context, userID i
 		return attachments, settlementPersistenceError(err)
 	}
 	if groupID := groupadmin.Group(ctx, userID, groupadmin.Read); groupID > 0 {
-		err := db.Where("(attachments.type = 'PROFILE_IMAGE' AND (attachments.is_public OR attachments.uploaded_by_user_id = ? OR EXISTS (SELECT 1 FROM group_members m JOIN users u ON u.id=m.user_id AND u.deleted_at IS NULL WHERE m.group_id= ? AND u.avatar_attachment_id=attachments.id))) OR (attachments.group_id = ? AND ((attachments.type='GROUP_COVER') OR (attachments.type='EXPENSE_RECEIPT' AND EXISTS (SELECT 1 FROM expenses e WHERE e.id=attachments.expense_id AND e.group_id=attachments.group_id AND e.deleted_at IS NULL)) OR (attachments.type='SETTLEMENT_RECEIPT' AND EXISTS (SELECT 1 FROM settlements s WHERE s.id=attachments.settlement_id AND s.group_id=attachments.group_id AND s.deleted_at IS NULL))))", userID, groupID, groupID).Find(&attachments).Error
+		err := db.Where(`(attachments.type = 'PROFILE_IMAGE' AND (attachments.is_public OR attachments.uploaded_by_user_id = ?
+			OR EXISTS (SELECT 1 FROM group_members m JOIN users u ON u.id = m.user_id AND u.deleted_at IS NULL
+				WHERE m.group_id = ? AND u.avatar_attachment_id = attachments.id)))
+			OR EXISTS (SELECT 1 FROM groups g WHERE g.id = ? AND g.deleted_at IS NULL AND `+adminGroupAttachmentCondition+")",
+			userID, groupID, groupID).Find(&attachments).Error
 		return attachments, settlementPersistenceError(err)
 	}
 	err := db.Where(`((attachments.type = 'EXPENSE_RECEIPT' AND (`+expenseReceiptVisibility+`))

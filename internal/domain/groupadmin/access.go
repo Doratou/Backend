@@ -15,6 +15,7 @@ const (
 	Cover
 	ManageGroup
 	ListGroups
+	DeleteGalleryAlbum
 )
 
 type grant struct {

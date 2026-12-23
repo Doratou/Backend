@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"image"
 	"image/png"
+	"io"
 	"mime/multipart"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
@@ -30,7 +32,11 @@ func TestAdminGroupManagementIntegration(t *testing.T) {
 	expenseRepo, settlementRepo := pg.NewExpenseRepository(d), pg.NewSettlementRepository(d)
 	ledger, plans := pg.NewFinancialReportRepository(d), pg.NewGroupPlanRepository(d)
 	files := &galleryTestStorage{data: map[string][]byte{}}
-	urls := &attachmentService{attachmentRepo: attachments, storageRepo: files, cfg: AttachmentServiceConfig{DefaultPresignedTTL: 15 * time.Minute}}
+	galleryRepo := pg.NewGalleryRepository(d)
+	urls := &attachmentService{
+		attachmentRepo: attachments, groupRepo: groups, expenseRepo: expenseRepo, settlementRepo: settlementRepo, userRepo: users, storageRepo: files,
+		cfg: AttachmentServiceConfig{PublicURLPrefix: "https://gallery.invalid", DefaultPresignedTTL: 15 * time.Minute, GalleryPolicy: NewGalleryAttachmentPolicy(galleryRepo)},
+	}
 	planService := NewGroupPlanService(plans, groups, users, nil, nil, nil, expenseRepo, ledger, trx, nil)
 	groupService := NewGroupService(groups, attachments, urls, planService, nil, nil)
 	polls := NewPollService(pg.NewPollRepository(d), users, trx, nil)
@@ -39,7 +45,7 @@ func TestAdminGroupManagementIntegration(t *testing.T) {
 	expenses := NewExpenseService(expenseRepo, users, trx, urls)
 	payments := NewSettlementService(settlementRepo, ledger, users, trx, urls, planService, nil, nil)
 	reports := NewFinancialReportService(ledger, users, read, urls, plans, nil)
-	gallery := NewGalleryService(pg.NewGalleryRepository(d), plans, trx, read, files, urls, nil, bootstrap.NewConstant())
+	gallery := NewGalleryService(galleryRepo, plans, trx, read, files, urls, nil, bootstrap.NewConstant())
 	must := func(err error) {
 		t.Helper()
 		if err != nil {
@@ -53,6 +59,18 @@ func TestAdminGroupManagementIntegration(t *testing.T) {
 	for _, u := range []*entity.User{&owner, &person, &observer, &admin} {
 		must(users.Create(ctx, u))
 	}
+	avatarKey := "profile/owner.png"
+	avatar := entity.Attachment{UploadedByUserID: &owner.ID, Type: enum.AttachmentTypeProfileImage, ObjectKey: &avatarKey, IsPublic: true}
+	must(db.Create(&avatar).Error)
+	must(db.Model(&owner).Update("avatar_attachment_id", avatar.ID).Error)
+	adminUsers := &userService{userRepo: users, attachmentService: urls}
+	userView, err := adminUsers.AdminGetUserByID(ctx, admin.ID, owner.ID)
+	must(err)
+	if userView.AvatarURL == nil || *userView.AvatarURL != "https://gallery.invalid/profile/owner.png?signed=test" ||
+		userView.AvatarAttachmentID == nil || *userView.AvatarAttachmentID != avatar.ID {
+		t.Fatalf("admin user avatar did not use the public URL and existing attachment ID: %+v", userView)
+	}
+
 	g := entity.Group{Title: "Moderation integration group", CreatedByUserID: owner.ID}
 	must(groups.CreateWithOwner(ctx, &g))
 	member := entity.GroupMember{GroupID: g.ID, UserID: person.ID, Status: enum.GroupMemberStatusActive}
@@ -69,6 +87,19 @@ func TestAdminGroupManagementIntegration(t *testing.T) {
 	}
 	if ownerMember == 0 {
 		t.Fatal("missing owner member")
+	}
+	download := func(attachment *entity.Attachment) {
+		t.Helper()
+		object := []byte("test file")
+		files.data[*attachment.ObjectKey] = object
+		rc, _, err := urls.DownloadStream(ctx, attachment.ID, &admin.ID, enum.UserRoleAdmin)
+		must(err)
+		defer rc.Close()
+		body, err := io.ReadAll(rc)
+		must(err)
+		if !bytes.Equal(body, object) {
+			t.Fatalf("admin downloaded the wrong object for attachment %d", attachment.ID)
+		}
 	}
 	scope := func(a groupadmin.Action) context.Context { return groupadmin.WithAccess(ctx, admin.ID, g.ID, a) }
 	inspect := scope(groupadmin.Read)
@@ -140,6 +171,10 @@ func TestAdminGroupManagementIntegration(t *testing.T) {
 	must(checklist.DeleteItem(scope(groupadmin.DeleteChecklistItem), admin.ID, g.ID, item.ID))
 	exp, err := expenses.Create(ctx, owner.ID, g.ID, dto.SaveExpenseRequest{Title: "Dinner", TotalAmountToman: 90000, SplitType: enum.ExpenseSplitTypeEqual, Shares: []dto.ExpenseShareRequest{{MemberID: ownerMember}, {MemberID: member.ID}}})
 	must(err)
+	invoiceKey := "expense-invoice.png"
+	invoice := entity.Attachment{GroupID: &g.ID, ExpenseID: &exp.ID, UploadedByUserID: &owner.ID, Type: enum.AttachmentTypeExpenseReceipt, ObjectKey: &invoiceKey}
+	must(db.Create(&invoice).Error)
+	download(&invoice)
 	expView, err := expenses.Get(inspect, admin.ID, g.ID, exp.ID)
 	must(err)
 	if expView.CanEdit || expView.CanDelete || expView.MyShareAmountToman != 0 {
@@ -153,6 +188,11 @@ func TestAdminGroupManagementIntegration(t *testing.T) {
 	if _, err := payments.Get(ctx, observer.ID, g.ID, payment.ID); err == nil {
 		t.Fatal("pending receipt visible to unrelated ordinary member")
 	}
+	_, _, err = urls.DownloadStream(ctx, receipt.ID, &observer.ID, enum.UserRoleUser)
+	expectGalleryCode(t, err, "ATTACHMENT_FORBIDDEN")
+	_, _, err = urls.DownloadStream(ctx, receipt.ID, &observer.ID, enum.UserRoleAdmin)
+	expectGalleryCode(t, err, "ATTACHMENT_FORBIDDEN")
+	download(&receipt)
 	pv, err := payments.Get(inspect, admin.ID, g.ID, payment.ID)
 	must(err)
 	if pv.CanConfirm || pv.CanReject || pv.CanDelete || len(pv.Attachments) != 1 || pv.Attachments[0].AccessURL == nil {
@@ -190,14 +230,17 @@ func TestAdminGroupManagementIntegration(t *testing.T) {
 	must(err)
 	albums, err := gallery.ListAlbums(inspect, admin.ID, g.ID, dto.GalleryListRequest{})
 	must(err)
-	if albums.CanCreateAlbum || len(albums.Items) != 1 || albums.Items[0].CanEdit || albums.Items[0].CanDelete || album.ID != albums.Items[0].ID {
+	if albums.CanCreateAlbum || len(albums.Items) != 1 || albums.Items[0].CanEdit || albums.Items[0].CanAddMedia || !albums.Items[0].CanDelete || album.ID != albums.Items[0].ID {
 		t.Fatalf("bad gallery: %+v", albums)
 	}
 	mediaKey := "admin-gallery.png"
 	photo := entity.Attachment{GroupID: &g.ID, UploadedByUserID: &person.ID, Type: enum.AttachmentTypeGalleryImage, ObjectKey: &mediaKey, MimeType: &mime, OriginalFilename: &filename, FileSizeBytes: &size}
 	must(db.Create(&photo).Error)
+	_, _, err = urls.DownloadStream(ctx, photo.ID, &admin.ID, enum.UserRoleAdmin)
+	expectGalleryCode(t, err, "GALLERY_FORBIDDEN")
 	media := entity.GalleryMedia{GroupID: g.ID, AlbumID: album.ID, AttachmentID: photo.ID, CreatedByMemberID: member.ID, Title: "Photo"}
 	must(db.Create(&media).Error)
+	download(&photo)
 	mediaView, err := gallery.GetMedia(inspect, admin.ID, g.ID, album.ID, media.ID)
 	must(err)
 	if !mediaView.CanDelete || mediaView.CanEdit || mediaView.DownloadPath != mediaView.AccessURL {
@@ -206,6 +249,33 @@ func TestAdminGroupManagementIntegration(t *testing.T) {
 	must(gallery.DeleteMedia(scope(groupadmin.DeleteGalleryMedia), admin.ID, g.ID, album.ID, media.ID))
 	_, err = gallery.GetMedia(inspect, admin.ID, g.ID, album.ID, media.ID)
 	expectGalleryCode(t, err, "GALLERY_MEDIA_NOT_FOUND")
+	albumPhotoKey := "admin-album.png"
+	albumPhoto := entity.Attachment{GroupID: &g.ID, UploadedByUserID: &person.ID, Type: enum.AttachmentTypeGalleryImage, ObjectKey: &albumPhotoKey, MimeType: &mime, OriginalFilename: &filename, FileSizeBytes: &size}
+	must(db.Create(&albumPhoto).Error)
+	must(db.Create(&entity.GalleryMedia{GroupID: g.ID, AlbumID: album.ID, AttachmentID: albumPhoto.ID, CreatedByMemberID: member.ID, Title: "Album photo"}).Error)
+	beforeDelete, err := plans.Usage(ctx, g.ID)
+	must(err)
+	expectGalleryCode(t, gallery.DeleteAlbum(inspect, admin.ID, g.ID, album.ID), "FORBIDDEN_ROLE")
+	wrongDeleteScope := groupadmin.WithAccess(ctx, admin.ID, otherGroup.ID, groupadmin.DeleteGalleryAlbum)
+	expectGalleryCode(t, gallery.DeleteAlbum(wrongDeleteScope, admin.ID, otherGroup.ID, album.ID), "GALLERY_ALBUM_NOT_FOUND")
+	must(gallery.DeleteAlbum(scope(groupadmin.DeleteGalleryAlbum), admin.ID, g.ID, album.ID))
+	_, err = gallery.GetAlbum(inspect, admin.ID, g.ID, album.ID)
+	expectGalleryCode(t, err, "GALLERY_ALBUM_NOT_FOUND")
+	_, _, err = urls.DownloadStream(ctx, albumPhoto.ID, &admin.ID, enum.UserRoleAdmin)
+	expectGalleryCode(t, err, "ATTACHMENT_NOT_FOUND")
+	afterDelete, err := plans.Usage(ctx, g.ID)
+	must(err)
+	if beforeDelete.StorageUsedBytes-afterDelete.StorageUsedBytes != size {
+		t.Fatalf("album deletion released %d bytes, want %d", beforeDelete.StorageUsedBytes-afterDelete.StorageUsedBytes, size)
+	}
+	durableKeys, err := galleryRepo.PendingDeletions(ctx, 10)
+	must(err)
+	if !slices.Contains(durableKeys, albumPhotoKey) {
+		t.Fatal("album photo was not queued for cleanup")
+	}
+
+	archivedAlbum, err := gallery.CreateAlbum(ctx, owner.ID, g.ID, dto.CreateGalleryAlbumRequest{Title: "Keep in archive"})
+	must(err)
 	var coverBody bytes.Buffer
 	multipartWriter := multipart.NewWriter(&coverBody)
 	part, err := multipartWriter.CreateFormFile("file", "cover.png")
@@ -223,15 +293,17 @@ func TestAdminGroupManagementIntegration(t *testing.T) {
 	_, err = groupService.ChangeCover(scope(groupadmin.Cover), admin.ID, enum.UserRoleAdmin, g.ID, uploaded.ID)
 	must(err)
 	coverKey := "admin-cover.png"
-	cover := entity.Attachment{GroupID: &g.ID, UploadedByUserID: &admin.ID, Type: enum.AttachmentTypeGroupCover, ObjectKey: &coverKey, MimeType: &mime, OriginalFilename: &filename, FileSizeBytes: &size}
+	cover := entity.Attachment{GroupID: &g.ID, UploadedByUserID: &owner.ID, Type: enum.AttachmentTypeGroupCover, ObjectKey: &coverKey, MimeType: &mime, OriginalFilename: &filename, FileSizeBytes: &size}
 	must(db.Create(&cover).Error)
-	_, err = groupService.ChangeCover(scope(groupadmin.Cover), admin.ID, enum.UserRoleAdmin, g.ID, cover.ID)
-	must(err)
+	_, _, err = urls.DownloadStream(ctx, cover.ID, &admin.ID, enum.UserRoleAdmin)
+	expectGalleryCode(t, err, "ATTACHMENT_FORBIDDEN")
+	must(db.Model(&entity.Group{}).Where("id = ?", g.ID).Update("cover_attachment_id", cover.ID).Error)
 	list, err = groupService.ListAdminGroups(listScope, admin.ID, dto.AdminGroupListRequest{Search: g.Title})
 	must(err)
 	if len(list.Items) != 1 || list.Items[0].CoverURL == nil {
 		t.Fatalf("admin list failed to resolve private cover: %+v", list)
 	}
+	download(&cover)
 	renamed := "Renamed trip"
 	_, err = groupService.Update(scope(groupadmin.ManageGroup), admin.ID, enum.UserRoleAdmin, g.ID, dto.UpdateGroupRequest{Title: &renamed})
 	must(err)
@@ -239,6 +311,13 @@ func TestAdminGroupManagementIntegration(t *testing.T) {
 	must(groupService.RemoveMember(scope(groupadmin.ManageGroup), admin.ID, enum.UserRoleAdmin, g.ID, third.ID))
 	_, err = groupService.ChangeStatus(scope(groupadmin.ManageGroup), admin.ID, enum.UserRoleAdmin, g.ID, dto.ChangeGroupStatusRequest{Status: enum.GroupStatusClosed})
 	must(err)
+	expectGalleryCode(t, gallery.DeleteAlbum(scope(groupadmin.DeleteGalleryAlbum), admin.ID, g.ID, archivedAlbum.ID), "GALLERY_FROZEN")
+	frozenAlbum, err := gallery.GetAlbum(inspect, admin.ID, g.ID, archivedAlbum.ID)
+	must(err)
+	if frozenAlbum.CanDelete || !frozenAlbum.IsFrozen {
+		t.Fatalf("bad archived album capabilities: %+v", frozenAlbum)
+	}
+	download(&receipt)
 	pv, err = payments.Get(inspect, admin.ID, g.ID, payment.ID)
 	must(err)
 	if pv.Status != enum.SettlementStatusCanceled {

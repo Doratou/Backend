@@ -208,13 +208,17 @@ func (h *AttachmentHandler) DownloadStream(c *gin.Context) {
 		requestingUserID = &uid
 	}
 
-	rc, meta, err := h.attachmentService.DownloadStream(c.Request.Context(), id, requestingUserID)
+	role, _ := tokencontext.GetUserRole(c)
+	rc, meta, err := h.attachmentService.DownloadStream(c.Request.Context(), id, requestingUserID, role)
 	if err != nil {
 		fail(c, err)
 		return
 	}
 	defer rc.Close()
 
+	if role == enum.UserRoleAdmin {
+		c.Header("Cache-Control", "private, no-store")
+	}
 	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=%q", meta.Filename))
 	c.Header("Content-Type", meta.ContentType)
 	if meta.Size > 0 {

@@ -79,6 +79,12 @@ func (r *rustFSRepository) GetPresignedURL(ctx context.Context, objectKey string
 	if err != nil {
 		return "", fmt.Errorf("rustfs: presign GET %q: %w", objectKey, err)
 	}
+	if r.publicOrigin != nil {
+		// The storage ingress preserves the request path and restores the
+		// internal Host header used by RustFS to verify the signature.
+		presigned.Scheme = r.publicOrigin.Scheme
+		presigned.Host = r.publicOrigin.Host
+	}
 	return presigned.String(), nil
 }
 

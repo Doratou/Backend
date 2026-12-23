@@ -1,0 +1,73 @@
+meta {
+  name: 32. Delete Album
+  type: http
+  seq: 32
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/admin/groups/{{adminGroupId}}/gallery/albums/{{adminGroupAlbumId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  # Delete Album
+
+  - **Method** `DELETE`
+  - **Endpoint** `/api/v1/admin/groups/:groupID/gallery/albums/:albumID`
+  - **Auth** Bearer access token with system role `ADMIN`.
+
+  ## Description
+
+  Delete an album and all its photos, videos and previews from this group's gallery. The response is sent after the album and its media are hidden and their space is released. Storage cleanup runs asynchronously and retries failures.
+
+  The album must belong to the requested group. The group must be `ACTIVE` with an unexpired premium period if applicable. Galleries in `SETTLING` and `CLOSED` groups stay read-only.
+
+  ## Request
+
+  | Field | Location | Type | Required | Meaning |
+  | --- | --- | --- | --- | --- |
+  | Authorization | Header | string | Yes | `Bearer <access_token>` for a system administrator. |
+  | groupID | Path | positive int64 | Yes | Set `adminGroupId` to the group's ID. |
+  | albumID | Path | positive int64 | Yes | Set `adminGroupAlbumId` from List Albums. |
+
+  Send the request without a body or query parameters.
+
+  ```http
+  DELETE /api/v1/admin/groups/10/gallery/albums/31
+  Authorization: Bearer <access_token>
+  ```
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "message": "album and its media deleted successfully"
+    }
+  }
+  ```
+
+  Refresh List Albums to update the visible albums, media counts and storage totals. Repeating the request after successful deletion returns `404 GALLERY_ALBUM_NOT_FOUND`.
+
+  ## Errors
+
+  Error responses contain `success: false`, `code` and `error`.
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 400 | BAD_REQUEST | A path ID is missing or invalid. |
+  | 401 | MISSING_TOKEN / TOKEN_EXPIRED | The Bearer access token is missing or expired. |
+  | 403 | FORBIDDEN_ROLE | The authenticated caller lacks the ADMIN role. |
+  | 404 | GROUP_NOT_FOUND | The requested group does not exist. |
+  | 404 | GALLERY_ALBUM_NOT_FOUND | The album is deleted or does not exist in this group. |
+  | 409 | GALLERY_FROZEN | The group is read-only. |
+  | 500 | INTERNAL_SERVER_ERROR | Unexpected persistence error. |
+}
