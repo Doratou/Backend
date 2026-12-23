@@ -20,6 +20,7 @@ docs {
   **Method:** `GET`
   **Endpoint:** `/api/v1/users/by-friend-code/{friendCode}`
   **Auth:** Bearer access token
+  **Rate Limit:** Proof-of-Work (PoW) + Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -86,6 +87,9 @@ docs {
   | 401 | `TOKEN_REVOKED` | `authorization token has been revoked` | Access token has been blacklisted. |
   | 403 | `USER_INACTIVE` | `user account is deactivated` | The authenticated caller is INACTIVE. |
   | 404 | `USER_NOT_FOUND` | `user not found` | The caller is missing/deleted, or no ACTIVE, non-deleted account matches the code. |
+  | 422 | `POW_CHALLENGE_INVALID` | `proof of work solution is invalid or the challenge has expired` | Submitted PoW headers are invalid or expired; solve the returned `challenge` and retry. |
+  | 423 | `POW_CHALLENGE_REQUIRED` | `rate limit exceeded, solve the proof of work challenge to continue` | PoW challenge required; solve `challenge` and retry with `X-PoW-*` headers. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | `too many requests, please try again later` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
   | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | Database, avatar lookup or token blacklist access fails. |
 
   ```json

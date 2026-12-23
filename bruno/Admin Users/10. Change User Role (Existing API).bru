@@ -30,6 +30,7 @@ docs {
   - **Method** `PATCH`
   - **Endpoint** `/api/v1/admin/users/:id/role`
   - **Auth** Bearer access token with system role `ADMIN`.
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -92,6 +93,7 @@ docs {
   | 403 | `USER_INACTIVE` | The caller's account is inactive. |
   | 404 | `USER_NOT_FOUND` | No account matches the ID. |
   | 403 | `CANNOT_CHANGE_OWN_ROLE` | The acting admin selected their own account. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
 
   Example error envelope
 

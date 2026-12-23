@@ -20,6 +20,7 @@ docs {
   **Method:** `GET`
   **Endpoint:** `/api/v1/notifications/:id`
   **Auth:** Required
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -60,4 +61,5 @@ docs {
   * `400 Bad Request` — Invalid notification ID
   * `401 Unauthorized` — Missing or invalid access token
   * `404 Not Found` — Notification not found or not owned by user
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
 }

@@ -28,6 +28,7 @@ docs {
   **Method:** `POST`
   **Endpoint:** `/api/v1/auth/otp/send`
   **Auth:** None
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -47,7 +48,7 @@ docs {
   | `X-Captcha-ID` | `string` | Conditional | Captcha challenge ID when `CAPTCHA_ENABLED=true`. |
   | `X-Captcha-Code` | `string` | Conditional | Matching captcha answer when captcha is enabled. |
 
-  Existing global PoW/rate-limiter middleware may also challenge or reject requests. See the Rate Limiter (PoW) folder for its flow.
+  This endpoint uses Standard Rate Limiting (`429 RATE_LIMIT_EXCEEDED`, with `Retry-After` seconds); no PoW challenge is required. See the `Rate Limiter (PoW)` folder for details.
 
   ### Body
 
@@ -106,6 +107,7 @@ docs {
   | 400 | `CAPTCHA_REQUIRED` | `captcha headers X-Captcha-ID and X-Captcha-Code are required` - when captcha is enabled. |
   | 400 | `CAPTCHA_INVALID` | `captcha verification failed`. |
   | 404 | `CAPTCHA_NOT_FOUND` | `captcha not found or expired`. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | `too many requests, please try again later` — wait `Retry-After` seconds before retrying. |
   | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` - SMS is unconfigured, OTP length is incompatible, Redis fails or queue publishing fails. |
 
   ```json

@@ -27,6 +27,8 @@ docs {
 
   `GET /api/v1/groups/admin` — Site admin only; Bearer access token required.
 
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
+
   ## Description
 
   Returns all non-deleted groups, with optional status filtering and pagination.
@@ -80,4 +82,5 @@ docs {
   - `400 GROUP_INVALID_STATUS` — Status is not `ACTIVE`, `SETTLING` or `CLOSED`.
   - `401 MISSING_TOKEN` — Access token is missing or invalid.
   - `403 GROUP_FORBIDDEN` — Requester is not a site admin.
+  - `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
 }

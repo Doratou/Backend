@@ -30,6 +30,7 @@ docs {
   **Protocol:** `WebSocket` (`ws://` / `wss://`)
   **Endpoint:** `/api/v1/ws`
   **Auth:** Header `Authorization: Bearer {{token}}` (Access Token)
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
   Non-browser handshake flow (mobile apps, CLI clients, Bruno, Postman) passing the JWT access token in the standard `Authorization` header.
@@ -44,4 +45,5 @@ docs {
   * `401 TOKEN_EXPIRED` — Access token expired
   * `401 TOKEN_INVALID` — Invalid signature or wrong token type
   * `401 TOKEN_REVOKED` — Token has been revoked
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
 }

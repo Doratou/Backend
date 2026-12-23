@@ -22,6 +22,7 @@ docs {
   - **Endpoint** `/api/v1/admin/groups/:groupID/polls/:pollID`
 
   - **Auth** Bearer access token with system role `ADMIN`.
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -96,6 +97,7 @@ docs {
   | 404 | GROUP_NOT_FOUND | The requested group does not exist. |
   | 404 | POLL_NOT_FOUND | The poll was not found in this group. |
   | 409 | POLL_GROUP_INACTIVE | The group is frozen or is no longer active. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
   | 500 | INTERNAL_SERVER_ERROR | Unexpected persistence or service failure. |
 
   ```json

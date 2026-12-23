@@ -5,14 +5,15 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func RegisterFinancialReportRoutes(rg *gin.RouterGroup, reportHandler *handler.FinancialReportHandler, authMiddleware gin.HandlerFunc) {
+func RegisterFinancialReportRoutes(rg *gin.RouterGroup, reportHandler *handler.FinancialReportHandler, authMiddleware gin.HandlerFunc, limiters ...RouteLimiters) {
 	if reportHandler == nil {
 		panic("financial report handler is required")
 	}
 	if authMiddleware == nil {
 		panic("financial report routes require authentication middleware")
 	}
-	reports := rg.Group("/groups/:groupID/reports", authMiddleware)
+	rl := resolveLimiters(limiters)
+	reports := rg.Group("/groups/:groupID/reports", withChain(authMiddleware, rl.Read)...)
 	reports.GET("/overview", reportHandler.Overview)
 	reports.GET("/expenses/owed-by-me", reportHandler.OwedByMe)
 	reports.GET("/expenses/owed-to-me", reportHandler.OwedToMe)

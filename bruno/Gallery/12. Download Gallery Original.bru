@@ -20,6 +20,7 @@ docs {
   - **Method** GET
   - **Endpoint** /api/v1/attachments/:id/download
   - **Auth** Bearer access token
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Request
 
@@ -35,7 +36,7 @@ docs {
 
   ## Errors
 
-  Existing JSON error envelope {success:false,code,error}: 401 for missing/invalid/expired tokens; 403 GALLERY_FORBIDDEN/ATTACHMENT_FORBIDDEN for denied access; 404 ATTACHMENT_NOT_FOUND for a missing/deleted original; 503 STORAGE_UNAVAILABLE for storage failure. No gallery mutation happens.
+  Existing JSON error envelope {success:false,code,error}: 401 for missing/invalid/expired tokens; 403 GALLERY_FORBIDDEN/ATTACHMENT_FORBIDDEN for denied access; 404 ATTACHMENT_NOT_FOUND for a missing/deleted original; 429 RATE_LIMIT_EXCEEDED when rate limit is exceeded (wait `Retry-After` seconds); 503 STORAGE_UNAVAILABLE for storage failure. No gallery mutation happens.
 
   ## Manual test
 

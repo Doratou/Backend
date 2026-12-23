@@ -31,6 +31,7 @@ docs {
   **Method:** `GET`
   **Endpoint:** `/api/v1/attachments/:id`
   **Auth:** Optional (`OptionalAuth` middleware). Public attachments require no auth; private attachments require Bearer token of uploader or group member.
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
   
   ## Description
   
@@ -88,6 +89,7 @@ docs {
   * `401 Unauthorized` — Authentication required to view private attachment
   * `403 Forbidden` — Access denied to private attachment
   * `404 Not Found` — Attachment not found
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
 
   ## Group gallery rules
 

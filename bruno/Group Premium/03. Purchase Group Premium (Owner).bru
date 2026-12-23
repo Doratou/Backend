@@ -30,6 +30,7 @@ docs {
   - **Method** `POST`
   - **Endpoint** `/api/v1/groups/:groupID/premium/purchases`
   - **Auth** Bearer access token for the current owner with active membership
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -237,6 +238,7 @@ docs {
   | 409 | `WALLET_INSUFFICIENT_BALANCE` | `your wallet does not have enough tokens` | The owner's available balance is below the quoted cost. |
   | 409 | `WALLET_IDEMPOTENCY_CONFLICT` | `this idempotency key was already used for a different purchase` | The key already belongs to a different premium purchase, or the quote was purchased with a different key. |
   | 422 | `FINANCIAL_AMOUNT_OUT_OF_RANGE` | `financial balance exceeds the supported range` | Automatic closure triggered by this request could not calculate the final group balance within the supported integer range. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | `too many requests, please try again later` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
   | 503 | `WALLET_PRICE_UNAVAILABLE` | `token pricing is temporarily unavailable` | The base token rate is unavailable. |
   | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | A database, transaction or authentication dependency failed. |
 

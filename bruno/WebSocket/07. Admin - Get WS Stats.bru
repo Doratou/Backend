@@ -24,6 +24,7 @@ docs {
   **Method:** `GET`
   **Endpoint:** `/api/v1/admin/ws/stats`
   **Auth:** Required (Admin Access Token — `ADMIN` role)
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
   Returns lightweight, lock-free operational counters and health summary for the current backend instance's WebSocket hub.
@@ -90,4 +91,5 @@ docs {
   ## Errors
   * `401 Unauthorized` — Missing, expired, invalid, or revoked token
   * `403 Forbidden` — Insufficient permissions (requires `ADMIN` role)
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
 }

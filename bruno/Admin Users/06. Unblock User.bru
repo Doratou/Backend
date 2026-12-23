@@ -20,6 +20,7 @@ docs {
   - **Method** `POST`
   - **Endpoint** `/api/v1/admin/users/status/activate/:id`
   - **Auth** Bearer access token with system role `ADMIN`.
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -73,6 +74,7 @@ docs {
   | 403 | `FORBIDDEN_ROLE` | The caller lacks the ADMIN system role. |
   | 403 | `USER_INACTIVE` | The caller's account is inactive. |
   | 404 | `USER_NOT_FOUND` | No account matches the ID. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
 
   Example error envelope
 

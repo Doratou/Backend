@@ -139,3 +139,32 @@ func TestNewEnvironment_ReadsMatinAdminTelegramSeed(t *testing.T) {
 		t.Fatalf("unexpected parsed seed IDs: user=%v chat=%v", userID, chatID)
 	}
 }
+
+func TestNewEnvironment_RateLimitAndPoWValidation(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("POW_ENABLED=true\nRATE_LIMIT_ENABLED=true\n"), 0644); err != nil {
+		t.Fatalf("write temp .env: %v", err)
+	}
+	t.Chdir(dir)
+
+	env, err := NewEnvironment()
+	if err != nil {
+		t.Fatalf("expected defaults to validate cleanly, got %v", err)
+	}
+	if !env.RateLimit.Enabled || env.RateLimit.GlobalPerMinute != 300 || env.RateLimit.AuthL2PerMinute != 10 {
+		t.Fatalf("unexpected rate limit defaults: %+v", env.RateLimit)
+	}
+
+	t.Setenv("RL_AUTH_L2_PER_MINUTE", "25")
+	t.Setenv("RL_AUTH_L1_PER_MINUTE", "25")
+	if _, err := NewEnvironment(); err == nil {
+		t.Fatalf("expected error when RL_AUTH_L2_PER_MINUTE >= RL_AUTH_L1_PER_MINUTE")
+	}
+
+	t.Setenv("RL_AUTH_L2_PER_MINUTE", "")
+	t.Setenv("RL_AUTH_L1_PER_MINUTE", "")
+	t.Setenv("RL_GLOBAL_PER_MINUTE", "-1")
+	if _, err := NewEnvironment(); err == nil {
+		t.Fatalf("expected error when RL_GLOBAL_PER_MINUTE is negative")
+	}
+}

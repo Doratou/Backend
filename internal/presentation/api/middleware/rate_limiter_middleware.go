@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"strconv"
@@ -14,6 +15,17 @@ import (
 
 // KeyFunc extracts a unique client identifier from the Gin context.
 type KeyFunc func(c *gin.Context) string
+
+type rateAllowLimiter interface {
+	Allow(ctx context.Context, key string, limit redis_rate.Limit) (*redis_rate.Result, error)
+}
+
+func normalizedRoute(c *gin.Context) string {
+	if route := c.FullPath(); route != "" {
+		return route
+	}
+	return "unmatched"
+}
 
 // DefaultKeyFunc extracts user ID if authenticated via tokencontext; otherwise falls back to ClientIP.
 func DefaultKeyFunc(c *gin.Context) string {
@@ -38,59 +50,82 @@ func IPKeyFunc(c *gin.Context) string {
 
 // RedisLimiter handles distributed token bucket rate limiting backed by Redis.
 type RedisLimiter struct {
-	limiter *redis_rate.Limiter
+	limiter rateAllowLimiter
 }
 
 // NewRedisLimiter constructs a RedisLimiter from the application's Cache interface.
 func NewRedisLimiter(redisClient redis.Cache) *RedisLimiter {
+	var lim rateAllowLimiter
+	if redisClient != nil && redisClient.GetRDB() != nil {
+		lim = redis_rate.NewLimiter(redisClient.GetRDB())
+	}
 	return &RedisLimiter{
-		limiter: redis_rate.NewLimiter(redisClient.GetRDB()),
+		limiter: lim,
 	}
 }
 
 // PerSecond returns a Gin middleware restricting requests to `limit` per second.
 func (rlm *RedisLimiter) PerSecond(limit int) gin.HandlerFunc {
-	return rlm.buildMiddleware(redis_rate.PerSecond(limit), DefaultKeyFunc)
+	return rlm.buildMiddleware("", redis_rate.PerSecond(limit), DefaultKeyFunc, false)
 }
 
 // PerMinute returns a Gin middleware restricting requests to `limit` per minute.
 func (rlm *RedisLimiter) PerMinute(limit int) gin.HandlerFunc {
-	return rlm.buildMiddleware(redis_rate.PerMinute(limit), DefaultKeyFunc)
+	return rlm.buildMiddleware("", redis_rate.PerMinute(limit), DefaultKeyFunc, false)
 }
 
 // PerHour returns a Gin middleware restricting requests to `limit` per hour.
 func (rlm *RedisLimiter) PerHour(limit int) gin.HandlerFunc {
-	return rlm.buildMiddleware(redis_rate.PerHour(limit), DefaultKeyFunc)
+	return rlm.buildMiddleware("", redis_rate.PerHour(limit), DefaultKeyFunc, false)
 }
 
 // Custom returns a Gin middleware using an arbitrary redis_rate.Limit rule and DefaultKeyFunc.
 func (rlm *RedisLimiter) Custom(limitRule redis_rate.Limit) gin.HandlerFunc {
-	return rlm.buildMiddleware(limitRule, DefaultKeyFunc)
+	return rlm.buildMiddleware("", limitRule, DefaultKeyFunc, false)
 }
 
 // WithCustomKey returns a Gin middleware using an arbitrary redis_rate.Limit and custom key extractor.
 func (rlm *RedisLimiter) WithCustomKey(limitRule redis_rate.Limit, keyFn KeyFunc) gin.HandlerFunc {
-	if keyFn == nil {
-		keyFn = DefaultKeyFunc
-	}
-	return rlm.buildMiddleware(limitRule, keyFn)
+	return rlm.buildMiddleware("", limitRule, keyFn, false)
 }
 
 // ByIP returns a Gin middleware restricting requests strictly by client IP address.
 func (rlm *RedisLimiter) ByIP(limitRule redis_rate.Limit) gin.HandlerFunc {
-	return rlm.buildMiddleware(limitRule, IPKeyFunc)
+	return rlm.buildMiddleware("", limitRule, IPKeyFunc, false)
 }
 
-func (rlm *RedisLimiter) buildMiddleware(limitRule redis_rate.Limit, keyFn KeyFunc) gin.HandlerFunc {
+// WithRule returns a Gin middleware scoped by tier name, route pattern, and client key extractor.
+func (rlm *RedisLimiter) WithRule(tier string, limitRule redis_rate.Limit, keyFn KeyFunc) gin.HandlerFunc {
+	return rlm.buildMiddleware(tier, limitRule, keyFn, false)
+}
+
+// GlobalByIP returns an API-wide IP rate limiter using a dedicated "global" key namespace
+// so it does not collide with per-route tier buckets.
+func (rlm *RedisLimiter) GlobalByIP(limitRule redis_rate.Limit) gin.HandlerFunc {
+	return rlm.buildMiddleware("global", limitRule, IPKeyFunc, true)
+}
+
+func (rlm *RedisLimiter) buildMiddleware(tier string, limitRule redis_rate.Limit, keyFn KeyFunc, globalScope bool) gin.HandlerFunc {
+	if rlm == nil || rlm.limiter == nil || limitRule.Rate <= 0 || limitRule.Period <= 0 {
+		return func(c *gin.Context) { c.Next() }
+	}
+	if keyFn == nil {
+		keyFn = DefaultKeyFunc
+	}
+
 	return func(c *gin.Context) {
 		clientIdentifier := keyFn(c)
+		route := normalizedRoute(c)
 
-		route := c.FullPath()
-		if route == "" {
-			route = c.Request.URL.Path
+		var key string
+		switch {
+		case globalScope:
+			key = fmt.Sprintf("rate_limit:global:%s", clientIdentifier)
+		case tier != "":
+			key = fmt.Sprintf("rate_limit:%s:%s:%s:%s", tier, c.Request.Method, route, clientIdentifier)
+		default:
+			key = fmt.Sprintf("rate_limit:%s:%s:%s", c.Request.Method, route, clientIdentifier)
 		}
-
-		key := fmt.Sprintf("rate_limit:%s:%s:%s", c.Request.Method, route, clientIdentifier)
 
 		res, err := rlm.limiter.Allow(c.Request.Context(), key, limitRule)
 		if err != nil {

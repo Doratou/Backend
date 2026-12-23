@@ -32,6 +32,8 @@ docs {
   ## Method, Endpoint, and Auth
   
   `POST /api/v1/groups` — Bearer access token required.
+
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
   
   ## Description
   
@@ -83,5 +85,6 @@ docs {
   - `404 ATTACHMENT_NOT_FOUND` — Referenced `cover_attachment_id` does not exist.
   - `409 FREE_GROUP_MEMBERSHIP_CAPACITY` — The creator already belongs to 10 active free groups, including groups they own.
   - `409 GROUP_STORAGE_CAPACITY` — The supplied cover would exceed the new group's storage capacity.
+  - `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
   - `500 INTERNAL_SERVER_ERROR` — Group could not be created.
 }

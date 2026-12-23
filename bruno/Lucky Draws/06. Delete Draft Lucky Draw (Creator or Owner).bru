@@ -20,6 +20,7 @@ docs {
   - **Method** `DELETE`
   - **Endpoint** `/api/v1/groups/:groupID/draws/:drawID`
   - **Auth** Bearer access token
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -71,6 +72,7 @@ docs {
   | 404 | `DRAW_NOT_FOUND` | `lucky draw not found` | The draw is missing, already deleted or belongs to another group. |
   | 409 | `DRAW_GROUP_INACTIVE` | `lucky draws cannot be changed while the group is inactive` | The group is settling, archived or its premium active period has expired. Group write checks run before draw-level checks. |
   | 409 | `DRAW_DELETE_COMPLETED` | `a completed lucky draw cannot be deleted` | The draw has already run. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | `too many requests, please try again later` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
   | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | A server dependency failed. |
 
   **Example `409 Conflict`**

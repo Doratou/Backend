@@ -25,6 +25,7 @@ docs {
   **Method:** `GET`
   **Endpoint:** `/api/v1/notifications/sync`
   **Auth:** Required
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -71,4 +72,5 @@ docs {
 
   * `400 Bad Request` — Invalid since_id parameter
   * `401 Unauthorized` — Missing or invalid access token
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
 }

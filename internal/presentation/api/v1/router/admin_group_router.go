@@ -15,7 +15,7 @@ func registerAdminGroupRoutes(v1 *gin.RouterGroup, d Dependencies, auth gin.Hand
 	if auth == nil || d.GroupHandler == nil {
 		return
 	}
-	routes := v1.Group("/admin/groups", auth, middleware.RequireRole(enum.UserRoleAdmin))
+	routes := v1.Group("/admin/groups", withChain(auth, middleware.RequireRole(enum.UserRoleAdmin), d.RateLimiters.Admin)...)
 	routes.GET("", func(c *gin.Context) {
 		userID, _ := tokencontext.GetUserID(c)
 		c.Header("Cache-Control", "no-store")

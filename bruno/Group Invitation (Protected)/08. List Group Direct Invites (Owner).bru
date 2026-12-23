@@ -27,6 +27,8 @@ docs {
 
   `GET /api/v1/invites/direct/groups/:groupID` — Group owner; Bearer access token required.
 
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
+
   ## Description
 
   Lists direct invitations sent for the specified group. Results include recipient summaries and are ordered newest first. This endpoint currently returns the complete list and does not accept pagination parameters.
@@ -71,5 +73,6 @@ docs {
   - `401 MISSING_TOKEN` — Access token is missing or invalid.
   - `403 GROUP_FORBIDDEN` — Requester is not the group owner.
   - `404 GROUP_NOT_FOUND` — Group does not exist or was deleted.
+  - `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
   - `500 INTERNAL_SERVER_ERROR` — Invitations could not be retrieved.
 }

@@ -32,6 +32,7 @@ docs {
   - **Endpoint** `/api/v1/admin/groups/:groupID/cover`
 
   - **Auth** Bearer access token with system role `ADMIN`.
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -133,6 +134,7 @@ docs {
   | 409 | GROUP_INACTIVE / GROUP_CLOSED | The group is frozen or is no longer active. |
   | 403 | ATTACHMENT_FORBIDDEN | File is not eligible. |
   | 404 | ATTACHMENT_NOT_FOUND | No such file. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
   | 500 | INTERNAL_SERVER_ERROR | Unexpected persistence or service failure. |
 
   ```json

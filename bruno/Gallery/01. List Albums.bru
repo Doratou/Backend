@@ -27,6 +27,7 @@ docs {
   - **Method** `GET`
   - **Endpoint** `/api/v1/groups/:groupID/gallery/albums`
   - **Auth** Bearer access token
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -173,6 +174,7 @@ docs {
   | 403 | `GALLERY_FORBIDDEN` | Caller is not an active group member, including former members. |
   | 403 | `USER_INACTIVE` | Account is inactive. |
   | 404 | `GROUP_NOT_FOUND` | Group is missing/deleted. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
   | 500 | `INTERNAL_SERVER_ERROR` | Unexpected database/internal failure. |
   | 400 | `BAD_REQUEST` | Invalid pagination, sort/search, or kind supplied to album list. |
   | 503 | `STORAGE_UNAVAILABLE` | Cannot read/write objects or issue signed URLs. |

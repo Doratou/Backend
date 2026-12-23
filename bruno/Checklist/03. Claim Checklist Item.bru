@@ -20,6 +20,7 @@ docs {
   - **Method** `PUT`
   - **Endpoint** `/api/v1/groups/:groupID/checklist/items/:itemID/claim`
   - **Auth** Bearer access token
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -99,6 +100,7 @@ docs {
   | 409 | `CHECKLIST_GROUP_INACTIVE` | `the checklist cannot be changed while the group is inactive` | The group is SETTLING or CLOSED. |
   | 409 | `CHECKLIST_ITEM_ALREADY_CLAIMED` | `another member has already claimed this item` | Another member already claimed the item, including a concurrent claim that committed first. |
   | 409 | `CHECKLIST_ITEM_NOT_CLAIMABLE` | `personal reminders cannot be claimed or released` | The item is a PERSONAL reminder. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | `too many requests, please try again later` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
   | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | The database, transaction or token blacklist lookup failed. |
 
   **Example 409**

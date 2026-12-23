@@ -7,11 +7,12 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func registerAdminPricingRoutes(v1 *gin.RouterGroup, h *handler.AdminPricingHandler, authMiddleware gin.HandlerFunc) {
+func registerAdminPricingRoutes(v1 *gin.RouterGroup, h *handler.AdminPricingHandler, authMiddleware gin.HandlerFunc, limiters ...RouteLimiters) {
 	if h == nil || authMiddleware == nil {
 		return
 	}
-	routes := v1.Group("/admin/pricing", authMiddleware, middleware.RequireRole(enum.UserRoleAdmin))
+	rl := resolveLimiters(limiters)
+	routes := v1.Group("/admin/pricing", withChain(authMiddleware, middleware.RequireRole(enum.UserRoleAdmin), rl.Admin)...)
 	routes.GET("", h.Get)
 	routes.POST("/preview", h.Preview)
 	routes.PUT("/packages", h.SavePackages)

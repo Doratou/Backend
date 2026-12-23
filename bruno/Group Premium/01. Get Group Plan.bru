@@ -20,6 +20,7 @@ docs {
   - **Method** `GET`
   - **Endpoint** `/api/v1/groups/:groupID/plan`
   - **Auth** Bearer access token for an active group member
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -204,6 +205,7 @@ docs {
   | 404 | `USER_NOT_FOUND` | `user not found` | The caller's account is missing or soft-deleted. |
   | 404 | `GROUP_NOT_FOUND` | `group not found` | The addressed group is missing or soft-deleted. |
   | 422 | `FINANCIAL_AMOUNT_OUT_OF_RANGE` | `financial balance exceeds the supported range` | Automatic closure triggered by this request could not calculate the final group balance within the supported integer range. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | `too many requests, please try again later` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
   | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | A database, transaction or authentication dependency failed. |
 
   ### `403 GROUP_FORBIDDEN` example

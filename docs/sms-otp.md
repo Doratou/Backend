@@ -74,11 +74,15 @@ Use Auth / Send OTP (Phone) and Verify OTP in Bruno. In Verify OTP, replace the
 email identifier in the example with the same phone number used for sending.
 The provider access token never belongs in either request.
 
+For client-side throttling, `POST /api/v1/auth/otp/send` enforces **Standard Rate Limiting** (`429 RATE_LIMIT_EXCEEDED` with `Retry-After`, no PoW challenge), while `POST /api/v1/auth/otp/verify` enforces **Proof-of-Work (PoW) + Standard Rate Limiting** (`423 POW_CHALLENGE_REQUIRED` / `422 POW_CHALLENGE_INVALID` and `429 RATE_LIMIT_EXCEEDED`; see `bruno/Rate Limiter (PoW)`).
+
 ## Error handling and retries
 
 | Failure | Handling |
 | --- | --- |
 | Invalid phone syntax | API returns `400 BAD_REQUEST` before storing or queuing. |
+| Rate limit exceeded (`otp/send` or `otp/verify`) | API returns `429 RATE_LIMIT_EXCEEDED` with `Retry-After` (seconds). Wait before retrying. |
+| PoW challenge required / invalid (`otp/verify`) | API returns `423 POW_CHALLENGE_REQUIRED` or `422 POW_CHALLENGE_INVALID` with a `challenge`; solve and retry with `X-PoW-*` headers. |
 | Missing token or publisher, incompatible OTP length | API returns `500 INTERNAL_SERVER_ERROR` before storing or queuing. |
 | Redis/publish failure | API returns an error rather than a false success. |
 | Missing, consumed, expired or superseded OTP at processing time | Worker acknowledges and skips it without contacting Ferzz. |

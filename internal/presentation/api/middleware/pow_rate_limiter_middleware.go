@@ -48,7 +48,7 @@ type TwoLayerLimiterConfig struct {
 // The PoW mechanism is fully stateless: challenges are HMAC-signed so the
 // server verifies them without any additional Redis round-trip.
 type TwoLayerLimiter struct {
-	rateLimiter  *redis_rate.Limiter
+	rateLimiter  rateAllowLimiter
 	powBlockRepo cache.PoWBlockRepository
 	powServer    *pow.Server
 	cfg          TwoLayerLimiterConfig
@@ -61,8 +61,12 @@ func NewTwoLayerLimiter(
 	powServer *pow.Server,
 	cfg TwoLayerLimiterConfig,
 ) *TwoLayerLimiter {
+	var lim rateAllowLimiter
+	if redisClient != nil && redisClient.GetRDB() != nil {
+		lim = redis_rate.NewLimiter(redisClient.GetRDB())
+	}
 	return &TwoLayerLimiter{
-		rateLimiter:  redis_rate.NewLimiter(redisClient.GetRDB()),
+		rateLimiter:  lim,
 		powBlockRepo: powBlockRepo,
 		powServer:    powServer,
 		cfg:          cfg,
@@ -71,7 +75,19 @@ func NewTwoLayerLimiter(
 
 // PerSecond returns a Gin middleware that enforces both rate-limit layers on a
 // per-second basis.  keyFn determines how clients are identified; pass nil to
-// use DefaultKeyFunc (user ID when authenticated, IP otherwise).
+// use DefaultKeyFunc (user ID when authenticated, IP otherwise).  See Limit for
+// the request flow.
+func (tl *TwoLayerLimiter) PerSecond(keyFn KeyFunc) gin.HandlerFunc {
+	if tl == nil {
+		return func(c *gin.Context) { c.Next() }
+	}
+	return tl.Limit(redis_rate.PerSecond(tl.cfg.L1Limit), redis_rate.PerSecond(tl.cfg.L2Limit), keyFn)
+}
+
+// Limit returns a Gin middleware that enforces both rate-limit layers using the
+// supplied L1 (hard cap) and L2 (PoW challenge trigger) rules.  keyFn determines
+// how clients are identified; pass nil to use DefaultKeyFunc (user ID when
+// authenticated, IP otherwise).
 //
 // Request flow:
 //
@@ -82,7 +98,10 @@ func NewTwoLayerLimiter(
 //     c. Valid PoW          → unblock + continue to L2.
 //  3. L2 check   → block in Redis + 423 + fresh challenge if exceeded.
 //  4. c.Next()   → handler runs normally.
-func (tl *TwoLayerLimiter) PerSecond(keyFn KeyFunc) gin.HandlerFunc {
+func (tl *TwoLayerLimiter) Limit(l1Rule, l2Rule redis_rate.Limit, keyFn KeyFunc) gin.HandlerFunc {
+	if tl == nil || tl.rateLimiter == nil || l1Rule.Rate <= 0 || l1Rule.Period <= 0 || l2Rule.Rate <= 0 || l2Rule.Period <= 0 {
+		return func(c *gin.Context) { c.Next() }
+	}
 	if keyFn == nil {
 		keyFn = DefaultKeyFunc
 	}
@@ -91,10 +110,7 @@ func (tl *TwoLayerLimiter) PerSecond(keyFn KeyFunc) gin.HandlerFunc {
 		ctx := c.Request.Context()
 
 		clientID := keyFn(c)
-		route := c.FullPath()
-		if route == "" {
-			route = c.Request.URL.Path
-		}
+		route := normalizedRoute(c)
 		method := c.Request.Method
 
 		// Shared key suffix used across all Redis keys for this request.
@@ -105,7 +121,7 @@ func (tl *TwoLayerLimiter) PerSecond(keyFn KeyFunc) gin.HandlerFunc {
 		blockKey := keySuffix // PoWBlockRepository adds its own prefix.
 
 		// ── Layer 1 ──────────────────────────────────────────────────────────
-		l1Res, err := tl.rateLimiter.Allow(ctx, l1Key, redis_rate.PerSecond(tl.cfg.L1Limit))
+		l1Res, err := tl.rateLimiter.Allow(ctx, l1Key, l1Rule)
 		if err != nil {
 			// Fail-open: Redis is unavailable, let the request through.
 			log.Printf("[TWO_LAYER_RL] L1 Redis error (fail-open): key=%q err=%v", l1Key, err)
@@ -114,12 +130,17 @@ func (tl *TwoLayerLimiter) PerSecond(keyFn KeyFunc) gin.HandlerFunc {
 		}
 
 		// Inject standard rate-limit response headers for L1.
-		tl.injectRateLimitHeaders(c, tl.cfg.L1Limit, l1Res, "L1")
+		tl.injectRateLimitHeaders(c, l1Rule.Rate, l1Res, "L1")
 
 		if l1Res.Allowed == 0 {
 			c.Header("Retry-After", strconv.Itoa(atLeastOne(int(l1Res.RetryAfter.Seconds()))))
 			log.Printf("[TWO_LAYER_RL] L1 exceeded: key=%q", l1Key)
 			respondError(c, exception.ErrRateLimitExceeded)
+			return
+		}
+
+		if tl.powBlockRepo == nil || tl.powServer == nil {
+			c.Next()
 			return
 		}
 
@@ -154,7 +175,7 @@ func (tl *TwoLayerLimiter) PerSecond(keyFn KeyFunc) gin.HandlerFunc {
 		}
 
 		// ── Layer 2 ──────────────────────────────────────────────────────────
-		l2Res, err := tl.rateLimiter.Allow(ctx, l2Key, redis_rate.PerSecond(tl.cfg.L2Limit))
+		l2Res, err := tl.rateLimiter.Allow(ctx, l2Key, l2Rule)
 		if err != nil {
 			// Fail-open: Redis is unavailable, let the request through.
 			log.Printf("[TWO_LAYER_RL] L2 Redis error (fail-open): key=%q err=%v", l2Key, err)
@@ -163,7 +184,7 @@ func (tl *TwoLayerLimiter) PerSecond(keyFn KeyFunc) gin.HandlerFunc {
 		}
 
 		// Inject standard rate-limit response headers for L2.
-		tl.injectRateLimitHeaders(c, tl.cfg.L2Limit, l2Res, "L2")
+		tl.injectRateLimitHeaders(c, l2Rule.Rate, l2Res, "L2")
 
 		if l2Res.Allowed == 0 {
 			// Block the client in Redis and return a fresh PoW challenge.

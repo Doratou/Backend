@@ -24,6 +24,8 @@ docs {
   ## Method, Endpoint, and Auth
   
   `GET /api/v1/groups/:groupID` — Active group member or site admin; Bearer access token required.
+
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
   
   ## Description
   
@@ -91,5 +93,6 @@ docs {
   - `401 MISSING_TOKEN` — Access token is missing or invalid.
   - `403 GROUP_FORBIDDEN` — Requester is neither an active member nor an admin.
   - `404 GROUP_NOT_FOUND` — Group does not exist or was deleted.
+  - `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
   - `500 INTERNAL_SERVER_ERROR` — Group details could not be retrieved.
 }

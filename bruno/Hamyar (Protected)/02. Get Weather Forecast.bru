@@ -33,6 +33,8 @@ docs {
   ## Method, Endpoint, and Authentication
   
   `GET /api/v1/groups/{groupID}/hamyar/weather?lat=<latitude>&lng=<longitude>&start_date=<YYYY-MM-DD>&end_date=<YYYY-MM-DD>` — requires a Bearer access token; requester must own the group. `groupID` is the positive integer ID of the group whose owner is making the request.
+
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
   
   Returns current conditions and a daily forecast from Open-Meteo for the supplied WGS84 coordinates and requested date range. Both dates are required and must be today or a future date no later than 14 days from today (inclusive); `end_date` must be on or after `start_date`. Date-only values are checked against the UTC calendar date. Daily dates and current observation time use the timezone resolved for the coordinates. Temperatures are Celsius, wind speed is km/h, and precipitation is measured in millimeters.
   
@@ -100,5 +102,6 @@ docs {
   - `401` — access token is missing or invalid.
   - `403` — requester is not the owner of the specified group.
   - `404` — the specified group does not exist.
+  - `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
   - `502` — Open-Meteo is unavailable, returns an unsuccessful response, or returns data that cannot be used.
 }

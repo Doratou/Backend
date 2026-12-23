@@ -40,6 +40,7 @@ docs {
   **Method:** `GET`
   **Endpoint:** `/api/v1/attachments/group/:group_id`
   **Auth:** Required (Bearer Token: active squad member or platform admin)
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
   
   ## Description
   
@@ -102,6 +103,7 @@ docs {
   * `400 Bad Request` — Invalid group ID format or invalid pagination parameters
   * `401 Unauthorized` — Missing or invalid token
   * `403 Forbidden` — Requester is not an active member of this group
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
 
   ## Group gallery rules
 

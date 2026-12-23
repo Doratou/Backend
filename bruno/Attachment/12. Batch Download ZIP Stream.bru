@@ -39,6 +39,7 @@ docs {
   **Method:** `POST`
   **Endpoint:** `/api/v1/attachments/batch/download`
   **Auth:** Required (Bearer Token)
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -77,6 +78,7 @@ docs {
   * `401 Unauthorized` — Missing or invalid token
   * `403 Forbidden` — Access denied to one or more attachments
   * `404 Not Found` — No files found to include in the zip archive
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
 
   ## Group gallery rules
 

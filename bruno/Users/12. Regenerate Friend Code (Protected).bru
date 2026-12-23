@@ -18,6 +18,7 @@ docs {
   **Method:** `POST`
   **Endpoint:** `/api/v1/users/me/friend-code/regenerate`
   **Auth:** Required
+  **Rate Limit:** Proof-of-Work (PoW) + Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -54,4 +55,7 @@ docs {
   * `401 Unauthorized` — Missing or invalid token
   * `403 Forbidden` — Account deactivated
   * `404 Not Found` — User not found
+  * `422 Unprocessable Entity` — `POW_CHALLENGE_INVALID`: Submitted PoW solution is invalid or expired (returns a fresh `challenge`)
+  * `423 Locked` — `POW_CHALLENGE_REQUIRED`: PoW challenge required; solve `challenge` and retry with `X-PoW-*` headers
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
 }

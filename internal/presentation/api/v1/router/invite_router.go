@@ -5,26 +5,27 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func RegisterInviteRoutes(rg *gin.RouterGroup, h *handler.InviteHandler, authMiddleware gin.HandlerFunc) {
+func RegisterInviteRoutes(rg *gin.RouterGroup, h *handler.InviteHandler, authMiddleware gin.HandlerFunc, limiters ...RouteLimiters) {
+	rl := resolveLimiters(limiters)
 	invites := rg.Group("/invites")
 	{
 		direct := invites.Group("/direct")
 		{
-			direct.POST("", authMiddleware, h.SendDirect)
-			direct.GET("/me", authMiddleware, h.ListMyDirectInvites)
-			direct.GET("/groups/:groupID", authMiddleware, h.ListGroupDirectInvites)
-			direct.POST("/:inviteID/respond", authMiddleware, h.RespondToDirect)
+			direct.POST("", withChain(authMiddleware, rl.SocialWrite, h.SendDirect)...)
+			direct.GET("/me", withChain(authMiddleware, rl.Read, h.ListMyDirectInvites)...)
+			direct.GET("/groups/:groupID", withChain(authMiddleware, rl.Read, h.ListGroupDirectInvites)...)
+			direct.POST("/:inviteID/respond", withChain(authMiddleware, rl.SocialWrite, h.RespondToDirect)...)
 		}
 
 		links := invites.Group("/links")
 		{
-			links.POST("/groups/:groupID", authMiddleware, h.CreateLink)
-			links.GET("/groups/:groupID", authMiddleware, h.ListGroupLinks)
-			links.DELETE("/groups/:groupID/:inviteID", authMiddleware, h.DeactivateLink)
-			links.PATCH("/groups/:groupID/:inviteID", authMiddleware, h.UpdateLink)
-			links.PATCH("/groups/:groupID/:inviteID/password", authMiddleware, h.ChangeLinkPassword)
+			links.POST("/groups/:groupID", withChain(authMiddleware, rl.SocialWrite, h.CreateLink)...)
+			links.GET("/groups/:groupID", withChain(authMiddleware, rl.Read, h.ListGroupLinks)...)
+			links.DELETE("/groups/:groupID/:inviteID", withChain(authMiddleware, rl.SocialWrite, h.DeactivateLink)...)
+			links.PATCH("/groups/:groupID/:inviteID", withChain(authMiddleware, rl.SocialWrite, h.UpdateLink)...)
+			links.PATCH("/groups/:groupID/:inviteID/password", withChain(authMiddleware, rl.SocialWrite, h.ChangeLinkPassword)...)
 
-			links.POST("/:token/join", authMiddleware, h.JoinByLink)
+			links.POST("/:token/join", withChain(authMiddleware, rl.SocialWrite, h.JoinByLink)...)
 		}
 	}
 }

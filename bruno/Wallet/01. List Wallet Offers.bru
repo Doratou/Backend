@@ -20,6 +20,7 @@ docs {
   - **Method** `GET`
   - **Endpoint** `/api/v1/wallet/offers`
   - **Auth** Bearer access token
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -137,6 +138,7 @@ docs {
   | 401 | `TOKEN_REVOKED` | `authorization token has been revoked` | The access token is blacklisted. |
   | 403 | `USER_INACTIVE` | `user account is deactivated` | The caller's account is inactive. |
   | 404 | `USER_NOT_FOUND` | `user not found` | The caller's account is missing or soft-deleted. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | `too many requests, please try again later` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
   | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | An account, price, or token verification dependency failed. |
   | 503 | `WALLET_PRICE_UNAVAILABLE` | `token pricing is temporarily unavailable` | The base price is missing, non-positive, or too large to price the full custom quantity range within signed 64-bit integers. |
 

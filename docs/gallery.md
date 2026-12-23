@@ -38,6 +38,8 @@ This feature does not add image cropping, video transcoding/extraction, public s
 
 See bruno/Gallery for runnable requests, complete field tables, consistent response examples and errors/manual scenarios. There are ten gallery domain routes and two convenience requests to existing attachment routes.
 
+All gallery and attachment endpoints apply **Standard Rate Limiting** (returning `429 RATE_LIMIT_EXCEEDED` with `Retry-After` seconds when exceeded; no PoW challenge required). See `bruno/Rate Limiter (PoW)` for response headers and retry behavior.
+
 ## Database and operations
 
 Run `go run ./cmd/migrate up` before starting the API. The migration adds gallery_albums, gallery_media and a durable gallery_file_deletions cleanup outbox. Album/media use BaseEntity soft deletion. Original/preview metadata is also soft-deleted on gallery deletion; quota excludes deleted attachment rows. No existing records are removed or rewritten by this migration.
