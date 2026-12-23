@@ -13,7 +13,7 @@ get {
 docs {
   # WebSocket Real-Time Event Catalog & Payload Contracts
 
-  This document specifies all **15 real-time domain events** pushed by the backend to authenticated WebSocket clients inside the standard `Envelope` (`event`, optional `channel`, `data`, `timestamp`).
+  This document specifies all **18 real-time domain events** pushed by the backend to authenticated WebSocket clients inside the standard `Envelope` (`event`, optional `channel`, `data`, `timestamp`).
 
   > **Type Note:** Across domain payloads in `data`, user identifiers (`sender_id`, `responder_id`, `debtor_id`, `creditor_id`, `creator_id`, `updated_by_id`, `user_id`, `winner_id`) are serialized as **JSON strings** (e.g. `"42"`), while resource IDs (`request_id`, `group_id`, `poll_id`, `draw_id`, `invite_id`, `report_id`, `settlement_id`, `*_avatar_id`) and Toman amounts are **JSON integers**.
 
@@ -38,6 +38,9 @@ docs {
   | 13 | `token.price_updated` | All connected sessions *(Broadcast)* | *(omitted)* | `PUT /api/v1/admin/token-price` *(when price changes)* |
   | 14 | `group.announcement` | Active group members *(excluding owner)* | `group:<group_id>` | `POST /api/v1/groups/:groupID/announcements` |
   | 15 | `telegram.verified` | Linked user | *(omitted)* | Telegram bot `/start <code>` or `/link <code>` |
+  | 16 | `group.premium_expiring` | All active group members | `group:<group_id>` | Cron (`CRON_PREMIUM_EXPIRING_INTERVAL`, remaining `<= 20%`) |
+  | 17 | `user.app_review_reminder` | Active users (`>= 30d` registered) | *(omitted)* | Cron (`CRON_APP_REVIEW_INTERVAL`, once per user, mandatory) |
+  | 18 | `settlement.dong_reminder` | Debtor user in active group | `group:<group_id>` | Cron (`CRON_DONG_REMINDER_INTERVAL`, 72h grace + backoff) |
 
   ---
 
@@ -559,4 +562,76 @@ docs {
   | `telegram_user_id` | `int64` | Yes | Telegram user ID |
   | `chat_id` | `int64` | Yes | Telegram chat ID |
   | `verified_at` | `RFC3339` | Yes | Verification timestamp |
+
+  ---
+
+  ## 11. Scheduled Cron Notification Events
+
+  ### `group.premium_expiring`
+  **Trigger:** Cron sweep when an `ACTIVE` premium group enters the last 20% (`0.2`) of its active premium duration *(once per `premium_until` deadline; toggleable)*
+  **Recipient:** All active group members
+
+  ```json
+  {
+    "event": "group.premium_expiring",
+    "channel": "group:5",
+    "data": {
+      "group_id": 5,
+      "group_name": "North Trip",
+      "owner_id": "12",
+      "premium_started_at": "2026-12-01T10:00:00Z",
+      "premium_until": "2026-12-11T10:00:00Z",
+      "remaining_hours": 48,
+      "remaining_days": 2,
+      "total_days": 10,
+      "detected_at": "2026-12-09T10:00:00Z"
+    },
+    "timestamp": "2026-12-09T10:00:00Z"
+  }
+  ```
+
+  ---
+
+  ### `user.app_review_reminder`
+  **Trigger:** Cron sweep once per active user after 30+ days since registration *(mandatory — cannot be disabled)*
+  **Recipient:** Target user
+
+  ```json
+  {
+    "event": "user.app_review_reminder",
+    "data": {
+      "user_id": "12",
+      "user_name": "Ali",
+      "registered_days": 31,
+      "registered_at": "2026-11-22T10:00:00Z",
+      "review_url": "https://www.varzesh3.com",
+      "sent_at": "2026-12-23T10:00:00Z"
+    },
+    "timestamp": "2026-12-23T10:00:00Z"
+  }
+  ```
+
+  ---
+
+  ### `settlement.dong_reminder`
+  **Trigger:** Cron sweep for `ACTIVE` groups when simplified debtor-to-creditor unpaid amount exceeds minimum threshold after 72h grace (backoff: Day 3, 7, 14, 28; toggleable)
+  **Recipient:** Debtor user (`debtor_id`)
+
+  ```json
+  {
+    "event": "settlement.dong_reminder",
+    "channel": "group:5",
+    "data": {
+      "group_id": 5,
+      "group_name": "North Trip",
+      "debtor_id": "12",
+      "creditor_id": "19",
+      "creditor_name": "Sara",
+      "amount_toman": 85000,
+      "reminder_count": 1,
+      "deadline_at": "2026-12-30T10:00:00Z"
+    },
+    "timestamp": "2026-12-23T10:00:00Z"
+  }
+  ```
 }
