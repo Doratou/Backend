@@ -25,6 +25,9 @@ func TestDomainEventsHaveUniqueNonEmptyTypes(t *testing.T) {
 		event.GroupMemberJoined{},
 		event.TokenPriceUpdated{},
 		event.HamyarTripSuggestionReady{},
+		event.GroupPremiumExpiring{},
+		event.UserAppReviewReminderDue{},
+		event.SettlementDongReminderDue{},
 	}
 
 	seen := make(map[event.EventType]struct{}, len(all))

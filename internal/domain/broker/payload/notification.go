@@ -36,6 +36,7 @@ const (
 	NotificationEventSettlementPaid           NotificationEvent = "settlement.paid"
 	NotificationEventSettlementDebtReminder   NotificationEvent = "settlement.debt_reminder"
 	NotificationEventSettlementReviewReminder NotificationEvent = "settlement.review_reminder"
+	NotificationEventSettlementDongReminder   NotificationEvent = "settlement.dong_reminder"
 
 	// 3. Poll Events
 	NotificationEventPollCreated NotificationEvent = "poll.created"
@@ -64,6 +65,12 @@ const (
 
 	// 10. Hamyar AI Events
 	NotificationEventHamyarTripSuggestionReady NotificationEvent = "hamyar.trip_suggestion_ready"
+
+	// 11. Group Plan & Lifecycle Events
+	NotificationEventGroupPremiumExpiring NotificationEvent = "group.premium_expiring"
+
+	// 12. User Retention & App Feedback Events
+	NotificationEventUserAppReviewReminder NotificationEvent = "user.app_review_reminder"
 )
 
 func (e NotificationEvent) IsValid() bool {
@@ -73,6 +80,7 @@ func (e NotificationEvent) IsValid() bool {
 		NotificationEventSettlementPaid,
 		NotificationEventSettlementDebtReminder,
 		NotificationEventSettlementReviewReminder,
+		NotificationEventSettlementDongReminder,
 		NotificationEventPollCreated,
 		NotificationEventPollClosed,
 		NotificationEventDrawCreated,
@@ -84,7 +92,9 @@ func (e NotificationEvent) IsValid() bool {
 		NotificationEventGroupInviteReceived,
 		NotificationEventTokenPriceUpdated,
 		NotificationEventGroupAnnouncement,
-		NotificationEventHamyarTripSuggestionReady:
+		NotificationEventHamyarTripSuggestionReady,
+		NotificationEventGroupPremiumExpiring,
+		NotificationEventUserAppReviewReminder:
 		return true
 	default:
 		return false

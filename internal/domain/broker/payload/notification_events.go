@@ -54,6 +54,19 @@ type SettlementReminderData struct {
 	DeadlineAt  *time.Time `json:"deadline_at"`
 }
 
+// SettlementDongReminderData is the data contract for NotificationEventSettlementDongReminder.
+// Dispatched to a debtor with the specific creditor ("فلانی") and remaining transfer amount.
+type SettlementDongReminderData struct {
+	GroupID       int64      `json:"group_id"`
+	GroupName     string     `json:"group_name"`
+	DebtorID      string     `json:"debtor_id"`
+	CreditorID    string     `json:"creditor_id"`
+	CreditorName  string     `json:"creditor_name"`
+	AmountToman   int64      `json:"amount_toman"`
+	ReminderCount int        `json:"reminder_count"`
+	DeadlineAt    *time.Time `json:"deadline_at,omitempty"`
+}
+
 // ============================================================================
 // 3. Poll Payloads
 // ============================================================================
@@ -228,4 +241,37 @@ type HamyarTripSuggestionReadyData struct {
 	Status       string    `json:"status"`
 	ErrorMessage *string   `json:"error_message,omitempty"`
 	CompletedAt  time.Time `json:"completed_at"`
+}
+
+// ============================================================================
+// 11. Group Plan & Lifecycle Payloads
+// ============================================================================
+
+// GroupPremiumExpiringData is the data contract for NotificationEventGroupPremiumExpiring.
+// Dispatched to active group members when a group's premium duration reaches its final 20%.
+type GroupPremiumExpiringData struct {
+	GroupID          int64     `json:"group_id"`
+	GroupName        string    `json:"group_name"`
+	OwnerID          string    `json:"owner_id"`
+	PremiumStartedAt time.Time `json:"premium_started_at"`
+	PremiumUntil     time.Time `json:"premium_until"`
+	RemainingHours   int64     `json:"remaining_hours"`
+	RemainingDays    int64     `json:"remaining_days"`
+	TotalDays        int64     `json:"total_days"`
+	DetectedAt       time.Time `json:"detected_at"`
+}
+
+// ============================================================================
+// 12. User Retention & App Feedback Payloads
+// ============================================================================
+
+// UserAppReviewReminderData is the data contract for NotificationEventUserAppReviewReminder.
+// Dispatched once to active users after 30+ days since registration.
+type UserAppReviewReminderData struct {
+	UserID         string    `json:"user_id"`
+	UserName       string    `json:"user_name"`
+	RegisteredDays int64     `json:"registered_days"`
+	RegisteredAt   time.Time `json:"registered_at"`
+	ReviewURL      string    `json:"review_url,omitempty"`
+	SentAt         time.Time `json:"sent_at"`
 }

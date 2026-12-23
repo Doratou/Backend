@@ -199,7 +199,7 @@ func TestNotificationPreferenceService_FullCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetNotificationPreferences() unexpected error: %v", err)
 	}
-	if len(all.Platforms) != 2 || len(all.Platforms[0].Events) != 17 || len(all.Platforms[1].Events) != 9 {
+	if len(all.Platforms) != 2 || len(all.Platforms[0].Events) != 20 || len(all.Platforms[1].Events) != 12 {
 		t.Fatalf("unexpected catalog sizes: %+v", all)
 	}
 
@@ -270,11 +270,32 @@ func TestNotificationPreferenceService_MandatoryUnsupportedAndNilRepo(t *testing
 		payload.NotificationEventSettlementReviewReminder,
 		payload.NotificationEventGroupAnnouncement,
 		payload.NotificationEventTokenPriceUpdated,
+		payload.NotificationEventUserAppReviewReminder,
 	} {
 		if _, err := svc.UpdateNotificationPreference(ctx, 1, enum.NotificationPlatformWebSocket, mandatoryEv, dto.UpdateNotificationPreferenceRequest{
 			Enabled: boolPtr(false),
 		}); !errors.Is(err, exception.ErrNotificationPreferenceMandatory) {
 			t.Fatalf("expected ErrNotificationPreferenceMandatory for %s, got %v", mandatoryEv, err)
+		}
+	}
+
+	if _, err := svc.UpdateNotificationPreference(ctx, 1, enum.NotificationPlatformTelegram, payload.NotificationEventUserAppReviewReminder, dto.UpdateNotificationPreferenceRequest{
+		Enabled: boolPtr(false),
+	}); !errors.Is(err, exception.ErrNotificationPreferenceMandatory) {
+		t.Fatalf("expected ErrNotificationPreferenceMandatory for telegram user.app_review_reminder, got %v", err)
+	}
+
+	for _, toggleEv := range []payload.NotificationEvent{
+		payload.NotificationEventGroupPremiumExpiring,
+		payload.NotificationEventSettlementDongReminder,
+	} {
+		for _, plat := range []enum.NotificationPlatform{enum.NotificationPlatformWebSocket, enum.NotificationPlatformTelegram} {
+			res, err := svc.UpdateNotificationPreference(ctx, 1, plat, toggleEv, dto.UpdateNotificationPreferenceRequest{
+				Enabled: boolPtr(false),
+			})
+			if err != nil || res.Enabled {
+				t.Fatalf("expected %s on %s to be toggleable off, got res=%+v err=%v", toggleEv, plat, res, err)
+			}
 		}
 	}
 
