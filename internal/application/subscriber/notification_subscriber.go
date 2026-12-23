@@ -34,9 +34,11 @@ func RegisterNotificationSubscribers(
 		batch.add(event.Subscribe(sub, h.OnGroupMemberJoined)),
 		batch.add(event.Subscribe(sub, h.OnGroupMemberLeft)),
 		batch.add(event.Subscribe(sub, h.OnGroupAnnouncementCreated)),
+		batch.add(event.Subscribe(sub, h.OnGroupPremiumExpiring)),
 		batch.add(event.Subscribe(sub, h.OnSettlementCreated)),
 		batch.add(event.Subscribe(sub, h.OnSettlementDebtReminderDue)),
 		batch.add(event.Subscribe(sub, h.OnSettlementReviewReminderDue)),
+		batch.add(event.Subscribe(sub, h.OnSettlementDongReminderDue)),
 		batch.add(event.Subscribe(sub, h.OnPollCreated)),
 		batch.add(event.Subscribe(sub, h.OnPollClosed)),
 		batch.add(event.Subscribe(sub, h.OnLuckyDrawCreated)),
@@ -45,6 +47,7 @@ func RegisterNotificationSubscribers(
 		batch.add(event.Subscribe(sub, h.OnHamyarTripSuggestionReady)),
 		batch.add(event.Subscribe(sub, h.OnAdminReportReviewed)),
 		batch.add(event.Subscribe(sub, h.OnTokenPriceUpdated)),
+		batch.add(event.Subscribe(sub, h.OnUserAppReviewReminderDue)),
 	}
 	for _, err := range steps {
 		if err != nil {

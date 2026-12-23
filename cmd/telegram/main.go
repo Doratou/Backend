@@ -251,7 +251,10 @@ func run() error {
 		tgClient.Bot(),
 		userRepo,
 		deliveryRepo,
-		tgFormatter.NewNotificationFormatter(tgFormatter.Options{WebBaseURL: tgCfg.WebBaseURL}),
+		tgFormatter.NewNotificationFormatter(tgFormatter.Options{
+			WebBaseURL:   tgCfg.WebBaseURL,
+			AppReviewURL: tgCfg.AppReviewURL,
+		}),
 		tgCfg.QueueTTL,
 		tgLogger,
 	)

@@ -176,6 +176,7 @@ func main() {
 	)
 	walletRepo := postgresRepo.NewWalletRepository(postgresDB)
 	groupPlanRepo := postgresRepo.NewGroupPlanRepository(postgresDB)
+	cronNotificationRepo := postgresRepo.NewCronNotificationRepository(postgresDB)
 	tripSuggestionRepo := postgresRepo.NewTripSuggestionRepository(postgresDB)
 	inviteRepo := postgresRepo.NewInviteRepository(postgresDB)
 	oauthRepo := postgresRepo.NewOAuthRepository(postgresDB)
@@ -289,6 +290,28 @@ func main() {
 	})
 
 	groupPlanService := service.NewGroupPlanService(groupPlanRepo, groupRepo, userRepo, walletRepo, tokenPriceRepo, pricingRepo, expenseRepo, financialReportRepo, dbTrxManager, eventBus)
+	appReviewURL := strings.TrimSpace(cfg.Environment.Telegram.AppReviewURL)
+	if appReviewURL == "" {
+		appReviewURL = strings.TrimSpace(cfg.Environment.Telegram.MaramURL)
+	}
+	cronNotificationService := service.NewCronNotificationService(
+		cronNotificationRepo,
+		groupPlanRepo,
+		groupRepo,
+		financialReportRepo,
+		dbTrxManager,
+		eventBus,
+		service.CronNotificationConfig{
+			PremiumExpiringInterval: cfg.Environment.Cron.PremiumExpiringInterval,
+			PremiumExpiringRatioPct: cfg.Environment.Cron.PremiumExpiringRatioPct,
+			AppReviewInterval:       cfg.Environment.Cron.AppReviewInterval,
+			AppReviewMinAge:         cfg.Environment.Cron.AppReviewMinAge,
+			AppReviewURL:            appReviewURL,
+			DongReminderInterval:    cfg.Environment.Cron.DongReminderInterval,
+			DongReminderGracePeriod: cfg.Environment.Cron.DongReminderGrace,
+			DongReminderMinToman:    cfg.Environment.Cron.DongReminderMinAmountToman,
+		},
+	)
 	attachmentService := service.NewAttachmentService(
 		attachmentRepo,
 		groupRepo,
@@ -506,6 +529,7 @@ func main() {
 	// 9. HTTP Server Lifecycle & Graceful Shutdown
 	wsRuntime.Start(ctx)
 	go groupPlanService.RunLifecycle(ctx, attachmentService)
+	go cronNotificationService.Run(ctx)
 	go galleryService.RunCleanup(ctx)
 
 	server := &http.Server{

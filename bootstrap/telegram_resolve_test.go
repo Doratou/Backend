@@ -72,7 +72,42 @@ func TestResolveTelegram_Validation(t *testing.T) {
 				if r.WebBaseURL != "http://localhost:3000" {
 					t.Errorf("expected trimmed WebBaseURL, got %q", r.WebBaseURL)
 				}
+				if r.AppReviewURL != "https://www.varzesh3.com" {
+					t.Errorf("expected AppReviewURL fallback to MaramURL, got %q", r.AppReviewURL)
+				}
 			},
+		},
+		{
+			name: "enabled with explicit app review url overrides maram url",
+			env: TelegramConfig{
+				Enabled:         boolPtr(true),
+				BotToken:        "dummy-bot-token",
+				UpdateMode:      "polling",
+				SupportUsername: "@NOT_SET_IN_ENV",
+				SupportEmail:    "not-set@example.com",
+				MaramURL:        "https://www.varzesh3.com",
+				AppReviewURL:    "https://cafebazaar.ir/app/ir.doratou",
+				WebBaseURL:      "http://localhost:3000",
+			},
+			wantErr: false,
+			check: func(t *testing.T, r ResolvedTelegram) {
+				if r.AppReviewURL != "https://cafebazaar.ir/app/ir.doratou" {
+					t.Errorf("expected explicit AppReviewURL, got %q", r.AppReviewURL)
+				}
+			},
+		},
+		{
+			name: "enabled with invalid app review url fails",
+			env: TelegramConfig{
+				Enabled:         boolPtr(true),
+				BotToken:        "dummy-bot-token",
+				SupportUsername: "@NOT_SET_IN_ENV",
+				SupportEmail:    "not-set@example.com",
+				MaramURL:        "https://www.varzesh3.com",
+				AppReviewURL:    "not-a-url",
+				WebBaseURL:      "http://localhost:3000",
+			},
+			wantErr: true,
 		},
 		{
 			name: "enabled without token fails",

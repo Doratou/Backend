@@ -98,6 +98,9 @@ func setupNotificationBus(t *testing.T, notif adapter.NotificationService, group
 	bus.Register(
 		event.SettlementDebtReminderDue{},
 		event.SettlementReviewReminderDue{},
+		event.SettlementDongReminderDue{},
+		event.GroupPremiumExpiring{},
+		event.UserAppReviewReminderDue{},
 		event.HamyarTripSuggestionReady{},
 		event.AdminReportReviewed{},
 		event.TokenPriceUpdated{},
@@ -615,5 +618,75 @@ func TestNotificationSubscriber_GroupAnnouncementCreated(t *testing.T) {
 	}
 	if call.event != payload.NotificationEventGroupAnnouncement || data.GroupName != "Yazd Roadtrip" || data.SenderName != "Ali Owner" || data.Title != "Departure Time" || data.Message != "Meet at 7am" {
 		t.Fatalf("unexpected GroupAnnouncementData: %+v", data)
+	}
+}
+
+func TestNotificationSubscriber_CronNotificationEvents(t *testing.T) {
+	ctx := context.Background()
+	users := &mockUserRepo{users: map[int64]*entity.User{
+		22: {Name: "Sara"},
+	}}
+	groups := &mockGroupRepo{groups: map[int64]*entity.Group{
+		10: {Title: "North Trip"},
+	}}
+	notif := &mockNotifService{}
+	bus := setupNotificationBus(t, notif, groups, users)
+
+	now := time.Now().UTC()
+	until := now.Add(48 * time.Hour)
+	started := now.Add(-8 * 24 * time.Hour)
+
+	if err := bus.Publish(ctx,
+		event.GroupPremiumExpiring{
+			BaseEvent:        event.BaseEvent{At: now},
+			GroupID:          10,
+			OwnerUserID:      1,
+			RecipientUserIDs: []int64{1, 22},
+			PremiumStartedAt: started,
+			PremiumUntil:     until,
+			RemainingHours:   48,
+			RemainingDays:    2,
+			TotalDays:        10,
+		},
+		event.UserAppReviewReminderDue{
+			BaseEvent:      event.BaseEvent{At: now},
+			UserID:         22,
+			UserName:       "Sara",
+			RegisteredDays: 31,
+			RegisteredAt:   now.Add(-31 * 24 * time.Hour),
+			ReviewURL:      "https://www.varzesh3.com",
+		},
+		event.SettlementDongReminderDue{
+			BaseEvent:     event.BaseEvent{At: now},
+			GroupID:       10,
+			DebtorUserID:  21,
+			CreditorID:    22,
+			AmountToman:   85000,
+			ReminderCount: 1,
+		},
+	); err != nil {
+		t.Fatalf("unexpected publish error: %v", err)
+	}
+
+	if len(notif.calls) != 3 {
+		t.Fatalf("expected 3 cron dispatches, got %d", len(notif.calls))
+	}
+
+	c0 := notif.calls[0]
+	d0 := c0.data.(payload.GroupPremiumExpiringData)
+	if c0.kind != "group" || c0.event != payload.NotificationEventGroupPremiumExpiring || d0.GroupName != "North Trip" || !reflect.DeepEqual(c0.recipientUserIDs, []int64{1, 22}) {
+		t.Errorf("unexpected GroupPremiumExpiring dispatch: %+v data=%+v", c0, d0)
+	}
+
+	c1 := notif.calls[1]
+	d1 := c1.data.(payload.UserAppReviewReminderData)
+	if c1.recipientID != 22 || c1.event != payload.NotificationEventUserAppReviewReminder || d1.RegisteredDays != 31 || d1.ReviewURL != "https://www.varzesh3.com" {
+		t.Errorf("unexpected UserAppReviewReminder dispatch: %+v data=%+v", c1, d1)
+	}
+
+	c2 := notif.calls[2]
+	d2 := c2.data.(payload.SettlementDongReminderData)
+	if c2.recipientID != 21 || c2.event != payload.NotificationEventSettlementDongReminder || d2.CreditorName != "Sara" || d2.AmountToman != 85000 || d2.GroupName != "North Trip" {
+		t.Errorf("unexpected SettlementDongReminder dispatch: %+v data=%+v", c2, d2)
 	}
 }

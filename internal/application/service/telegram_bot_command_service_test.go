@@ -353,8 +353,8 @@ func TestTelegramBotService_SettingsAndUnlink(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetTelegramSettings() unexpected error: %v", err)
 	}
-	if len(settings.Items) != 5 {
-		t.Fatalf("expected 5 toggleable telegram settings, got %d", len(settings.Items))
+	if len(settings.Items) != 6 {
+		t.Fatalf("expected 6 toggleable telegram settings, got %d", len(settings.Items))
 	}
 	for _, item := range settings.Items {
 		if !item.Enabled {
@@ -381,8 +381,13 @@ func TestTelegramBotService_SettingsAndUnlink(t *testing.T) {
 	}
 
 	// Mandatory event cannot be toggled
-	if _, _, err := svc.ToggleTelegramSetting(ctx, actor, payload.NotificationEventSettlementPaid); !errors.Is(err, exception.ErrNotificationPreferenceMandatory) {
-		t.Fatalf("expected ErrNotificationPreferenceMandatory, got %v", err)
+	for _, mandatoryEv := range []payload.NotificationEvent{
+		payload.NotificationEventSettlementPaid,
+		payload.NotificationEventUserAppReviewReminder,
+	} {
+		if _, _, err := svc.ToggleTelegramSetting(ctx, actor, mandatoryEv); !errors.Is(err, exception.ErrNotificationPreferenceMandatory) {
+			t.Fatalf("expected ErrNotificationPreferenceMandatory for %s, got %v", mandatoryEv, err)
+		}
 	}
 
 	// Unlink clears Telegram IDs

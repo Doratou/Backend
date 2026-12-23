@@ -27,12 +27,15 @@ var websocketEventOrder = []NotificationEvent{
 	NotificationEventGroupMemberJoined,
 	NotificationEventGroupMemberLeft,
 	NotificationEventGroupInviteReceived,
+	NotificationEventGroupPremiumExpiring,
 	NotificationEventHamyarTripSuggestionReady,
 	NotificationEventSettlementPaid,
 	NotificationEventSettlementDebtReminder,
 	NotificationEventSettlementReviewReminder,
+	NotificationEventSettlementDongReminder,
 	NotificationEventGroupAnnouncement,
 	NotificationEventTokenPriceUpdated,
+	NotificationEventUserAppReviewReminder,
 }
 
 var telegramEventOrder = []NotificationEvent{
@@ -44,7 +47,9 @@ var telegramEventOrder = []NotificationEvent{
 	NotificationEventSettlementPaid,
 	NotificationEventSettlementDebtReminder,
 	NotificationEventSettlementReviewReminder,
+	NotificationEventSettlementDongReminder,
 	NotificationEventGroupAnnouncement,
+	NotificationEventUserAppReviewReminder,
 }
 
 var platformEventPolicies = map[enum.NotificationPlatform]map[NotificationEvent]NotificationEventPolicy{
@@ -60,12 +65,15 @@ var platformEventPolicies = map[enum.NotificationPlatform]map[NotificationEvent]
 		NotificationEventGroupMemberJoined:         {Supported: true, Toggleable: true},
 		NotificationEventGroupMemberLeft:           {Supported: true, Toggleable: true},
 		NotificationEventGroupInviteReceived:       {Supported: true, Toggleable: true},
+		NotificationEventGroupPremiumExpiring:      {Supported: true, Toggleable: true},
 		NotificationEventHamyarTripSuggestionReady: {Supported: true, Toggleable: true},
+		NotificationEventSettlementDongReminder:    {Supported: true, Toggleable: true},
 		NotificationEventSettlementPaid:            {Supported: true, Toggleable: false},
 		NotificationEventSettlementDebtReminder:    {Supported: true, Toggleable: false},
 		NotificationEventSettlementReviewReminder:  {Supported: true, Toggleable: false},
 		NotificationEventGroupAnnouncement:         {Supported: true, Toggleable: false},
 		NotificationEventTokenPriceUpdated:         {Supported: true, Toggleable: false},
+		NotificationEventUserAppReviewReminder:     {Supported: true, Toggleable: false},
 	},
 	enum.NotificationPlatformTelegram: {
 		NotificationEventFriendRequestReceived:    {Supported: true, Toggleable: true},
@@ -73,10 +81,12 @@ var platformEventPolicies = map[enum.NotificationPlatform]map[NotificationEvent]
 		NotificationEventPollCreated:              {Supported: true, Toggleable: true},
 		NotificationEventAdminReportAnswered:      {Supported: true, Toggleable: true},
 		NotificationEventGroupInviteReceived:      {Supported: true, Toggleable: true},
+		NotificationEventSettlementDongReminder:   {Supported: true, Toggleable: true},
 		NotificationEventSettlementPaid:           {Supported: true, Toggleable: false},
 		NotificationEventSettlementDebtReminder:   {Supported: true, Toggleable: false},
 		NotificationEventSettlementReviewReminder: {Supported: true, Toggleable: false},
 		NotificationEventGroupAnnouncement:        {Supported: true, Toggleable: false},
+		NotificationEventUserAppReviewReminder:    {Supported: true, Toggleable: false},
 	},
 }
 

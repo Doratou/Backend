@@ -175,7 +175,7 @@ func (r *groupPlanRepository) FindSettlementSnapshot(ctx context.Context, groupI
 
 func (r *groupPlanRepository) DebtReminderGroups(ctx context.Context, afterID int64, limit int) ([]int64, error) {
 	var ids []int64
-	err := r.getDB(ctx).Model(&entity.Group{}).Where("id > ? AND status IN ('ACTIVE', 'SETTLING')", afterID).
+	err := r.getDB(ctx).Model(&entity.Group{}).Where("id > ? AND status = ?", afterID, enum.GroupStatusSettling).
 		Where("(EXISTS (SELECT 1 FROM expenses WHERE group_id = groups.id AND deleted_at IS NULL) OR EXISTS (SELECT 1 FROM settlements WHERE group_id = groups.id AND status IN ('PENDING', 'SUCCESS') AND deleted_at IS NULL))").
 		Order("id").Limit(limit).Pluck("id", &ids).Error
 	return ids, settlementPersistenceError(err)

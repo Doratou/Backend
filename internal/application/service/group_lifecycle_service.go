@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log"
 	"math"
 	"time"
@@ -263,9 +262,6 @@ func (s *GroupPlanService) processReminders(ctx context.Context) {
 func reminderKey(group *entity.Group, now time.Time) string {
 	if groupTransitionDue(group, now) {
 		return ""
-	}
-	if group.Status == enum.GroupStatusActive {
-		return fmt.Sprintf("active-week-%d", now.Sub(group.CreatedAt)/groupSettlementDuration)
 	}
 	if group.Status == enum.GroupStatusSettling && group.SettlementDeadlineAt != nil {
 		if group.SettlementDeadlineAt.Sub(now) <= 24*time.Hour {

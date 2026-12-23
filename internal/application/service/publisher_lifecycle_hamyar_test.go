@@ -55,6 +55,7 @@ func TestPublishers_AllRegistrationsValidateWithNotificationSubscribers(t *testi
 	_ = NewInviteService(nil, nil, nil, nil, mockHasher{}, "", 0, appBus)
 	_ = NewTokenPriceService(nil, appBus)
 	_ = NewGroupPlanService(nil, nil, nil, nil, nil, nil, nil, nil, nil, appBus)
+	_ = NewCronNotificationService(nil, nil, nil, nil, nil, appBus, CronNotificationConfig{})
 	_ = NewTripSuggestionService(nil, nil, nil, nil, "model", nil, nil, nil, appBus)
 	_ = NewNotificationService(nil, nil, nil, nil, NotificationServiceConfig{EventPublisher: appBus})
 

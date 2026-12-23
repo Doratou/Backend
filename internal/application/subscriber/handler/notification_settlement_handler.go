@@ -57,3 +57,25 @@ func (h *notificationHandler) OnSettlementReviewReminderDue(ctx context.Context,
 		DeadlineAt:  ev.DeadlineAt,
 	})
 }
+
+func (h *notificationHandler) OnSettlementDongReminderDue(ctx context.Context, ev event.SettlementDongReminderDue) error {
+	groupID := ev.GroupID
+	groupTitle := ev.GroupTitle
+	if groupTitle == "" {
+		groupTitle = h.resolver.resolveGroupTitle(ctx, ev.GroupID)
+	}
+	creditorName := ev.CreditorName
+	if creditorName == "" {
+		creditorName, _ = h.resolver.resolveUserProfile(ctx, ev.CreditorID)
+	}
+	return h.notifSvc.DispatchToUser(ctx, ev.DebtorUserID, nil, &groupID, payload.NotificationEventSettlementDongReminder, payload.SettlementDongReminderData{
+		GroupID:       ev.GroupID,
+		GroupName:     groupTitle,
+		DebtorID:      strconv.FormatInt(ev.DebtorUserID, 10),
+		CreditorID:    strconv.FormatInt(ev.CreditorID, 10),
+		CreditorName:  creditorName,
+		AmountToman:   ev.AmountToman,
+		ReminderCount: ev.ReminderCount,
+		DeadlineAt:    ev.DeadlineAt,
+	})
+}

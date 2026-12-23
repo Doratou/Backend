@@ -25,6 +25,7 @@ func TestNotificationEvent_IsValid(t *testing.T) {
 		NotificationEventSettlementPaid,
 		NotificationEventSettlementDebtReminder,
 		NotificationEventSettlementReviewReminder,
+		NotificationEventSettlementDongReminder,
 		NotificationEventPollCreated,
 		NotificationEventPollClosed,
 		NotificationEventDrawCreated,
@@ -34,9 +35,11 @@ func TestNotificationEvent_IsValid(t *testing.T) {
 		NotificationEventGroupMemberJoined,
 		NotificationEventGroupMemberLeft,
 		NotificationEventGroupInviteReceived,
+		NotificationEventGroupPremiumExpiring,
 		NotificationEventTokenPriceUpdated,
 		NotificationEventGroupAnnouncement,
 		NotificationEventHamyarTripSuggestionReady,
+		NotificationEventUserAppReviewReminder,
 	}
 	for _, ev := range valid {
 		if !ev.IsValid() {

@@ -45,6 +45,8 @@ docs {
   | `poll.created` | Toggleable | Toggleable | Can be turned On/Off per platform |
   | `admin_report.answered` | Toggleable | Toggleable | Can be turned On/Off per platform |
   | `group.invite_received` | Toggleable | Toggleable | Can be turned On/Off per platform |
+  | `settlement.dong_reminder` | Toggleable | Toggleable | Peer-to-peer dong reminder in `ACTIVE` groups (72h grace + backoff) |
+  | `group.premium_expiring` | Toggleable | Unsupported | WebSocket only (last 20% of group premium duration) |
   | `poll.closed` | Toggleable | Unsupported | WebSocket only |
   | `draw.created` | Toggleable | Unsupported | WebSocket only |
   | `draw.result` | Toggleable | Unsupported | WebSocket only |
@@ -56,11 +58,13 @@ docs {
   | `settlement.debt_reminder` | Mandatory | Mandatory | Always enabled (400 if modified) |
   | `settlement.review_reminder` | Mandatory | Mandatory | Always enabled (400 if modified) |
   | `group.announcement` | Mandatory | Mandatory | Always enabled (400 if modified) |
+  | `user.app_review_reminder` | Mandatory | Mandatory | 30+ day app review prompt (400 if modified) |
   | `token.price_updated` | Mandatory | Unsupported | System WS broadcast (400 if modified) |
   
   ## Settlement reminders
   
-  The group lifecycle publishes `settlement.debt_reminder` to active debtors and `settlement.review_reminder` to active recipients with pending receipts during settlement. Both events carry `group_id`, `group_name`, `amount_toman` and `deadline_at` in `data`. The deadline is null while the group is active. Pending receipts reduce the reminder amount for the debtor until reviewed.
+  - During `ACTIVE` groups, the cron service emits `settlement.dong_reminder` (toggleable on both platforms) per simplified debtor-to-creditor pair (`creditor_id`, `creditor_name`, `amount_toman`, `reminder_count`) after a 72h grace period and escalating backoff (Day 3, 7, 14, 28).
+  - During `SETTLING` groups, the group lifecycle publishes `settlement.debt_reminder` to active debtors and `settlement.review_reminder` to active recipients with pending receipts. Both events carry `group_id`, `group_name`, `amount_toman` and `deadline_at` in `data`. Pending receipts reduce the reminder amount for the debtor until reviewed.
   
   Example `data` for a debt reminder. Use `group_id` to open the group's settlement page.
   

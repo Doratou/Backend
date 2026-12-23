@@ -8,13 +8,13 @@ import (
 
 func TestNotificationEventPolicyMatrix(t *testing.T) {
 	wsSpecs := SupportedEventsForPlatform(enum.NotificationPlatformWebSocket)
-	if len(wsSpecs) != 17 {
-		t.Fatalf("expected 17 websocket events, got %d", len(wsSpecs))
+	if len(wsSpecs) != 20 {
+		t.Fatalf("expected 20 websocket events, got %d", len(wsSpecs))
 	}
 
 	tgSpecs := SupportedEventsForPlatform(enum.NotificationPlatformTelegram)
-	if len(tgSpecs) != 9 {
-		t.Fatalf("expected 9 telegram events, got %d", len(tgSpecs))
+	if len(tgSpecs) != 11 {
+		t.Fatalf("expected 11 telegram events, got %d", len(tgSpecs))
 	}
 
 	var wsToggleable, wsMandatory int
@@ -25,7 +25,7 @@ func TestNotificationEventPolicyMatrix(t *testing.T) {
 			wsMandatory++
 		}
 	}
-	if wsToggleable != 12 || wsMandatory != 5 {
+	if wsToggleable != 14 || wsMandatory != 6 {
 		t.Fatalf("unexpected websocket policy counts: toggleable=%d mandatory=%d", wsToggleable, wsMandatory)
 	}
 
@@ -37,7 +37,7 @@ func TestNotificationEventPolicyMatrix(t *testing.T) {
 			tgMandatory++
 		}
 	}
-	if tgToggleable != 5 || tgMandatory != 4 {
+	if tgToggleable != 6 || tgMandatory != 5 {
 		t.Fatalf("unexpected telegram policy counts: toggleable=%d mandatory=%d", tgToggleable, tgMandatory)
 	}
 
@@ -59,5 +59,24 @@ func TestNotificationEventPolicyMatrix(t *testing.T) {
 	}
 	if IsEventSupportedOnPlatform(enum.NotificationPlatform("sms"), NotificationEventPollCreated) {
 		t.Fatal("expected unknown platform to be unsupported")
+	}
+
+	if !IsEventToggleableOnPlatform(enum.NotificationPlatformWebSocket, NotificationEventGroupPremiumExpiring) {
+		t.Fatal("expected group.premium_expiring to be toggleable on websocket")
+	}
+	if IsEventSupportedOnPlatform(enum.NotificationPlatformTelegram, NotificationEventGroupPremiumExpiring) {
+		t.Fatal("expected group.premium_expiring to be unsupported on telegram")
+	}
+	if !IsEventToggleableOnPlatform(enum.NotificationPlatformWebSocket, NotificationEventSettlementDongReminder) ||
+		!IsEventToggleableOnPlatform(enum.NotificationPlatformTelegram, NotificationEventSettlementDongReminder) {
+		t.Fatal("expected settlement.dong_reminder to be toggleable on websocket and telegram")
+	}
+	if !IsEventSupportedOnPlatform(enum.NotificationPlatformWebSocket, NotificationEventUserAppReviewReminder) ||
+		IsEventToggleableOnPlatform(enum.NotificationPlatformWebSocket, NotificationEventUserAppReviewReminder) {
+		t.Fatal("expected user.app_review_reminder to be mandatory on websocket")
+	}
+	if !IsEventSupportedOnPlatform(enum.NotificationPlatformTelegram, NotificationEventUserAppReviewReminder) ||
+		IsEventToggleableOnPlatform(enum.NotificationPlatformTelegram, NotificationEventUserAppReviewReminder) {
+		t.Fatal("expected user.app_review_reminder to be mandatory on telegram")
 	}
 }
