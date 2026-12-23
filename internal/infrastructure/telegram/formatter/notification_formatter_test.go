@@ -164,13 +164,6 @@ func TestNotificationFormatter_AllSupportedEvents(t *testing.T) {
 			wantButton:   true,
 		},
 		{
-			name:         "group.premium_expiring",
-			event:        payload.NotificationEventGroupPremiumExpiring,
-			data:         payload.GroupPremiumExpiringData{GroupID: 4, GroupName: "شمال", RemainingHours: 36, RemainingDays: 2, TotalDays: 10},
-			wantContains: []string{"پایان اشتراک ویژه اکیپ", "شمال", "2 روز"},
-			wantButton:   true,
-		},
-		{
 			name:         "user.app_review_reminder",
 			event:        payload.NotificationEventUserAppReviewReminder,
 			data:         payload.UserAppReviewReminderData{UserID: "12", UserName: "Ali", RegisteredDays: 31, ReviewURL: "https://www.varzesh3.com"},

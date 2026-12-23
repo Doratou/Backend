@@ -36,7 +36,6 @@ var telegramSettingLabels = map[payload.NotificationEvent]string{
 	payload.NotificationEventPollCreated:            "نظرسنجی جدید",
 	payload.NotificationEventAdminReportAnswered:    "پاسخ پشتیبانی",
 	payload.NotificationEventGroupInviteReceived:    "دعوت‌نامه اکیپ",
-	payload.NotificationEventGroupPremiumExpiring:   "هشدار پایان اشتراک ویژه",
 	payload.NotificationEventSettlementDongReminder: "یادآور دنگ به دوستان",
 }
 

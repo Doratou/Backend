@@ -15,7 +15,6 @@ import (
 //   - friend_request.responded (FriendRequestResponded)
 //   - group.invite_received (GroupInviteSent)
 //   - group.announcement (GroupAnnouncementCreated)
-//   - group.premium_expiring (GroupPremiumExpiring)
 //   - settlement.paid (SettlementCreated)
 //   - settlement.debt_reminder (SettlementDebtReminderDue)
 //   - settlement.review_reminder (SettlementReviewReminderDue)
@@ -44,7 +43,6 @@ func RegisterTelegramSubscribers(
 		batch.add(event.Subscribe(sub, h.OnFriendRequestResponded)),
 		batch.add(event.Subscribe(sub, h.OnGroupInviteSent)),
 		batch.add(event.Subscribe(sub, h.OnGroupAnnouncementCreated)),
-		batch.add(event.Subscribe(sub, h.OnGroupPremiumExpiring)),
 		batch.add(event.Subscribe(sub, h.OnSettlementCreated)),
 		batch.add(event.Subscribe(sub, h.OnSettlementDebtReminderDue)),
 		batch.add(event.Subscribe(sub, h.OnSettlementReviewReminderDue)),

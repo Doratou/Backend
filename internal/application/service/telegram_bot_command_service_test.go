@@ -353,8 +353,8 @@ func TestTelegramBotService_SettingsAndUnlink(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetTelegramSettings() unexpected error: %v", err)
 	}
-	if len(settings.Items) != 7 {
-		t.Fatalf("expected 7 toggleable telegram settings, got %d", len(settings.Items))
+	if len(settings.Items) != 6 {
+		t.Fatalf("expected 6 toggleable telegram settings, got %d", len(settings.Items))
 	}
 	for _, item := range settings.Items {
 		if !item.Enabled {

@@ -171,28 +171,6 @@ func (h *telegramNotificationHandler) OnAdminReportReviewed(ctx context.Context,
 	return nil
 }
 
-func (h *telegramNotificationHandler) OnGroupPremiumExpiring(ctx context.Context, ev event.GroupPremiumExpiring) error {
-	if len(ev.RecipientUserIDs) == 0 {
-		return nil
-	}
-	groupTitle := ev.GroupTitle
-	if groupTitle == "" {
-		groupTitle = h.resolver.resolveGroupTitle(ctx, ev.GroupID)
-	}
-	h.sendToGroup(ctx, ev.GroupID, nil, ev.RecipientUserIDs, payload.NotificationEventGroupPremiumExpiring, payload.GroupPremiumExpiringData{
-		GroupID:          ev.GroupID,
-		GroupName:        groupTitle,
-		OwnerID:          strconv.FormatInt(ev.OwnerUserID, 10),
-		PremiumStartedAt: ev.PremiumStartedAt,
-		PremiumUntil:     ev.PremiumUntil,
-		RemainingHours:   ev.RemainingHours,
-		RemainingDays:    ev.RemainingDays,
-		TotalDays:        ev.TotalDays,
-		DetectedAt:       ev.OccurredAt(),
-	})
-	return nil
-}
-
 func (h *telegramNotificationHandler) OnUserAppReviewReminderDue(ctx context.Context, ev event.UserAppReviewReminderDue) error {
 	h.sendToUser(ctx, ev.UserID, nil, payload.NotificationEventUserAppReviewReminder, payload.UserAppReviewReminderData{
 		UserID:         strconv.FormatInt(ev.UserID, 10),

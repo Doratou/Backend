@@ -13,8 +13,8 @@ func TestNotificationEventPolicyMatrix(t *testing.T) {
 	}
 
 	tgSpecs := SupportedEventsForPlatform(enum.NotificationPlatformTelegram)
-	if len(tgSpecs) != 12 {
-		t.Fatalf("expected 12 telegram events, got %d", len(tgSpecs))
+	if len(tgSpecs) != 11 {
+		t.Fatalf("expected 11 telegram events, got %d", len(tgSpecs))
 	}
 
 	var wsToggleable, wsMandatory int
@@ -37,7 +37,7 @@ func TestNotificationEventPolicyMatrix(t *testing.T) {
 			tgMandatory++
 		}
 	}
-	if tgToggleable != 7 || tgMandatory != 5 {
+	if tgToggleable != 6 || tgMandatory != 5 {
 		t.Fatalf("unexpected telegram policy counts: toggleable=%d mandatory=%d", tgToggleable, tgMandatory)
 	}
 
@@ -61,13 +61,15 @@ func TestNotificationEventPolicyMatrix(t *testing.T) {
 		t.Fatal("expected unknown platform to be unsupported")
 	}
 
-	for _, ev := range []NotificationEvent{NotificationEventGroupPremiumExpiring, NotificationEventSettlementDongReminder} {
-		if !IsEventToggleableOnPlatform(enum.NotificationPlatformWebSocket, ev) {
-			t.Fatalf("expected %s to be toggleable on websocket", ev)
-		}
-		if !IsEventToggleableOnPlatform(enum.NotificationPlatformTelegram, ev) {
-			t.Fatalf("expected %s to be toggleable on telegram", ev)
-		}
+	if !IsEventToggleableOnPlatform(enum.NotificationPlatformWebSocket, NotificationEventGroupPremiumExpiring) {
+		t.Fatal("expected group.premium_expiring to be toggleable on websocket")
+	}
+	if IsEventSupportedOnPlatform(enum.NotificationPlatformTelegram, NotificationEventGroupPremiumExpiring) {
+		t.Fatal("expected group.premium_expiring to be unsupported on telegram")
+	}
+	if !IsEventToggleableOnPlatform(enum.NotificationPlatformWebSocket, NotificationEventSettlementDongReminder) ||
+		!IsEventToggleableOnPlatform(enum.NotificationPlatformTelegram, NotificationEventSettlementDongReminder) {
+		t.Fatal("expected settlement.dong_reminder to be toggleable on websocket and telegram")
 	}
 	if !IsEventSupportedOnPlatform(enum.NotificationPlatformWebSocket, NotificationEventUserAppReviewReminder) ||
 		IsEventToggleableOnPlatform(enum.NotificationPlatformWebSocket, NotificationEventUserAppReviewReminder) {

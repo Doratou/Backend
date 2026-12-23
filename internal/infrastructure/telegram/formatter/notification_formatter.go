@@ -93,8 +93,6 @@ func (f *notificationFormatter) Format(event payload.NotificationEvent, data jso
 		text, markup, err = f.formatGroupMemberLeft(data)
 	case payload.NotificationEventGroupInviteReceived:
 		text, markup, err = f.formatGroupInviteReceived(data)
-	case payload.NotificationEventGroupPremiumExpiring:
-		text, markup, err = f.formatGroupPremiumExpiring(data)
 	case payload.NotificationEventTokenPriceUpdated:
 		text, markup, err = f.formatTokenPriceUpdated(data)
 	case payload.NotificationEventGroupAnnouncement:
@@ -393,18 +391,6 @@ func (f *notificationFormatter) formatHamyarTripSuggestionReady(raw json.RawMess
 		label = "تلاش مجدد در همیار"
 	}
 	return text, f.webLinkMarkup(label, fmt.Sprintf("/groups/%d/hamyar", d.GroupID)), nil
-}
-
-func (f *notificationFormatter) formatGroupPremiumExpiring(raw json.RawMessage) (string, models.ReplyMarkup, error) {
-	d, err := decodeEventData[payload.GroupPremiumExpiringData](raw)
-	if err != nil {
-		return "", nil, err
-	}
-	text, err := f.renderer.RenderNotification("group_premium_expiring.html", d)
-	if err != nil {
-		return "", nil, err
-	}
-	return text, f.webLinkMarkup("تمدید اشتراک ویژه", fmt.Sprintf("/groups/%d/plan", d.GroupID)), nil
 }
 
 func (f *notificationFormatter) formatUserAppReviewReminder(raw json.RawMessage) (string, models.ReplyMarkup, error) {

@@ -105,8 +105,8 @@ func TestTelegramSubscriber_AllowlistAndNonFatalDispatch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RegisterTelegramSubscribers() unexpected error: %v", err)
 	}
-	if len(subs) != 12 {
-		t.Fatalf("expected 12 Telegram subscriptions, got %d", len(subs))
+	if len(subs) != 11 {
+		t.Fatalf("expected 11 Telegram subscriptions, got %d", len(subs))
 	}
 	if err := bus.Validate(); err != nil {
 		t.Fatalf("bus.Validate() unexpected error: %v", err)
@@ -117,12 +117,11 @@ func TestTelegramSubscriber_AllowlistAndNonFatalDispatch(t *testing.T) {
 	reporterID := int64(55)
 
 	if err := bus.Publish(ctx,
-		// Enabled Telegram events (12 total):
+		// Enabled Telegram events (11 total):
 		event.FriendRequestSent{BaseEvent: event.BaseEvent{At: now}, RequestID: 1, RequesterUserID: 1, ReceiverUserID: 2},
 		event.FriendRequestResponded{BaseEvent: event.BaseEvent{At: now}, RequestID: 1, RequesterUserID: 1, ResponderUserID: 2, Status: enum.FriendshipStatusAccepted},
 		event.GroupInviteSent{BaseEvent: event.BaseEvent{At: now}, InviteID: 11, GroupID: 10, SenderUserID: 1, RecipientUserID: 2},
 		event.GroupAnnouncementCreated{BaseEvent: event.BaseEvent{At: now}, GroupID: 10, GroupTitle: "Shiraz Trip", OwnerUserID: 1, OwnerName: "Group Owner", RecipientUserIDs: []int64{2, 3}, Title: "Notice", Message: "Pack warm clothes"},
-		event.GroupPremiumExpiring{BaseEvent: event.BaseEvent{At: now}, GroupID: 10, GroupTitle: "Shiraz Trip", OwnerUserID: 1, RecipientUserIDs: []int64{1, 2}, PremiumStartedAt: now.Add(-8 * 24 * time.Hour), PremiumUntil: now.Add(48 * time.Hour), RemainingHours: 48, RemainingDays: 2, TotalDays: 10},
 		event.SettlementCreated{BaseEvent: event.BaseEvent{At: now}, SettlementID: 9, GroupID: 10, FromUserID: 1, ToUserID: 2, AmountToman: 50000},
 		event.SettlementDebtReminderDue{BaseEvent: event.BaseEvent{At: now}, GroupID: 10, GroupTitle: "Shiraz Trip", DebtorUserID: 1, AmountToman: 50000, DeadlineAt: &deadline},
 		event.SettlementReviewReminderDue{BaseEvent: event.BaseEvent{At: now}, GroupID: 10, GroupTitle: "Shiraz Trip", CreditorUserID: 2, PendingAmountToman: 50000, DeadlineAt: &deadline},
@@ -132,6 +131,7 @@ func TestTelegramSubscriber_AllowlistAndNonFatalDispatch(t *testing.T) {
 		event.UserAppReviewReminderDue{BaseEvent: event.BaseEvent{At: now}, UserID: 1, UserName: "Ali", RegisteredDays: 31, RegisteredAt: now.Add(-31 * 24 * time.Hour), ReviewURL: "https://www.varzesh3.com"},
 
 		// Unselected events (must NOT trigger Telegram)
+		event.GroupPremiumExpiring{BaseEvent: event.BaseEvent{At: now}, GroupID: 10, GroupTitle: "Shiraz Trip", OwnerUserID: 1, RecipientUserIDs: []int64{1, 2}, PremiumStartedAt: now.Add(-8 * 24 * time.Hour), PremiumUntil: now.Add(48 * time.Hour), RemainingHours: 48, RemainingDays: 2, TotalDays: 10},
 		event.GroupMemberJoined{BaseEvent: event.BaseEvent{At: now}, GroupID: 10, UserID: 2},
 		event.GroupMemberLeft{BaseEvent: event.BaseEvent{At: now}, GroupID: 10, ActorUserID: 1, TargetUserID: 2, Reason: "left"},
 		event.PollClosed{BaseEvent: event.BaseEvent{At: now}, PollID: 3, GroupID: 10, ClosedByUserID: 1, TotalVotes: 1},
@@ -149,7 +149,6 @@ func TestTelegramSubscriber_AllowlistAndNonFatalDispatch(t *testing.T) {
 		payload.NotificationEventFriendRequestResponded:   false,
 		payload.NotificationEventGroupInviteReceived:      false,
 		payload.NotificationEventGroupAnnouncement:        false,
-		payload.NotificationEventGroupPremiumExpiring:     false,
 		payload.NotificationEventSettlementPaid:           false,
 		payload.NotificationEventSettlementDebtReminder:   false,
 		payload.NotificationEventSettlementReviewReminder: false,
