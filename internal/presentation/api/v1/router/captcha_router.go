@@ -6,10 +6,11 @@ import (
 )
 
 // RegisterCaptchaRoutes registers public captcha endpoints.
-func RegisterCaptchaRoutes(rg *gin.RouterGroup, handler *handler.CaptchaHandler) {
+func RegisterCaptchaRoutes(rg *gin.RouterGroup, handler *handler.CaptchaHandler, limiters ...RouteLimiters) {
+	rl := resolveLimiters(limiters)
 	captchaGroup := rg.Group("/captcha")
 	{
-		captchaGroup.POST("/generate", handler.Generate)
-		captchaGroup.POST("/verify", handler.Verify)
+		captchaGroup.POST("/generate", withChain(rl.CaptchaPoW, handler.Generate)...)
+		captchaGroup.POST("/verify", withChain(rl.CaptchaPoW, handler.Verify)...)
 	}
 }

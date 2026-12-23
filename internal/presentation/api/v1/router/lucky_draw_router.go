@@ -5,20 +5,21 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func RegisterLuckyDrawRoutes(rg *gin.RouterGroup, drawHandler *handler.LuckyDrawHandler, authMiddleware gin.HandlerFunc) {
+func RegisterLuckyDrawRoutes(rg *gin.RouterGroup, drawHandler *handler.LuckyDrawHandler, authMiddleware gin.HandlerFunc, limiters ...RouteLimiters) {
 	if drawHandler == nil {
 		panic("lucky draw handler is required")
 	}
 	if authMiddleware == nil {
 		panic("lucky draw routes require authentication middleware")
 	}
+	rl := resolveLimiters(limiters)
 	draws := rg.Group("/groups/:groupID/draws", authMiddleware)
 	{
-		draws.POST("", drawHandler.Create)
-		draws.GET("", drawHandler.List)
-		draws.GET("/:drawID", drawHandler.Get)
-		draws.PATCH("/:drawID", drawHandler.Update)
-		draws.DELETE("/:drawID", drawHandler.Delete)
-		draws.POST("/:drawID/run", drawHandler.Run)
+		draws.POST("", withChain(rl.GroupWrite, drawHandler.Create)...)
+		draws.GET("", withChain(rl.Read, drawHandler.List)...)
+		draws.GET("/:drawID", withChain(rl.Read, drawHandler.Get)...)
+		draws.PATCH("/:drawID", withChain(rl.GroupWrite, drawHandler.Update)...)
+		draws.DELETE("/:drawID", withChain(rl.GroupWrite, drawHandler.Delete)...)
+		draws.POST("/:drawID/run", withChain(rl.AIHeavy, drawHandler.Run)...)
 	}
 }

@@ -11,39 +11,33 @@ func RegisterAuthRoutes(
 	authHandler *handler.AuthHandler,
 	authMiddleware gin.HandlerFunc,
 	captchaMiddleware gin.HandlerFunc,
+	limiters ...RouteLimiters,
 ) {
+	rl := resolveLimiters(limiters)
 	auth := rg.Group("/auth")
 	{
-		// Public OTP endpoints (protected by CaptchaGuard if configured)
-		if captchaMiddleware != nil {
-			auth.POST("/otp/send", captchaMiddleware, authHandler.SendOTP)
-		} else {
-			auth.POST("/otp/send", authHandler.SendOTP)
-		}
-		auth.POST("/otp/verify", authHandler.VerifyOTP)
+		// Public OTP endpoints (strict rate limit + CaptchaGuard if configured)
+		auth.POST("/otp/send", withChain(rl.OTPStrict, captchaMiddleware, authHandler.SendOTP)...)
+		auth.POST("/otp/verify", withChain(rl.AuthPoW, authHandler.VerifyOTP)...)
 
 		// Public registration & login endpoints
-		auth.POST("/register", authHandler.Register)
-		auth.POST("/login", authHandler.Login)
-		auth.POST("/login/otp", authHandler.LoginWithOTP)
+		auth.POST("/register", withChain(rl.AuthPoW, authHandler.Register)...)
+		auth.POST("/login", withChain(rl.AuthPoW, authHandler.Login)...)
+		auth.POST("/login/otp", withChain(rl.AuthPoW, authHandler.LoginWithOTP)...)
 
 		// Google OAuth endpoints (public)
-		auth.GET("/google/login", authHandler.GoogleLoginRedirect)
-		auth.GET("/google/callback", authHandler.GoogleCallback)
+		auth.GET("/google/login", withChain(rl.AuthPoW, authHandler.GoogleLoginRedirect)...)
+		auth.GET("/google/callback", withChain(rl.AuthPoW, authHandler.GoogleCallback)...)
 
-		// Password reset (protected by CaptchaGuard if configured)
-		if captchaMiddleware != nil {
-			auth.POST("/password/reset", captchaMiddleware, authHandler.ResetPassword)
-		} else {
-			auth.POST("/password/reset", authHandler.ResetPassword)
-		}
+		// Password reset (strict rate limit + CaptchaGuard if configured)
+		auth.POST("/password/reset", withChain(rl.OTPStrict, captchaMiddleware, authHandler.ResetPassword)...)
 
 		// Token refresh
-		auth.POST("/refresh", authHandler.Refresh)
+		auth.POST("/refresh", withChain(rl.AuthPoW, authHandler.Refresh)...)
 
 		// Protected endpoints (require valid access token)
-		auth.POST("/logout", authMiddleware, authHandler.Logout)
-		auth.POST("/password/change", authMiddleware, authHandler.ChangePassword)
-		auth.PATCH("/me/avatar", authMiddleware, authHandler.UpdateAvatar)
+		auth.POST("/logout", withChain(authMiddleware, rl.SocialWrite, authHandler.Logout)...)
+		auth.POST("/password/change", withChain(authMiddleware, rl.SocialWrite, authHandler.ChangePassword)...)
+		auth.PATCH("/me/avatar", withChain(authMiddleware, rl.Upload, authHandler.UpdateAvatar)...)
 	}
 }
