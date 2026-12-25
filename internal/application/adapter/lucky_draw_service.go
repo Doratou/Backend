@@ -11,5 +11,6 @@ type LuckyDrawService interface {
 	List(ctx context.Context, userID, groupID int64, req dto.ListLuckyDrawsRequest) (*dto.PaginatedResponse[dto.LuckyDrawListItem], error)
 	Get(ctx context.Context, userID, groupID, drawID int64) (*dto.LuckyDrawResponse, error)
 	Update(ctx context.Context, userID, groupID, drawID int64, req dto.UpdateLuckyDrawRequest) (*dto.LuckyDrawResponse, error)
+	Delete(ctx context.Context, userID, groupID, drawID int64) error
 	Run(ctx context.Context, userID, groupID, drawID int64) (*dto.LuckyDrawResponse, error)
 }

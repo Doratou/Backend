@@ -27,13 +27,22 @@ func (r *userRepository) getDB(ctx context.Context) *gorm.DB {
 }
 
 func (r *userRepository) Create(ctx context.Context, user *entity.User) error {
-	db := r.getDB(ctx)
-	if err := db.Create(user).Error; err != nil {
-		if errors.Is(err, gorm.ErrDuplicatedKey) {
-			return exception.ErrUserAlreadyExists
+	newUser := *user
+	err := r.getDB(ctx).Transaction(func(tx *gorm.DB) error {
+		if newUser.FriendCode == "" {
+			if err := tx.Raw("SELECT generate_short_user_friend_code()").Row().Scan(&newUser.FriendCode); err != nil {
+				return err
+			}
 		}
+		return tx.Create(&newUser).Error
+	})
+	if errors.Is(err, gorm.ErrDuplicatedKey) {
+		return exception.ErrUserAlreadyExists
+	}
+	if err != nil {
 		return exception.Wrap(exception.ErrInternal, err)
 	}
+	*user = newUser
 	return nil
 }
 
@@ -135,6 +144,101 @@ func (r *userRepository) FindByTelegramUserID(ctx context.Context, telegramUserI
 	return &user, nil
 }
 
+func (r *userRepository) FindTelegramTargetsByIDs(ctx context.Context, ids []int64) ([]domain_repo.UserTelegramTarget, error) {
+	uniqueIDs := dedupePositiveIDs(ids)
+	if len(uniqueIDs) == 0 {
+		return []domain_repo.UserTelegramTarget{}, nil
+	}
+
+	var targets []domain_repo.UserTelegramTarget
+	err := r.getDB(ctx).Model(&entity.User{}).
+		Select("id, telegram_user_id, telegram_chat_id").
+		Where("id IN ? AND status = ?", uniqueIDs, enum.UserStatusActive).
+		Order("id ASC").
+		Scan(&targets).Error
+	if err != nil {
+		return nil, exception.Wrap(exception.ErrInternal, err)
+	}
+	return targets, nil
+}
+
+func (r *userRepository) FindTelegramTargetsByGroupIDs(ctx context.Context, groupIDs []int64) ([]domain_repo.UserTelegramTarget, error) {
+	uniqueGroupIDs := dedupePositiveIDs(groupIDs)
+	if len(uniqueGroupIDs) == 0 {
+		return []domain_repo.UserTelegramTarget{}, nil
+	}
+
+	var targets []domain_repo.UserTelegramTarget
+	err := r.getDB(ctx).Model(&entity.User{}).
+		Select("DISTINCT users.id, users.telegram_user_id, users.telegram_chat_id").
+		Joins("INNER JOIN group_members gm ON gm.user_id = users.id").
+		Joins("INNER JOIN groups g ON g.id = gm.group_id").
+		Where("gm.group_id IN ? AND gm.status = ? AND gm.left_at IS NULL AND g.deleted_at IS NULL AND users.status = ?",
+			uniqueGroupIDs, enum.GroupMemberStatusActive, enum.UserStatusActive).
+		Order("users.id ASC").
+		Scan(&targets).Error
+	if err != nil {
+		return nil, exception.Wrap(exception.ErrInternal, err)
+	}
+	return targets, nil
+}
+
+func (r *userRepository) FindAllTelegramTargets(ctx context.Context, afterUserID int64, limit int) ([]domain_repo.UserTelegramTarget, error) {
+	if limit <= 0 {
+		limit = 500
+	} else if limit > 1000 {
+		limit = 1000
+	}
+
+	var targets []domain_repo.UserTelegramTarget
+	err := r.getDB(ctx).Model(&entity.User{}).
+		Select("id, telegram_user_id, telegram_chat_id").
+		Where("id > ? AND status = ? AND telegram_chat_id IS NOT NULL", afterUserID, enum.UserStatusActive).
+		Order("id ASC").
+		Limit(limit).
+		Scan(&targets).Error
+	if err != nil {
+		return nil, exception.Wrap(exception.ErrInternal, err)
+	}
+	return targets, nil
+}
+
+func (r *userRepository) FindByIDs(ctx context.Context, ids []int64) ([]*entity.User, error) {
+	uniqueIDs := dedupePositiveIDs(ids)
+	if len(uniqueIDs) == 0 {
+		return []*entity.User{}, nil
+	}
+
+	var users []*entity.User
+	err := r.getDB(ctx).Preload("AvatarAttachment").
+		Where("id IN ?", uniqueIDs).
+		Order("id ASC").
+		Find(&users).Error
+	if err != nil {
+		return nil, exception.Wrap(exception.ErrInternal, err)
+	}
+	return users, nil
+}
+
+func dedupePositiveIDs(ids []int64) []int64 {
+	if len(ids) == 0 {
+		return nil
+	}
+	seen := make(map[int64]struct{}, len(ids))
+	out := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if id <= 0 {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+	}
+	return out
+}
+
 func (r *userRepository) FindAll(ctx context.Context, filter domain_repo.UserFilter, limit, offset int) ([]*entity.User, int64, error) {
 	var users []*entity.User
 	var total int64
@@ -154,11 +258,12 @@ func (r *userRepository) FindAll(ctx context.Context, filter domain_repo.UserFil
 			searchTerm, searchTerm, searchTerm, searchTerm)
 	}
 
+	query = filterAdminUsers(query, filter)
 	if err := query.Count(&total).Error; err != nil {
 		return nil, 0, exception.Wrap(exception.ErrInternal, err)
 	}
 
-	execQuery := query.Preload("AvatarAttachment").Order("id DESC")
+	execQuery := sortAdminUsers(query.Preload("AvatarAttachment"), filter.Sort)
 	if limit > 0 {
 		execQuery = execQuery.Limit(limit)
 	}
@@ -205,10 +310,45 @@ func (r *userRepository) FindByRole(ctx context.Context, role enum.UserRole, lim
 	return users, nil
 }
 
-func (r *userRepository) Update(ctx context.Context, user *entity.User) error {
-	db := r.getDB(ctx)
-	if err := db.Save(user).Error; err != nil {
-		return exception.Wrap(exception.ErrInternal, err)
+func (r *userRepository) UpdateName(ctx context.Context, userID int64, name string) error {
+	return r.updateFields(ctx, userID, map[string]any{"name": name})
+}
+
+func (r *userRepository) UpdateProfile(ctx context.Context, userID int64, name string, cardNumber *string, cardVisibility enum.CardVisibility) error {
+	var cardVal any
+	if cardNumber != nil {
+		cardVal = *cardNumber
+	}
+	return r.updateFields(ctx, userID, map[string]any{
+		"name":            name,
+		"card_number":     cardVal,
+		"card_visibility": cardVisibility,
+	})
+}
+
+func (r *userRepository) UpdateEmail(ctx context.Context, userID int64, email string) error {
+	return r.updateFields(ctx, userID, map[string]any{"email": email, "is_email_verified": true})
+}
+
+func (r *userRepository) UpdatePhone(ctx context.Context, userID int64, phone string) error {
+	return r.updateFields(ctx, userID, map[string]any{"phone": phone, "is_phone_verified": true})
+}
+
+func (r *userRepository) UpdateStatus(ctx context.Context, userID int64, status enum.UserStatus) error {
+	fields := map[string]any{"status": status}
+	if status == enum.UserStatusActive {
+		fields["blocked_at"] = nil
+	}
+	return r.updateFields(ctx, userID, fields)
+}
+
+func (r *userRepository) updateFields(ctx context.Context, userID int64, fields map[string]any) error {
+	result := r.getDB(ctx).Model(&entity.User{}).Where("id = ?", userID).Updates(fields)
+	if result.Error != nil {
+		return exception.Wrap(exception.ErrInternal, result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return exception.ErrUserNotFound
 	}
 	return nil
 }
@@ -227,7 +367,10 @@ func (r *userRepository) UpdatePassword(ctx context.Context, userID int64, passw
 
 func (r *userRepository) UpdateRole(ctx context.Context, userID int64, role enum.UserRole) error {
 	db := r.getDB(ctx)
-	res := db.Model(&entity.User{}).Where("id = ?", userID).Update("system_role", role)
+	res := db.Model(&entity.User{}).Where("id = ?", userID).Updates(map[string]any{
+		"system_role":  role,
+		"auth_version": gorm.Expr("auth_version + CASE WHEN system_role = 'ADMIN' AND system_role <> ? THEN 1 ELSE 0 END", role),
+	})
 	if res.Error != nil {
 		return exception.Wrap(exception.ErrInternal, res.Error)
 	}
@@ -240,7 +383,7 @@ func (r *userRepository) UpdateRole(ctx context.Context, userID int64, role enum
 func (r *userRepository) RegenerateFriendCode(ctx context.Context, userID int64) (string, error) {
 	db := r.getDB(ctx)
 	var newCode string
-	row := db.Raw("UPDATE users SET friend_code = generate_user_friend_code() WHERE id = ? AND deleted_at IS NULL RETURNING friend_code", userID).Row()
+	row := db.Raw("UPDATE users SET friend_code = generate_short_user_friend_code() WHERE id = ? AND deleted_at IS NULL RETURNING friend_code", userID).Row()
 	if err := row.Scan(&newCode); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return "", exception.ErrUserNotFound
@@ -266,17 +409,24 @@ func (r *userRepository) UpdateAvatar(ctx context.Context, userID int64, avatarI
 	return nil
 }
 
-func (r *userRepository) UpdateVerifiedStatus(ctx context.Context, userID int64, isEmailVerified, isPhoneVerified bool) error {
-	db := r.getDB(ctx)
-	res := db.Model(&entity.User{}).Where("id = ?", userID).Updates(map[string]any{
-		"is_email_verified": isEmailVerified,
-		"is_phone_verified": isPhoneVerified,
-	})
+func (r *userRepository) VerifyIdentifier(ctx context.Context, userID int64, identifier string, kind enum.OTPType) error {
+	var identifierColumn, verifiedColumn string
+	switch kind {
+	case enum.OTPTypeEmail:
+		identifierColumn, verifiedColumn = "email", "is_email_verified"
+	case enum.OTPTypePhone:
+		identifierColumn, verifiedColumn = "phone", "is_phone_verified"
+	default:
+		return exception.ErrBadRequest
+	}
+
+	res := r.getDB(ctx).Model(&entity.User{}).Where("id = ?", userID).
+		Where(map[string]any{identifierColumn: identifier}).Update(verifiedColumn, true)
 	if res.Error != nil {
 		return exception.Wrap(exception.ErrInternal, res.Error)
 	}
 	if res.RowsAffected == 0 {
-		return exception.ErrUserNotFound
+		return exception.ErrUnverifiedCredentials
 	}
 	return nil
 }
@@ -364,4 +514,44 @@ func (r *userRepository) Count(ctx context.Context) (int64, error) {
 		return 0, exception.Wrap(exception.ErrInternal, err)
 	}
 	return count, nil
+}
+
+func (r *userRepository) UpdateTelegramIDs(ctx context.Context, userID, telegramUserID, telegramChatID int64) error {
+	if userID <= 0 || telegramUserID <= 0 || telegramChatID == 0 {
+		return exception.ErrBadRequest
+	}
+	res := r.getDB(ctx).
+		Model(&entity.User{}).
+		Where("id = ?", userID).
+		Updates(map[string]any{
+			"telegram_user_id": telegramUserID,
+			"telegram_chat_id": telegramChatID,
+		})
+	if res.Error != nil {
+		return exception.Wrap(exception.ErrInternal, res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return exception.ErrUserNotFound
+	}
+	return nil
+}
+
+func (r *userRepository) ClearTelegramIDs(ctx context.Context, userID int64) error {
+	if userID <= 0 {
+		return exception.ErrBadRequest
+	}
+	res := r.getDB(ctx).
+		Model(&entity.User{}).
+		Where("id = ?", userID).
+		Updates(map[string]any{
+			"telegram_user_id": nil,
+			"telegram_chat_id": nil,
+		})
+	if res.Error != nil {
+		return exception.Wrap(exception.ErrInternal, res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return exception.ErrUserNotFound
+	}
+	return nil
 }

@@ -12,6 +12,7 @@ import (
 
 // AttachmentService defines the application boundary for handling media and attachments.
 type AttachmentService interface {
+	CleanupExpiredUploads(ctx context.Context) error
 	AttachmentURLResolver
 	// --- Single-item operations ---
 
@@ -46,7 +47,7 @@ type AttachmentService interface {
 	Delete(ctx context.Context, userID int64, id int64, hardDelete bool) error
 
 	// DownloadStream retrieves a raw file stream from storage for reverse-proxy downloading, verifying private access rights.
-	DownloadStream(ctx context.Context, id int64, requestingUserID *int64) (io.ReadCloser, *dto.FileStreamMeta, error)
+	DownloadStream(ctx context.Context, id int64, requestingUserID *int64, role enum.UserRole) (io.ReadCloser, *dto.FileStreamMeta, error)
 
 	// --- Batch / Bulk operations ---
 

@@ -1,0 +1,152 @@
+meta {
+  name: 17. Get Poll
+  type: http
+  seq: 17
+}
+
+get {
+  url: {{baseUrl}}/api/v1/admin/groups/{{adminGroupId}}/polls/{{adminGroupPollId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  # Get Poll
+
+  - **Method** `GET`
+
+  - **Endpoint** `/api/v1/admin/groups/:groupID/polls/:pollID`
+
+  - **Auth** Bearer access token with system role `ADMIN`.
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
+
+  ## Description
+
+  Read poll results with option vote counts and total voters. No admin vote is registered; my_option_ids is always empty. The admin may close or delete polls only while the group is writable. PUBLIC permits voter identities; PRIVATE stays anonymous for the admin.
+
+  Every path is explicitly authorized for the administrator. The caller retains their own identity and is not added as a group member. Group-scoped resources must belong to the requested group. Reads remain available in ACTIVE, SETTLING and CLOSED; mutations of group content require ACTIVE and an unexpired premium period.
+
+  ## Enum values
+
+  `ACTIVE`, `SETTLING`, `CLOSED` are group lifecycle states. Poll status ACTIVE/INACTIVE. Visibility PUBLIC/PRIVATE.
+
+  ## Request
+
+  ### Headers
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | Authorization | string | Yes | Bearer access token. |
+
+  ### Path parameters
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `groupID` | positive int64 | Yes | Set `adminGroupId` from the corresponding list response. |
+  | `pollID` | positive int64 | Yes | Set `adminGroupPollId` from the corresponding list response. |
+
+  ### Query parameters
+
+  None.
+
+  ### Body
+
+  No request body.
+
+  ### Example request
+
+  ```http
+  GET /api/v1/admin/groups/10/polls/31
+  Authorization: Bearer <access_token>
+  ```
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "id": 701,
+      "group_id": 10,
+      "created_by_member_id": 30,
+      "question": "Which day works best?",
+      "visibility": "PUBLIC",
+      "allow_multiple_choices": true,
+      "status": "ACTIVE",
+      "is_frozen": false,
+      "closed_at": null,
+      "created_at": "2026-11-05T10:00:00Z",
+      "updated_at": "2026-11-05T10:00:00Z",
+      "options": [
+        {
+          "id": 801,
+          "title": "Friday",
+          "vote_count": 1
+        },
+        {
+          "id": 802,
+          "title": "Saturday",
+          "vote_count": 2
+        },
+        {
+          "id": 803,
+          "title": "Sunday",
+          "vote_count": 0
+        }
+      ],
+      "total_votes": 3,
+      "total_voters": 2,
+      "my_option_ids": []
+    }
+  }
+  ```
+
+  ### Response fields
+
+  All identifiers and amounts in this example are illustrative. Dates use RFC 3339 and displayed currency values are integer toman.
+
+  | Field | Meaning |
+  | --- | --- |
+  | `id` | Resource identifier. Use the ID of this resource in its detail or moderation path. |
+  | `group_id` | ID of the requested group. |
+  | `created_by_member_id` | Membership ID of the actual creator. |
+  | `question` | Poll question. |
+  | `visibility` | PUBLIC (voter identities available) or PRIVATE (anonymous). |
+  | `allow_multiple_choices` | Whether a voter can pick multiple options. |
+  | `status` | Current lifecycle/status. Interpret according to the enum values documented above. |
+  | `is_frozen` | The group lifecycle prevents ordinary mutations. |
+  | `closed_at` | Final archive timestamp, or null (may be omitted on mutations). |
+  | `created_at` | Creation timestamp in RFC 3339. |
+  | `updated_at` | Last stored update timestamp in RFC 3339. |
+  | `options` | Poll option IDs, titles and vote counts. |
+  | `options[].id` | Resource identifier. Use the ID of this resource in its detail or moderation path. |
+  | `options[].title` | Stored title. |
+  | `options[].vote_count` | Stored active selection count for this option. |
+  | `total_votes` | Total selections across options. |
+  | `total_voters` | Distinct voters. |
+  | `my_option_ids` | Always empty for admin mode. |
+
+  ## Errors
+
+  Error body uses `success: false`, `code` and `error`. Unauthenticated calls use MISSING_TOKEN.
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 401 | MISSING_TOKEN / TOKEN_EXPIRED | Missing or expired access token. |
+  | 403 | FORBIDDEN_ROLE | Caller has no ADMIN role. |
+  | 400 | BAD_REQUEST | Invalid identifier or request parameters. |
+  | 404 | GROUP_NOT_FOUND | The requested group does not exist. |
+  | 404 | POLL_NOT_FOUND | The poll was not found in this group. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
+  | 500 | INTERNAL_SERVER_ERROR | Unexpected persistence or service failure. |
+
+  ```json
+  {"success": false, "code": "FORBIDDEN_ROLE", "error": "you do not have permission to access this resource"}
+  ```
+}

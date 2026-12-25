@@ -30,6 +30,7 @@ docs {
   **Method:** `PATCH`
   **Endpoint:** `/api/v1/auth/me/avatar`
   **Auth:** Required
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -63,6 +64,7 @@ docs {
       "email": "user@doratou.local",
       "is_email_verified": true,
       "is_phone_verified": false,
+      "card_visibility": "PRIVATE",
       "avatar_attachment_id": 1,
       "system_role": "USER",
       "status": "ACTIVE",
@@ -78,4 +80,5 @@ docs {
   * `401 Unauthorized` — Missing or invalid token
   * `403 Forbidden` — Attachment is not owned by user or not a PROFILE_IMAGE
   * `404 Not Found` — Attachment not found
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
 }

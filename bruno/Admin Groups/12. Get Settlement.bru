@@ -1,0 +1,193 @@
+meta {
+  name: 12. Get Settlement
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{baseUrl}}/api/v1/admin/groups/{{adminGroupId}}/settlements/{{adminGroupSettlementId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  # Get Settlement
+
+  - **Method** `GET`
+
+  - **Endpoint** `/api/v1/admin/groups/:groupID/settlements/:settlementID`
+
+  - **Auth** Bearer access token with system role `ADMIN`.
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
+
+  ## Description
+
+  All group receipts are visible to admins, including PENDING, SUCCESS, REJECT and CANCELED, along with receipt files. Ordinary users still have participant-only visibility for pending/canceled records. Admin cannot create, confirm, reject or delete receipts. Personal counts are zero; group_counts counts all statuses before filtering on lists. Refresh signed URLs by requesting this endpoint again.
+
+  Every path is explicitly authorized for the administrator. The caller retains their own identity and is not added as a group member. Group-scoped resources must belong to the requested group. Reads remain available in ACTIVE, SETTLING and CLOSED; mutations of group content require ACTIVE and an unexpired premium period.
+
+  ## Enum values
+
+  `ACTIVE`, `SETTLING`, `CLOSED` are group lifecycle states. Settlement status PENDING, SUCCESS, REJECT, CANCELED. direction=all only.
+
+  ## Request
+
+  ### Headers
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | Authorization | string | Yes | Bearer access token. |
+
+  ### Path parameters
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `groupID` | positive int64 | Yes | Set `adminGroupId` from the corresponding list response. |
+  | `settlementID` | positive int64 | Yes | Set `adminGroupSettlementId` from the corresponding list response. |
+
+  ### Query parameters
+
+  None.
+
+  ### Body
+
+  No request body.
+
+  ### Example request
+
+  ```http
+  GET /api/v1/admin/groups/10/settlements/31
+  Authorization: Bearer <access_token>
+  ```
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "id": 701,
+      "group_id": 10,
+      "from_member_id": 30,
+      "to_member_id": 32,
+      "from_member": {
+        "member_id": 30,
+        "user_id": 130,
+        "name": "Ali",
+        "avatar_url": null,
+        "is_former_member": false
+      },
+      "to_member": {
+        "member_id": 32,
+        "user_id": 132,
+        "name": "Sara",
+        "avatar_url": null,
+        "is_former_member": false
+      },
+      "amount_toman": 200000,
+      "status": "PENDING",
+      "note": "Bank transfer",
+      "paid_at": "2026-11-20T14:00:00Z",
+      "confirmed_at": null,
+      "rejected_at": null,
+      "canceled_at": null,
+      "created_at": "2026-11-20T14:00:00Z",
+      "updated_at": "2026-11-20T14:00:00Z",
+      "is_frozen": false,
+      "is_external": false,
+      "can_confirm": false,
+      "can_reject": false,
+      "can_delete": false,
+      "attachment_ids": [
+        1301
+      ],
+      "attachments": [
+        {
+          "id": 1301,
+          "original_filename": "receipt.pdf",
+          "mime_type": "application/pdf",
+          "file_size_bytes": 28413,
+          "access_url": "https://storage.example.com/signed/receipt.pdf"
+        }
+      ],
+      "warnings": [
+        {
+          "code": "SETTLEMENT_BALANCE_CHANGED",
+          "message": "the group balance or membership changed after this payment was registered"
+        }
+      ]
+    }
+  }
+  ```
+
+  ### Response fields
+
+  All identifiers and amounts in this example are illustrative. Dates use RFC 3339 and displayed currency values are integer toman.
+
+  | Field | Meaning |
+  | --- | --- |
+  | `id` | Resource identifier. Use the ID of this resource in its detail or moderation path. |
+  | `group_id` | ID of the requested group. |
+  | `from_member_id` | Sender/debtor membership ID. |
+  | `to_member_id` | Receiver/creditor membership ID. |
+  | `from_member` | Sender profile. |
+  | `from_member.member_id` | Group membership ID, distinct from user_id. |
+  | `from_member.user_id` | Global user ID. |
+  | `from_member.name` | Current display name. |
+  | `from_member.avatar_url` | Signed profile image URL, or null. |
+  | `from_member.is_former_member` | Whether a historic participant is no longer active in the group. |
+  | `to_member` | Recipient profile. |
+  | `to_member.member_id` | Group membership ID, distinct from user_id. |
+  | `to_member.user_id` | Global user ID. |
+  | `to_member.name` | Current display name. |
+  | `to_member.avatar_url` | Signed profile image URL, or null. |
+  | `to_member.is_former_member` | Whether a historic participant is no longer active in the group. |
+  | `amount_toman` | Whole-toman amount. |
+  | `status` | Current lifecycle/status. Interpret according to the enum values documented above. |
+  | `note` | Optional recorded payment note. |
+  | `paid_at` | Date payment took place. |
+  | `confirmed_at` | Timestamp of confirmation, or null. |
+  | `rejected_at` | Timestamp of rejection, or null. |
+  | `canceled_at` | Timestamp of cancellation, or null. |
+  | `created_at` | Creation timestamp in RFC 3339. |
+  | `updated_at` | Last stored update timestamp in RFC 3339. |
+  | `is_frozen` | The group lifecycle prevents ordinary mutations. |
+  | `is_external` | One or both parties are former/inactive members. |
+  | `can_confirm` | Always false in admin mode. |
+  | `can_reject` | Always false in admin mode. |
+  | `can_delete` | Whether this viewer may delete this resource now. |
+  | `attachment_ids` | IDs of files linked to this record. |
+  | `attachments` | File metadata including available URL. |
+  | `attachments[].id` | Resource identifier. Use the ID of this resource in its detail or moderation path. |
+  | `attachments[].original_filename` | Original file name. |
+  | `attachments[].mime_type` | Detected MIME type. |
+  | `attachments[].file_size_bytes` | Size in bytes. |
+  | `attachments[].access_url` | Signed or public file URL according to resource policy. Fetch fresh URLs when expired. |
+  | `warnings` | Advisory warning objects (code and message); do not change balances. |
+  | `warnings[].code` | Machine-readable warning or error code. |
+  | `warnings[].message` | Success confirmation returned after a completed operation. |
+
+  ## Errors
+
+  Error body uses `success: false`, `code` and `error`. Unauthenticated calls use MISSING_TOKEN.
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 401 | MISSING_TOKEN / TOKEN_EXPIRED | Missing or expired access token. |
+  | 403 | FORBIDDEN_ROLE | Caller has no ADMIN role. |
+  | 400 | BAD_REQUEST | Invalid identifier or request parameters. |
+  | 404 | GROUP_NOT_FOUND | The requested group does not exist. |
+  | 404 | SETTLEMENT_NOT_FOUND | The settlement was not found in this group. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
+  | 500 | INTERNAL_SERVER_ERROR | Unexpected persistence or service failure. |
+
+  ```json
+  {"success": false, "code": "FORBIDDEN_ROLE", "error": "you do not have permission to access this resource"}
+  ```
+}

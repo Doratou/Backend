@@ -1,0 +1,78 @@
+meta {
+  name: 11. Get Notification Preferences
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{baseUrl}}/api/v1/notifications/preferences
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~platform: {{prefPlatform}}
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+vars:pre-request {
+  prefPlatform: WEBSOCKET
+}
+
+docs {
+  # Get Notification Preferences
+  
+  **Method:** `GET`
+  **Endpoint:** `/api/v1/notifications/preferences`
+  **Auth:** Required
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
+  
+  ## Description
+  
+  Returns the full supported notification event catalog grouped by platform (`WEBSOCKET` and `TELEGRAM`), merged with the authenticated user's saved overrides. Events without an explicit override row return `enabled: true` and `is_default: true`.
+  
+  Enable the optional `platform` query param (pre-filled with `{{prefPlatform}}`) to filter to a single platform (`WEBSOCKET` or `TELEGRAM`).
+  
+  ## Toggleable Events Summary
+  
+  - **`WEBSOCKET` (20 total — 14 toggleable, 6 mandatory):**
+    - Toggleable: `friend_request.received`, `friend_request.responded`, `poll.created`, `poll.closed`, `draw.created`, `draw.result`, `checklist.updated`, `admin_report.answered`, `group.member_joined`, `group.member_left`, `group.invite_received`, `group.premium_expiring`, `hamyar.trip_suggestion_ready`, `settlement.dong_reminder`
+    - Mandatory: `settlement.paid`, `settlement.debt_reminder`, `settlement.review_reminder`, `group.announcement`, `token.price_updated`, `user.app_review_reminder`
+  - **`TELEGRAM` (11 total — 6 toggleable, 5 mandatory):**
+    - Toggleable: `friend_request.received`, `friend_request.responded`, `poll.created`, `admin_report.answered`, `group.invite_received`, `settlement.dong_reminder`
+    - Mandatory: `settlement.paid`, `settlement.debt_reminder`, `settlement.review_reminder`, `group.announcement`, `user.app_review_reminder`
+  
+  ## Response
+  
+  **`200 OK`**
+  ```json
+  {
+    "success": true,
+    "data": {
+      "platforms": [
+        {
+          "platform": "WEBSOCKET",
+          "events": [
+            {
+              "platform": "WEBSOCKET",
+              "event": "friend_request.received",
+              "enabled": true,
+              "toggleable": true,
+              "mandatory": false,
+              "is_default": true
+            }
+          ]
+        }
+      ]
+    }
+  }
+  ```
+  
+  ## Errors
+  
+  * `401 Unauthorized` — Missing or invalid token
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
+}

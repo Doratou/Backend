@@ -1,0 +1,182 @@
+meta {
+  name: 09. Update Gallery Media (Creator or Owner)
+  type: http
+  seq: 9
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/groups/{{galleryGroupId}}/gallery/albums/{{galleryAlbumId}}/media/{{galleryMediaId}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "rotation": 90
+  }
+}
+
+docs {
+  # Update Gallery Media (Creator or Owner)
+
+  - **Method** `PATCH`
+  - **Endpoint** `/api/v1/groups/:groupID/gallery/albums/:albumID/media/:mediaID`
+  - **Auth** Bearer access token
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
+
+  ## Description
+
+  Partially edits title, description and/or persisted clockwise rotation. Only album creator/owner controls published content, including others' uploads. Omitted fields stay unchanged; description="" clears it. Rotation is the absolute final angle: repeating 90 leaves it at 90. It applies to display for everyone, without rewriting originals. Temporary viewer-only rotation can stay on frontend. This PATCH cannot replace the original, poster or album.
+
+  ## Access and lifecycle
+
+  Only current ACTIVE members with an ACTIVE account can read private group files. Any such member can create albums and publish their own files into any album. Only the album creator/current group owner can edit/delete published content or delete the entire album. The uploader has no independent deletion right. The owner has no access after leaving/inactivation. SETTLING/CLOSED groups and premium groups past their deadline are read-only; active members can still view/download.
+
+  Files consume the existing shared group storage. JPEG/PNG/WebP images: **10 MiB = 10,485,760 bytes** per file. MP4 video: **50 MiB = 52,428,800 bytes** per file. Generated image previews and optional video posters also consume storage. Groups use their shared base allowance assigned at creation (default 100 MiB) plus purchased storage; this is not a separate gallery quota.
+
+  Signed URLs expire after 15 minutes by default. Keep IDs and request fresh URLs. Previously issued URLs may stay usable until expiry/physical deletion; membership checks protect new URL issuance. These Bruno requests do not automatically set album/media identifiers; fill the Gallery variables manually.
+
+  ## Enum values
+
+  | Field | Meaning |
+  | --- | --- |
+  | `kind / cover_kind` | IMAGE or VIDEO (uppercase); cover_kind can be null. |
+  | `Group lifecycle` | ACTIVE, SETTLING, CLOSED; is_frozen also accounts for premium expiry. |
+  | `rotation / cover_rotation` | 0, 90, 180, 270 (integers). |
+  | `sort` | newest, oldest (lowercase, list requests only). |
+  | `attachment.type` | GALLERY_IMAGE / GALLERY_VIDEO. Images: image/jpeg, image/png, image/webp. Video: video/mp4. |
+
+  ## Request
+
+  ### Headers
+
+  | Field | Meaning |
+  | --- | --- |
+  | `Authorization` | Required: Bearer <access-token>. |
+  | `Content-Type` | application/json for JSON bodies; no body for GET/DELETE. |
+
+  ### Path parameters
+
+  | Field | Meaning |
+  | --- | --- |
+  | `groupID` | Required positive group ID; set galleryGroupId in Bruno. |
+  | `albumID` | Required album ID; manually set galleryAlbumId from Create/List Albums. |
+  | `mediaID` | Required gallery media ID; set galleryMediaId from Add/List Gallery Media, not attachment_id. |
+
+  ### Query parameters
+
+  This endpoint has no query parameters.
+
+  ### Body
+
+  | Field | Meaning |
+  | --- | --- |
+  | `title` | Optional nonempty title, max 200 characters. |
+  | `description` | Optional description, max 2000 characters; empty string clears it. |
+  | `rotation` | Optional 0/90/180/270; absolute clockwise display angle. |
+
+  ### Request example
+
+  ```json
+  {
+    "rotation": 90
+  }
+  ```
+
+  ## Response
+
+  `200 OK`
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "id": 301,
+      "album_id": 101,
+      "attachment_id": 201,
+      "kind": "IMAGE",
+      "title": "غروب کنار دریا",
+      "description": "شب اول سفر",
+      "original_filename": "beach.jpg",
+      "mime_type": "image/jpeg",
+      "file_size_bytes": 284130,
+      "width": 1920,
+      "height": 1080,
+      "duration_ms": null,
+      "rotation": 90,
+      "access_url": "https://storage.example.com/signed/beach.jpg",
+      "preview_url": "https://storage.example.com/signed/beach-preview.jpg",
+      "download_path": "/api/v1/attachments/201/download",
+      "url_expires_in_seconds": 900,
+      "created_by": {
+        "member_id": 31,
+        "user_id": 131,
+        "name": "سارا محمدی",
+        "avatar_url": null,
+        "is_former_member": false
+      },
+      "can_edit": true,
+      "can_delete": true,
+      "created_at": "2026-12-12T10:00:00Z",
+      "updated_at": "2026-12-12T11:00:00Z",
+      "preview_attachment_id": 202
+    }
+  }
+  ```
+
+  ### Response fields
+
+  | Field | Meaning |
+  | --- | --- |
+  | `id / album_id / attachment_id / preview_attachment_id` | Gallery media ID, album ID, original attachment ID and nullable preview/poster attachment ID. Gallery paths use media ID; attachment APIs use attachment IDs. Preview ID allows batch URL refresh without publishing it as a separate media item. |
+  | `kind` | Case-sensitive IMAGE or VIDEO. |
+  | `title / description` | Per-file title and description, independently stored from the album. |
+  | `original_filename / mime_type / file_size_bytes` | Original filename, validated MIME and original file size in bytes. Nullable only for incomplete legacy metadata. |
+  | `width / height` | Image display dimensions after JPEG EXIF orientation, or video-track dimensions. Apply the separate rotation on the frontend; 90/270 degrees swaps visible width and height. |
+  | `duration_ms` | Positive video duration in milliseconds; null for an image. |
+  | `rotation` | Persisted clockwise display angle: 0/90/180/270. Original/download bytes stay unchanged. |
+  | `access_url` | Short-lived signed URL for the original image/MP4. Use this storage URL for MP4 playback and byte-range seeking. |
+  | `preview_url` | Generated JPEG image preview; for a video, its optional supplied poster. Null when a video has no poster; display a placeholder then. |
+  | `download_path` | Authenticated relative HTTP download path. Prepend baseUrl and send bearer token. Direct access_url does not require adding that token. |
+  | `url_expires_in_seconds` | Currently 900 seconds. Refresh by reading this endpoint or Attachment / Batch Get Access URLs; persist IDs, not signed URLs. |
+  | `created_by` | Publishing member: member_id, user_id, name, nullable avatar_url and is_former_member. May differ from album creator. |
+  | `can_edit / can_delete` | Derived from album creator/current owner, current membership and lifecycle. |
+  | `created_at / updated_at` | Publish time and latest metadata/rotation edit; not camera capture dates. |
+  | `navigation` | Only in Get Gallery Media: 1-based position, total, nullable previous_media_id/next_media_id; newest-first over all live album media. Filtered/oldest viewers should navigate using their list IDs. |
+
+  ## Errors
+
+  | HTTP | code | When |
+  | --- | --- | --- |
+  | 400 | `BAD_REQUEST` | Invalid/nonpositive path identifier or malformed request parameters. |
+  | 401 | `MISSING_TOKEN / TOKEN_INVALID / TOKEN_EXPIRED / TOKEN_REVOKED / TOKEN_NOT_FOUND` | Existing authentication/session checks failed. |
+  | 403 | `GALLERY_FORBIDDEN` | Caller is not an active group member, including former members. |
+  | 403 | `USER_INACTIVE` | Account is inactive. |
+  | 404 | `GROUP_NOT_FOUND` | Group is missing/deleted. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
+  | 500 | `INTERNAL_SERVER_ERROR` | Unexpected database/internal failure. |
+  | 404 | `GALLERY_ALBUM_NOT_FOUND` | Album is absent/deleted or belongs to a different group. |
+  | 404 | `GALLERY_MEDIA_NOT_FOUND` | Media is absent/deleted or belongs to another album. |
+  | 403 | `GALLERY_EDITOR_REQUIRED` | Caller is neither album creator nor current group owner. |
+  | 409 | `GALLERY_FROZEN` | Group is SETTLING/CLOSED or premium deadline reached. |
+  | 400 | `BAD_REQUEST` | Empty update, invalid text or rotation outside 0/90/180/270. |
+  | 503 | `STORAGE_UNAVAILABLE` | Cannot read/write objects or issue signed URLs. |
+
+  ### Error example
+
+  ```json
+  {
+    "success": false,
+    "code": "GALLERY_EDITOR_REQUIRED",
+    "error": "only the album creator or group owner can modify or delete existing gallery content"
+  }
+  ```
+
+  ## Manual test
+
+  Try creator/owner and an ordinary uploading member. Omitted fields must stay unchanged; unauthorized edits fail. Test SETTLING/CLOSED groups.
+}

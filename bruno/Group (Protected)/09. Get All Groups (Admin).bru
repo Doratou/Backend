@@ -10,18 +10,10 @@ get {
   auth: inherit
 }
 
-headers {
-  Authorization: Bearer {{accessToken}}
-}
-
 params:query {
   page: 1
   limit: 20
   ~status: ACTIVE
-}
-
-vars:pre-request {
-  accessToken: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjozLCJyb2xlIjoiVVNFUiIsInRva2VuX3R5cGUiOiJhY2Nlc3MiLCJzdWIiOiIzIiwiZXhwIjoxNzkzODE1NTUxLCJpYXQiOjE3OTM3MjkxNTEsImp0aSI6IjM2YmQ3YjRiLWEwYzItNDVkYS1iZTUyLWM0ZGFhZjI1MGJkMyJ9.KmveVQWn-yPCk2GQ8tsjjd6W4LEAUuLw5zuOCKL32yk
 }
 
 settings {
@@ -34,6 +26,8 @@ docs {
   ## Method, Endpoint, and Auth
 
   `GET /api/v1/groups/admin` — Site admin only; Bearer access token required.
+
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -88,4 +82,5 @@ docs {
   - `400 GROUP_INVALID_STATUS` — Status is not `ACTIVE`, `SETTLING` or `CLOSED`.
   - `401 MISSING_TOKEN` — Access token is missing or invalid.
   - `403 GROUP_FORBIDDEN` — Requester is not a site admin.
+  - `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
 }

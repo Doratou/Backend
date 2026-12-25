@@ -16,6 +16,7 @@ docs {
   **Method:** `GET`
   **Endpoint:** `/api/v1/auth/google/login`
   **Auth:** None
+  **Rate Limit:** Proof-of-Work (PoW) + Standard Rate Limit (see `Rate Limiter (PoW)`)
   
   ## Description
   
@@ -31,5 +32,8 @@ docs {
 
   ## Errors
 
+  * `422 Unprocessable Entity` — `POW_CHALLENGE_INVALID`: Submitted PoW solution is invalid or expired (returns a fresh `challenge`)
+  * `423 Locked` — `POW_CHALLENGE_REQUIRED`: PoW challenge required; solve `challenge` and retry with `X-PoW-*` headers
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
   * `500 Internal Server Error` — Failed to generate OAuth state or connect to Redis
 }

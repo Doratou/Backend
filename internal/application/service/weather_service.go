@@ -13,6 +13,7 @@ import (
 type WeatherService interface {
 	Forecast(ctx context.Context, latitude, longitude float64) (*dto.WeatherForecastResponse, error)
 	ForecastForDates(ctx context.Context, latitude, longitude float64, startDate, endDate string) (*dto.WeatherForecastResponse, error)
+	CachedForecastForDates(ctx context.Context, latitude, longitude float64, startDate, endDate string) (*dto.WeatherForecastResponse, bool, error)
 	PopularCities() []dto.PopularCity
 }
 
@@ -30,9 +31,27 @@ func (s *weatherService) ForecastForDates(ctx context.Context, lat, lng float64,
 	return s.forecast(ctx, lat, lng, startDate, endDate)
 }
 
-func (s *weatherService) forecast(ctx context.Context, lat, lng float64, startDate, endDate string) (*dto.WeatherForecastResponse, error) {
+func (s *weatherService) CachedForecastForDates(ctx context.Context, lat, lng float64, startDate, endDate string) (*dto.WeatherForecastResponse, bool, error) {
+	if err := validateCoordinates(lat, lng); err != nil {
+		return nil, false, err
+	}
+	cp, ok := s.provider.(adapter.CachedWeatherProvider)
+	if !ok {
+		return nil, false, nil
+	}
+	return cp.CachedForecast(ctx, lat, lng, startDate, endDate)
+}
+
+func validateCoordinates(lat, lng float64) error {
 	if math.IsNaN(lat) || math.IsInf(lat, 0) || lat < -90 || lat > 90 || math.IsNaN(lng) || math.IsInf(lng, 0) || lng < -180 || lng > 180 {
-		return nil, fmt.Errorf("%w: latitude must be -90..90 and longitude -180..180", exception.ErrInvalidWeatherCoordinates)
+		return fmt.Errorf("%w: latitude must be -90..90 and longitude -180..180", exception.ErrInvalidWeatherCoordinates)
+	}
+	return nil
+}
+
+func (s *weatherService) forecast(ctx context.Context, lat, lng float64, startDate, endDate string) (*dto.WeatherForecastResponse, error) {
+	if err := validateCoordinates(lat, lng); err != nil {
+		return nil, err
 	}
 	return s.provider.Forecast(ctx, lat, lng, startDate, endDate)
 }

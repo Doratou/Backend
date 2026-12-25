@@ -3,7 +3,7 @@ package service
 import (
 	"context"
 	"errors"
-	"math/big"
+	"log"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -12,20 +12,28 @@ import (
 	"github.com/Doratou/Backend/internal/application/dto"
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
+	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
+	"github.com/Doratou/Backend/internal/domain/finance"
+	"github.com/Doratou/Backend/internal/domain/groupadmin"
 	domainDB "github.com/Doratou/Backend/internal/domain/repository/DB"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
 )
 
 type settlementService struct {
-	repo  domainDB.SettlementRepository
-	users domainDB.UserRepository
-	trx   database.TrxManager
-	urls  adapter.AttachmentURLResolver
+	repo     domainDB.SettlementRepository
+	balances domainDB.FinancialBalanceRepository
+	users    domainDB.UserRepository
+	trx      database.TrxManager
+	urls     adapter.AttachmentURLResolver
+	plans    *GroupPlanService
+	friends  domainDB.FriendshipRepository
+	eventPub event.Publisher
 }
 
-func NewSettlementService(repo domainDB.SettlementRepository, users domainDB.UserRepository, trx database.TrxManager, urls adapter.AttachmentURLResolver) adapter.SettlementService {
-	return &settlementService{repo: repo, users: users, trx: trx, urls: urls}
+func NewSettlementService(repo domainDB.SettlementRepository, balances domainDB.FinancialBalanceRepository, users domainDB.UserRepository, trx database.TrxManager, urls adapter.AttachmentURLResolver, plans *GroupPlanService, friends domainDB.FriendshipRepository, eventPub event.Publisher) adapter.SettlementService {
+	event.Register(eventPub, event.SettlementCreated{})
+	return &settlementService{repo: repo, balances: balances, users: users, trx: trx, urls: urls, plans: plans, friends: friends, eventPub: eventPub}
 }
 
 func (s *settlementService) withGroup(ctx context.Context, userID, groupID int64, write bool, fn func(context.Context, *entity.Group, *entity.GroupMember) error) error {
@@ -40,15 +48,24 @@ func (s *settlementService) withGroup(ctx context.Context, userID, groupID int64
 		if user.Status != enum.UserStatusActive {
 			return exception.ErrUserInactive
 		}
-		group, err := s.repo.FindGroupByID(tx, groupID)
+		group, err := s.repo.FindGroupByID(tx, groupID, write)
 		if err != nil {
 			return err
+		}
+		if !write && groupadmin.Allows(tx, userID, groupID, groupadmin.Read) {
+			if user.SystemRole != enum.UserRoleAdmin {
+				return exception.ErrForbiddenRole
+			}
+			return fn(tx, group, &entity.GroupMember{})
+		}
+		if groupadmin.IsScoped(tx) {
+			return exception.ErrForbiddenRole
 		}
 		member, err := s.repo.FindMemberByUserID(tx, groupID, userID)
 		if err != nil {
 			return err
 		}
-		if write && group.Status == enum.GroupStatusClosed {
+		if write && !group.AcceptsSettlementAt(time.Now()) {
 			return exception.ErrSettlementGroupClosed
 		}
 		return fn(tx, group, member)
@@ -56,13 +73,14 @@ func (s *settlementService) withGroup(ctx context.Context, userID, groupID int64
 }
 
 func (s *settlementService) Create(ctx context.Context, userID, groupID int64, req dto.CreateSettlementRequest) (*dto.SettlementResponse, error) {
-	if req.ToMemberID <= 0 || req.AmountToman <= 0 || !settlementText(req.Note, 2000) || len(req.AttachmentIDs) > 100 {
+	if req.ToMemberID <= 0 || req.AmountToman <= 0 || !settlementText(req.Note, 2000) || len(req.AttachmentIDs) > 1 {
 		return nil, exception.ErrBadRequest
 	}
 	if req.PaidAt != nil && (req.PaidAt.Year() < 1 || req.PaidAt.Year() > 9999) {
 		return nil, exception.ErrBadRequest
 	}
 	var res dto.SettlementResponse
+	var groupTitle string
 	err := s.withGroup(ctx, userID, groupID, true, func(tx context.Context, group *entity.Group, member *entity.GroupMember) error {
 		if member.ID == req.ToMemberID {
 			return exception.ErrSettlementSelfPayment
@@ -87,22 +105,27 @@ func (s *settlementService) Create(ctx context.Context, userID, groupID int64, r
 		if err := s.validateAttachments(tx, userID, groupID, req.AttachmentIDs); err != nil {
 			return err
 		}
-		debtString, err := s.repo.NetDebt(tx, groupID, member.ID)
+		ledger, err := loadFinancialLedger(tx, s.balances, groupID)
 		if err != nil {
 			return err
 		}
-		debt, ok := new(big.Int).SetString(debtString, 10)
-		if !ok {
-			return exception.ErrInternal
+		positions, err := ledger.Positions()
+		if err != nil {
+			return financialCalculationError(err)
 		}
-		if debt.Sign() < 0 {
-			debt.SetInt64(0)
+		var debt int64
+		for _, position := range positions {
+			if position.MemberID == member.ID {
+				debt = max(0, -position.NetToman)
+				break
+			}
 		}
 		paidAt := time.Now().UTC()
 		if req.PaidAt != nil {
 			paidAt = *req.PaidAt
 		}
-		payment := &entity.Settlement{GroupID: groupID, FromMemberID: member.ID, ToMemberID: req.ToMemberID, AmountToman: req.AmountToman, Status: enum.SettlementStatusPending, Note: req.Note, PaidAt: paidAt}
+		revision := ledger.Revision()
+		payment := &entity.Settlement{GroupID: groupID, FromMemberID: member.ID, ToMemberID: req.ToMemberID, AmountToman: req.AmountToman, Status: enum.SettlementStatusPending, Note: req.Note, PaidAt: paidAt, BalanceRevision: &revision}
 		if err := s.repo.Create(tx, payment); err != nil {
 			return err
 		}
@@ -114,7 +137,8 @@ func (s *settlementService) Create(ctx context.Context, userID, groupID int64, r
 			return err
 		}
 		res = dto.ToSettlementResponse(stored, group, member)
-		if big.NewInt(req.AmountToman).Cmp(debt) > 0 {
+		groupTitle = group.Title
+		if req.AmountToman > debt {
 			res.Warnings = append(res.Warnings, dto.SettlementWarning{Code: "PAYMENT_EXCEEDS_CURRENT_DEBT", Message: "payment exceeds your current net debt in this group; registration is allowed"})
 		}
 		return s.resolveURLs(tx, userID, []*entity.Settlement{stored}, []*dto.SettlementResponse{&res})
@@ -122,40 +146,48 @@ func (s *settlementService) Create(ctx context.Context, userID, groupID int64, r
 	if err != nil {
 		return nil, err
 	}
+	if err := event.Publish(ctx, s.eventPub, event.SettlementCreated{
+		BaseEvent:    event.BaseEvent{At: res.PaidAt},
+		SettlementID: res.ID,
+		GroupID:      res.GroupID,
+		GroupTitle:   groupTitle,
+		FromUserID:   res.FromMember.UserID,
+		FromUserName: res.FromMember.Name,
+		ToUserID:     res.ToMember.UserID,
+		ToUserName:   res.ToMember.Name,
+		AmountToman:  res.AmountToman,
+	}); err != nil {
+		log.Printf("[EVENTBUS WARNING] failed to publish SettlementCreated for settlement %d: %v", res.ID, err)
+	}
 	return &res, nil
 }
 
 func (s *settlementService) validateAttachments(ctx context.Context, userID, groupID int64, ids []int64) error {
-	seen := make(map[int64]bool, len(ids))
-	for _, id := range ids {
-		if id <= 0 {
-			return exception.ErrBadRequest
-		}
-		if seen[id] {
-			return exception.ErrSettlementDuplicateAttachments
-		}
-		seen[id] = true
+	if len(ids) == 0 {
+		return nil
+	}
+	if ids[0] <= 0 {
+		return exception.ErrBadRequest
 	}
 	items, err := s.repo.FindAttachmentsByIDs(ctx, ids)
 	if err != nil {
 		return err
 	}
-	if len(items) != len(ids) {
+	if len(items) != 1 {
 		return exception.ErrAttachmentNotFound
 	}
-	for _, att := range items {
-		if att.Type != enum.AttachmentTypeSettlementReceipt {
-			return exception.ErrInvalidFileType
-		}
-		if att.UploadedByUserID == nil || *att.UploadedByUserID != userID || att.SettlementID != nil || att.ExpenseID != nil || (att.GroupID != nil && *att.GroupID != groupID) {
-			return exception.ErrAttachmentForbidden
-		}
+	att := items[0]
+	if att.Type != enum.AttachmentTypeSettlementReceipt {
+		return exception.ErrInvalidFileType
+	}
+	if att.UploadedByUserID == nil || *att.UploadedByUserID != userID || att.SettlementID != nil || att.ExpenseID != nil || (att.GroupID != nil && *att.GroupID != groupID) {
+		return exception.ErrAttachmentForbidden
 	}
 	return nil
 }
 
 func activeSettlementMember(m *entity.GroupMember) bool {
-	return m != nil && m.Status == enum.GroupMemberStatusActive && m.LeftAt == nil
+	return m != nil && m.IsActive()
 }
 
 func settlementText(text *string, max int) bool {
@@ -176,10 +208,13 @@ func (s *settlementService) Get(ctx context.Context, userID, groupID, id int64) 
 		if err != nil {
 			return err
 		}
-		if !settlementVisible(payment, member.ID) {
+		if !settlementVisible(payment, member.ID) && !groupadmin.Allows(tx, userID, groupID, groupadmin.Read) {
 			return exception.ErrSettlementForbidden
 		}
 		res = dto.ToSettlementResponse(payment, group, member)
+		if err := s.addBalanceWarnings(tx, groupID, []*entity.Settlement{payment}, []*dto.SettlementResponse{&res}); err != nil {
+			return err
+		}
 		return s.resolveURLs(tx, userID, []*entity.Settlement{payment}, []*dto.SettlementResponse{&res})
 	})
 	if err != nil {
@@ -196,12 +231,16 @@ func (s *settlementService) List(ctx context.Context, userID, groupID int64, req
 	if req.Direction == "" {
 		req.Direction = enum.SettlementDirectionAll
 	}
-	if !req.Direction.IsValid() || (req.Status != nil && !req.Status.IsValid()) {
+	if (groupadmin.Allows(ctx, userID, groupID, groupadmin.Read) && req.Direction != enum.SettlementDirectionAll) || !req.Direction.IsValid() || (req.Status != nil && !req.Status.IsValid()) {
 		return nil, exception.ErrBadRequest
 	}
 	var res dto.SettlementListResponse
 	err = s.withGroup(ctx, userID, groupID, false, func(tx context.Context, group *entity.Group, member *entity.GroupMember) error {
-		payments, total, err := s.repo.List(tx, groupID, member.ID, domainDB.SettlementFilter{Status: req.Status, Direction: req.Direction}, limit, offset)
+		payments, total, err := s.repo.List(tx, groupID, member.ID, domainDB.SettlementFilter{Status: req.Status, Direction: req.Direction, AdminView: groupadmin.Allows(tx, userID, groupID, groupadmin.Read)}, limit, offset)
+		if err != nil {
+			return err
+		}
+		counts, err := s.repo.CountPersonalSettlements(tx, groupID, member.ID)
 		if err != nil {
 			return err
 		}
@@ -213,10 +252,20 @@ func (s *settlementService) List(ctx context.Context, userID, groupID int64, req
 		for i := range items {
 			ptrs[i] = &items[i]
 		}
+		if err := s.addBalanceWarnings(tx, groupID, payments, ptrs); err != nil {
+			return err
+		}
 		if err := s.resolveURLs(tx, userID, payments, ptrs); err != nil {
 			return err
 		}
-		res = dto.SettlementListResponse{Items: items, Pagination: dto.ExpensePaginationResponse{Page: page, Limit: limit, Total: total}}
+		res = dto.SettlementListResponse{Items: items, Pagination: dto.ExpensePaginationResponse{Page: page, Limit: limit, Total: total}, Counts: counts}
+		if member.ID == 0 {
+			groupCounts, err := s.repo.CountGroupSettlements(tx, groupID)
+			if err != nil {
+				return err
+			}
+			res.GroupCounts = &groupCounts
+		}
 		return nil
 	})
 	if err != nil {
@@ -265,7 +314,26 @@ func (s *settlementService) Reject(ctx context.Context, userID, groupID, id int6
 func (s *settlementService) respond(ctx context.Context, userID, groupID, id int64, status enum.SettlementStatus) (*dto.SettlementResponse, error) {
 	var res dto.SettlementResponse
 	err := s.withPending(ctx, userID, groupID, id, true, func(tx context.Context, group *entity.Group, member *entity.GroupMember, payment *entity.Settlement) error {
-		if err := s.repo.Respond(tx, groupID, id, status); err != nil {
+		var legs []finance.Transfer
+		var revision string
+		if status == enum.SettlementStatusSuccess {
+			ledger, err := loadFinancialLedger(tx, s.balances, groupID)
+			if err != nil {
+				return err
+			}
+			revision = ledger.Revision()
+			legs, err = ledger.ApplyPayment(finance.Transfer{FromMemberID: payment.FromMemberID, ToMemberID: payment.ToMemberID, AmountToman: payment.AmountToman})
+			if err != nil {
+				return financialCalculationError(err)
+			}
+			if _, err := ledger.Positions(); err != nil {
+				return financialCalculationError(err)
+			}
+		}
+		if err := s.repo.Respond(tx, groupID, id, status, legs); err != nil {
+			return err
+		}
+		if err := s.plans.closeGroupIfSettled(tx, group); err != nil {
 			return err
 		}
 		stored, err := s.repo.FindByID(tx, groupID, id, false)
@@ -273,6 +341,9 @@ func (s *settlementService) respond(ctx context.Context, userID, groupID, id int
 			return err
 		}
 		res = dto.ToSettlementResponse(stored, group, member)
+		if revision != "" {
+			addBalanceWarning(payment, revision, &res)
+		}
 		return s.resolveURLs(tx, userID, []*entity.Settlement{stored}, []*dto.SettlementResponse{&res})
 	})
 	if err != nil {
@@ -282,24 +353,62 @@ func (s *settlementService) respond(ctx context.Context, userID, groupID, id int
 }
 
 func (s *settlementService) Delete(ctx context.Context, userID, groupID, id int64) error {
-	return s.withPending(ctx, userID, groupID, id, false, func(tx context.Context, _ *entity.Group, _ *entity.GroupMember, _ *entity.Settlement) error {
-		return s.repo.DeletePending(tx, groupID, id)
+	return s.withPending(ctx, userID, groupID, id, false, func(tx context.Context, group *entity.Group, _ *entity.GroupMember, _ *entity.Settlement) error {
+		if err := s.repo.DeletePending(tx, groupID, id); err != nil {
+			return err
+		}
+		return s.plans.closeGroupIfSettled(tx, group)
 	})
+}
+
+func (s *settlementService) addBalanceWarnings(ctx context.Context, groupID int64, payments []*entity.Settlement, responses []*dto.SettlementResponse) error {
+	var revision string
+	for i, payment := range payments {
+		if payment.Status != enum.SettlementStatusPending || payment.BalanceRevision == nil {
+			continue
+		}
+		if revision == "" {
+			ledger, err := loadFinancialLedger(ctx, s.balances, groupID)
+			if err != nil {
+				return err
+			}
+			revision = ledger.Revision()
+		}
+		addBalanceWarning(payment, revision, responses[i])
+	}
+	return nil
+}
+
+func addBalanceWarning(payment *entity.Settlement, revision string, response *dto.SettlementResponse) {
+	if payment.BalanceRevision != nil && *payment.BalanceRevision != revision {
+		response.Warnings = append(response.Warnings, dto.SettlementWarning{
+			Code:    "SETTLEMENT_BALANCE_CHANGED",
+			Message: "the group balance or membership changed after this payment was registered",
+		})
+	}
 }
 
 func (s *settlementService) resolveURLs(ctx context.Context, userID int64, payments []*entity.Settlement, responses []*dto.SettlementResponse) error {
 	ids := make([]int64, 0)
+	users := make([]*entity.User, 0, len(payments)*2)
 	for _, p := range payments {
 		for _, att := range p.Attachments {
 			ids = append(ids, att.ID)
 		}
 		for _, m := range []*entity.GroupMember{p.FromMember, p.ToMember} {
-			if m != nil && m.User != nil && m.User.AvatarAttachmentID != nil {
-				ids = append(ids, *m.User.AvatarAttachmentID)
+			if m != nil && m.User != nil {
+				users = append(users, m.User)
+				if m.User.AvatarAttachmentID != nil {
+					ids = append(ids, *m.User.AvatarAttachmentID)
+				}
 			}
 		}
 	}
 	urls, err := s.urls.ResolveAccessURLs(ctx, userID, ids)
+	if err != nil {
+		return err
+	}
+	cardNumbers, err := resolveVisibleCardNumbers(ctx, userID, users, s.friends)
 	if err != nil {
 		return err
 	}
@@ -313,9 +422,12 @@ func (s *settlementService) resolveURLs(ctx context.Context, userID int64, payme
 			source *entity.GroupMember
 			target *dto.SettlementMemberResponse
 		}{{payments[i].FromMember, &res.FromMember}, {payments[i].ToMember, &res.ToMember}} {
-			if pair.source != nil && pair.source.User != nil && pair.source.User.AvatarAttachmentID != nil {
-				if url := urls[*pair.source.User.AvatarAttachmentID]; url != "" {
-					pair.target.AvatarURL = &url
+			if pair.source != nil && pair.source.User != nil {
+				pair.target.CardNumber = cardNumbers[pair.source.User.ID]
+				if pair.source.User.AvatarAttachmentID != nil {
+					if url := urls[*pair.source.User.AvatarAttachmentID]; url != "" {
+						pair.target.AvatarURL = &url
+					}
 				}
 			}
 		}

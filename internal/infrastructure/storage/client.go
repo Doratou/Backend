@@ -3,6 +3,8 @@ package storage
 import (
 	"context"
 	"fmt"
+	"net/url"
+	"strings"
 
 	domain_storage "github.com/Doratou/Backend/internal/domain/repository/storage"
 	"github.com/minio/minio-go/v7"
@@ -18,10 +20,12 @@ type Config struct {
 	Region          string
 	Bucket          string
 	MaxConcurrency  int
+	PublicURLPrefix string
 }
 
 type rustFSRepository struct {
 	client         *minio.Client
+	downloadClient *minio.Client
 	bucket         string
 	region         string
 	maxConcurrency int
@@ -38,8 +42,9 @@ func NewRustFSRepository(ctx context.Context, cfg *Config) (domain_storage.Stora
 		concurrency = 8
 	}
 
+	creds := credentials.NewStaticV4(cfg.AccessKeyID, cfg.SecretAccessKey, "")
 	client, err := minio.New(cfg.Endpoint, &minio.Options{
-		Creds:  credentials.NewStaticV4(cfg.AccessKeyID, cfg.SecretAccessKey, ""),
+		Creds:  creds,
 		Secure: cfg.UseSSL,
 		Region: cfg.Region,
 	})
@@ -47,8 +52,30 @@ func NewRustFSRepository(ctx context.Context, cfg *Config) (domain_storage.Stora
 		return nil, fmt.Errorf("rustfs: init client: %w", err)
 	}
 
+	downloadClient := client
+	if cfg.PublicURLPrefix != "" {
+		prefix, err := url.Parse(cfg.PublicURLPrefix)
+		if err != nil || prefix.Hostname() == "" || (prefix.Scheme != "http" && prefix.Scheme != "https") ||
+			prefix.User != nil || prefix.ForceQuery || prefix.RawQuery != "" || prefix.Fragment != "" ||
+			strings.TrimRight(prefix.EscapedPath(), "/") != "/"+cfg.Bucket {
+			return nil, fmt.Errorf("rustfs: public URL prefix must be an HTTP(S) URL ending in /%s", cfg.Bucket)
+		}
+		// Sign the Host the gateway forwards to RustFS. Setting the region
+		// lets the SDK sign locally without a public bucket location request.
+		downloadClient, err = minio.New(prefix.Host, &minio.Options{
+			Creds:        creds,
+			Secure:       prefix.Scheme == "https",
+			Region:       cfg.Region,
+			BucketLookup: minio.BucketLookupPath,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("rustfs: init public download signer: %w", err)
+		}
+	}
+
 	repo := &rustFSRepository{
 		client:         client,
+		downloadClient: downloadClient,
 		bucket:         cfg.Bucket,
 		region:         cfg.Region,
 		maxConcurrency: concurrency,

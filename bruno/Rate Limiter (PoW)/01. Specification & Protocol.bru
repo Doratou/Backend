@@ -10,37 +10,55 @@ get {
 }
 
 docs {
-  # Two-Layer Rate Limiter & Proof-of-Work (PoW) Protocol
+  # Rate Limiter & Proof-of-Work (PoW) Protocol
   
-  This document specifies the client-server protocol for endpoints guarded by the two-layer rate limiter.
+  This document specifies the client-server rate-limiting protocol across the API. Endpoints fall into three behaviors:
   
-  ---
+  1. **Standard Rate Limit** — Enforces request throttling and returns `429 Too Many Requests` when exceeded.
+  2. **Proof-of-Work (PoW) + Standard Rate Limit** — Protects high-risk endpoints with an interactive cryptographic PoW challenge (`423` / `422`) before falling back to a hard `429` ceiling.
+  3. **Exempt** — Endpoints without rate limiting (e.g. `GET /health`).
   
-  ## 1. Overview
-  
-  The endpoint uses a two-layer defense mechanism to prevent abuse:
-  
-  1. **Layer 1 (L1 - Generous limit)**: Handles high-volume traffic bursts. Exceeding this returns standard rate-limiting.
-  2. **Layer 2 (L2 - Strict limit)**: Detects sustained automated spamming. Exceeding this temporarily locks the client and requires a stateless cryptographic Proof-of-Work (PoW) solution to unlock.
-  
-  Tracking key: `HTTP_METHOD + ROUTE + CLIENT_IDENTITY` (Authenticated User ID, or Client IP if anonymous).
+  Each endpoint's `docs` header states which mode applies to it.
   
   ---
   
-  ## 2. HTTP Status Codes & State Transitions
+  ## 1. Overview & Endpoint Modes
   
-  | HTTP Status | Reason | Client Action |
+  | Mode | Applicable Endpoints | Client Behavior |
   | :--- | :--- | :--- |
-  | **`200 OK`** | Request allowed | Process response normally. |
-  | **`429 Too Many Requests`** | Layer 1 ceiling exceeded | Read `Retry-After` response header (seconds). Wait and retry. **No puzzle required.** |
-  | **`423 Locked`** | Client is blocked by Layer 2 | Solve the `challenge` object in the response body. Resend the original request with 5 `X-PoW-*` headers. |
-  | **`422 Unprocessable Entity`** | Submitted PoW is invalid or expired | A fresh `challenge` is returned in the response body. Solve the new challenge and retry. |
+  | **Proof-of-Work (PoW) + Standard Rate Limit** | Auth (`otp/verify`, `register`, `login`, `login/otp`, `refresh`, Google OAuth), Captcha (`generate`, `verify`), User lookups (`users/by-friend-code`, `users/me/friend-code/regenerate`, `users/:id`) | Normal requests succeed. Sustained bursts trigger `423 Locked` with a PoW `challenge` to solve; extreme bursts return `429 Too Many Requests`. |
+  | **Standard Rate Limit** | All other `/api/v1/*` endpoints (including OTP send, password reset, WebSocket handshake before upgrade, uploads, downloads, reads, writes, and admin endpoints) | Normal requests succeed. Exceeding the limit returns `429 Too Many Requests` with `Retry-After`. No PoW puzzle is required. |
+  | **Exempt** | `GET /health` | Never rate-limited. |
+  
+  > **Note:** When PoW challenges are disabled in a deployment, PoW-protected endpoints behave as Standard Rate Limit endpoints (`429 Too Many Requests` only).
   
   ---
   
-  ## 3. Challenge Payload Specification
+  ## 2. HTTP Status Codes & Client Actions
   
-  When receiving `423 Locked` or `422 Unprocessable Entity`, the response body contains:
+  | HTTP Status | Reason | Error `code` | Client Action |
+  | :--- | :--- | :--- | :--- |
+  | **`200` / `201` / `202` / `101`** | Request allowed | — | Process response normally. |
+  | **`429 Too Many Requests`** | Rate limit exceeded | `RATE_LIMIT_EXCEEDED` | Read `Retry-After` response header (seconds). Inform the user to slow down and wait before retrying. **No puzzle required.** |
+  | **`423 Locked`** | Temporary PoW challenge required | `POW_CHALLENGE_REQUIRED` | Solve the `challenge` object in the response body. Resend the original request with all 5 `X-PoW-*` headers. |
+  | **`422 Unprocessable Entity`** | Submitted PoW is invalid or expired | `POW_CHALLENGE_INVALID` | A fresh `challenge` is returned in the response body. Solve the new challenge and retry. |
+  
+  ---
+  
+  ## 3. Error & Challenge Payloads
+  
+  ### Standard Rate Limit Error (`429 Too Many Requests`)
+  ```json
+  {
+    "success": false,
+    "code": "RATE_LIMIT_EXCEEDED",
+    "error": "too many requests, please try again later"
+  }
+  ```
+  
+  ### PoW Challenge Required (`423 Locked`) / Invalid PoW (`422 Unprocessable Entity`)
+  
+  When receiving `423 Locked` (`POW_CHALLENGE_REQUIRED`) or `422 Unprocessable Entity` (`POW_CHALLENGE_INVALID`), the response body includes a `challenge` object:
   
   ```json
   {
@@ -60,7 +78,7 @@ docs {
   ### Field Definitions:
   - `salt` *(string)*: 16-byte random hexadecimal string.
   - `timestamp` *(int64)*: Unix timestamp (seconds) when the challenge was created.
-  - `hmac` *(string)*: Server-side HMAC-SHA256 signature authenticating `salt`, `timestamp`, and `difficulty`. Must be echoed back untouched.
+  - `hmac` *(string)*: Server signature authenticating the challenge. Must be echoed back untouched.
   - `target` *(string)*: 64-character hexadecimal representation of a 256-bit unsigned integer threshold.
   - `difficulty` *(int)*: Target difficulty in bits.
   
@@ -91,7 +109,7 @@ docs {
   
   ---
   
-  ## 5. Request Headers for Verification
+  ## 5. Request Headers for PoW Verification
   
   Resend the original request with the following **5 headers**:
   
@@ -107,15 +125,20 @@ docs {
   
   ---
   
-  ## 6. Informational Rate Limit Headers
+  ## 6. Response Headers
   
-  On supported endpoints, the following headers indicate quota consumption:
+  ### Standard Rate Limit Endpoints
+  - `X-RateLimit-Limit`: Maximum requests per window.
+  - `X-RateLimit-Remaining`: Remaining requests in the current window.
+  - `X-RateLimit-Reset`: Seconds until the quota refreshes.
+  - `Retry-After`: (Present on `429`) Seconds to wait before retrying.
   
-  - `X-RateLimit-L1-Limit`: Maximum requests per window in Layer 1.
-  - `X-RateLimit-L1-Remaining`: Remaining request quota in Layer 1.
-  - `X-RateLimit-L1-Reset`: Seconds until Layer 1 quota refreshes.
-  - `X-RateLimit-L2-Limit`: Maximum requests per window in Layer 2.
-  - `X-RateLimit-L2-Remaining`: Remaining request quota in Layer 2.
-  - `X-RateLimit-L2-Reset`: Seconds until Layer 2 quota refreshes.
+  ### PoW-Protected Endpoints
+  - `X-RateLimit-L1-Limit`: Maximum requests per window before `429`.
+  - `X-RateLimit-L1-Remaining`: Remaining quota before `429`.
+  - `X-RateLimit-L1-Reset`: Seconds until the L1 quota refreshes.
+  - `X-RateLimit-L2-Limit`: Maximum requests per window before PoW `423` is triggered.
+  - `X-RateLimit-L2-Remaining`: Remaining quota before PoW is triggered.
+  - `X-RateLimit-L2-Reset`: Seconds until the L2 quota refreshes.
   - `Retry-After`: (Present on `429`) Seconds to wait before retrying.
 }

@@ -133,6 +133,8 @@ CREATE INDEX idx_lucky_draws_history ON lucky_draws (group_id, completed_at DESC
 WHERE status = 'COMPLETED' AND deleted_at IS NULL;
 
 -- +goose Down
+LOCK TABLE lucky_draws IN ACCESS EXCLUSIVE MODE;
+
 -- +goose StatementBegin
 DO $$
 BEGIN
@@ -140,7 +142,16 @@ BEGIN
         SELECT 1 FROM lucky_draws, jsonb_array_elements(candidates) candidate
         WHERE candidate ->> 'type' = 'USER'
     ) THEN
-        RAISE EXCEPTION 'cannot roll back typed user candidates to text without an explicit data conversion';
+        IF current_setting('doratou.full_reset', true) IS DISTINCT FROM 'on' THEN
+            RAISE EXCEPTION 'cannot roll back typed user candidates to text without an explicit data conversion';
+        END IF;
+
+        -- The original lucky draw migration drops this table during a full reset.
+        DELETE FROM lucky_draws
+        WHERE EXISTS (
+            SELECT 1 FROM jsonb_array_elements(candidates) candidate
+            WHERE candidate ->> 'type' = 'USER'
+        );
     END IF;
 END;
 $$;

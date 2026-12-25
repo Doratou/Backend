@@ -11,6 +11,7 @@ import (
 	"github.com/Doratou/Backend/internal/application/dto"
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
+	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	domain_db "github.com/Doratou/Backend/internal/domain/repository/DB"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
@@ -24,29 +25,35 @@ type friendshipService struct {
 	friendshipRepo domain_db.FriendshipRepository
 	userRepo       domain_db.UserRepository
 	dbTrx          database.TrxManager
+	readTrx        database.TrxManager
 	attachmentURLs adapter.AttachmentURLResolver
 	cfg            FriendshipServiceConfig
+	eventPub       event.Publisher
 }
 
 func NewFriendshipService(
 	friendshipRepo domain_db.FriendshipRepository,
 	userRepo domain_db.UserRepository,
-	dbTrx database.TrxManager,
+	dbTrx, readTrx database.TrxManager,
 	attachmentURLs adapter.AttachmentURLResolver,
 	cfg FriendshipServiceConfig,
 	consts *bootstrap.Constant,
+	eventPub event.Publisher,
 ) adapter.FriendshipService {
 	if cfg.RequestCooldown <= 0 {
 		defaultCooldown := consts.Friendship.DefaultRequestCooldown
 		log.Printf("[CONFIG NOTICE] Friendship RequestCooldown is not configured or non-positive (%v), applying default: %v", cfg.RequestCooldown, defaultCooldown)
 		cfg.RequestCooldown = defaultCooldown
 	}
+	event.Register(eventPub, event.FriendRequestSent{}, event.FriendRequestResponded{})
 	return &friendshipService{
 		friendshipRepo: friendshipRepo,
 		userRepo:       userRepo,
 		dbTrx:          dbTrx,
+		readTrx:        readTrx,
 		attachmentURLs: attachmentURLs,
 		cfg:            cfg,
+		eventPub:       eventPub,
 	}
 }
 
@@ -103,6 +110,15 @@ func (s *friendshipService) SendRequest(ctx context.Context, userID int64, req d
 		return nil, err
 	}
 
+	if err := event.Publish(ctx, s.eventPub, event.FriendRequestSent{
+		BaseEvent:       event.BaseEvent{At: friendship.CreatedAt},
+		RequestID:       friendship.ID,
+		RequesterUserID: userID,
+		ReceiverUserID:  req.ReceiverUserID,
+	}); err != nil {
+		log.Printf("[EVENTBUS WARNING] failed to publish FriendRequestSent for request %d: %v", friendship.ID, err)
+	}
+
 	response := dto.ToFriendRequestResponse(friendship)
 	return &response, nil
 }
@@ -134,9 +150,20 @@ func (s *friendshipService) ListRequests(ctx context.Context, userID int64, req 
 	if err != nil {
 		return nil, err
 	}
+	users := make([]*entity.User, 0, len(friendships)*2)
+	for _, friendship := range friendships {
+		users = append(users, friendship.RequesterUser, friendship.ReceiverUser)
+	}
+	cardNumbers, err := resolveVisibleCardNumbers(ctx, userID, users, s.friendshipRepo)
+	if err != nil {
+		return nil, err
+	}
 	items := make([]dto.FriendRequestListItem, 0, len(friendships))
 	for _, friendship := range friendships {
-		items = append(items, dto.ToFriendRequestListItem(friendship, avatarURLs))
+		item := dto.ToFriendRequestListItem(friendship, avatarURLs)
+		item.Requester.CardNumber = cardNumbers[item.Requester.ID]
+		item.Receiver.CardNumber = cardNumbers[item.Receiver.ID]
+		items = append(items, item)
 	}
 	return &dto.FriendRequestListResponse{
 		Items: items,
@@ -181,6 +208,11 @@ func (s *friendshipService) ListFriends(ctx context.Context, userID int64, req d
 	friendIDs := make([]int64, 0, len(friendships))
 	for _, friendship := range friendships {
 		item := dto.ToFriendResponse(friendship, userID, avatarURLs)
+		friend := friendship.RequesterUser
+		if friendship.RequesterUserID == userID {
+			friend = friendship.ReceiverUser
+		}
+		item.User.CardNumber = visibleCardForUser(userID, friend, true)
 		items = append(items, item)
 		friendIDs = append(friendIDs, item.User.ID)
 	}
@@ -201,6 +233,75 @@ func (s *friendshipService) ListFriends(ctx context.Context, userID int64, req d
 	}, nil
 }
 
+func (s *friendshipService) ListMutualGroups(ctx context.Context, userID, friendshipID int64, req dto.ListFriendsRequest) (*dto.PaginatedResponse[dto.MutualGroupResponse], error) {
+	page, limit, offset, err := friendshipPagination(req.Page, req.Limit)
+	if err != nil || friendshipID <= 0 {
+		return nil, exception.ErrBadRequest
+	}
+
+	var groups []domain_db.MutualGroup
+	var total int64
+	err = s.readTrx.WithTransaction(ctx, func(txCtx context.Context) error {
+		if err := s.ensureActiveUser(txCtx, userID); err != nil {
+			return err
+		}
+		friendship, err := s.friendshipRepo.FindByID(txCtx, friendshipID, false)
+		if err != nil {
+			return err
+		}
+
+		var friendID int64
+		switch userID {
+		case friendship.RequesterUserID:
+			friendID = friendship.ReceiverUserID
+		case friendship.ReceiverUserID:
+			friendID = friendship.RequesterUserID
+		default:
+			return exception.ErrFriendshipForbidden
+		}
+		if friendship.Status != enum.FriendshipStatusAccepted {
+			return exception.ErrFriendshipInvalidStatus
+		}
+
+		groups, total, err = s.friendshipRepo.FindMutualGroups(txCtx, userID, friendID, limit, offset)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	coverIDs := make([]int64, 0, len(groups))
+	for _, group := range groups {
+		if group.CoverAttachmentID != nil {
+			coverIDs = append(coverIDs, *group.CoverAttachmentID)
+		}
+	}
+	coverURLs, err := s.resolveAttachmentURLs(ctx, userID, coverIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	items := make([]dto.MutualGroupResponse, 0, len(groups))
+	for _, group := range groups {
+		item := dto.MutualGroupResponse{
+			ID:                group.ID,
+			Title:             group.Title,
+			CoverAttachmentID: group.CoverAttachmentID,
+			MemberCount:       group.MemberCount,
+		}
+		if group.CoverAttachmentID != nil {
+			if url := coverURLs[*group.CoverAttachmentID]; url != "" {
+				item.CoverURL = &url
+			}
+		}
+		items = append(items, item)
+	}
+	return &dto.PaginatedResponse[dto.MutualGroupResponse]{
+		Items:      items,
+		Pagination: dto.PaginationResponse{Page: page, Limit: limit, Total: total},
+	}, nil
+}
+
 func (s *friendshipService) resolveAvatarURLs(ctx context.Context, userID int64, friendships []*entity.Friendship) (map[int64]string, error) {
 	ids := make([]int64, 0, len(friendships))
 	seen := make(map[int64]struct{})
@@ -217,6 +318,10 @@ func (s *friendshipService) resolveAvatarURLs(ctx context.Context, userID int64,
 			ids = append(ids, id)
 		}
 	}
+	return s.resolveAttachmentURLs(ctx, userID, ids)
+}
+
+func (s *friendshipService) resolveAttachmentURLs(ctx context.Context, userID int64, ids []int64) (map[int64]string, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
@@ -243,7 +348,7 @@ func (s *friendshipService) respondToRequest(ctx context.Context, userID, reques
 	var friendship *entity.Friendship
 	err := s.dbTrx.WithTransaction(ctx, func(trxCtx context.Context) error {
 		var err error
-		friendship, err = s.friendshipRepo.FindByID(trxCtx, requestID)
+		friendship, err = s.friendshipRepo.FindByID(trxCtx, requestID, true)
 		if err != nil {
 			return err
 		}
@@ -263,6 +368,20 @@ func (s *friendshipService) respondToRequest(ctx context.Context, userID, reques
 		return nil, err
 	}
 
+	respondedAt := time.Now().UTC()
+	if friendship.RespondedAt != nil {
+		respondedAt = *friendship.RespondedAt
+	}
+	if err := event.Publish(ctx, s.eventPub, event.FriendRequestResponded{
+		BaseEvent:       event.BaseEvent{At: respondedAt},
+		RequestID:       friendship.ID,
+		RequesterUserID: friendship.RequesterUserID,
+		ResponderUserID: userID,
+		Status:          status,
+	}); err != nil {
+		log.Printf("[EVENTBUS WARNING] failed to publish FriendRequestResponded for request %d: %v", friendship.ID, err)
+	}
+
 	response := dto.ToFriendRequestStatusResponse(friendship)
 	return &response, nil
 }
@@ -276,7 +395,7 @@ func (s *friendshipService) deleteFriendship(ctx context.Context, userID, friend
 	}
 
 	return s.dbTrx.WithTransaction(ctx, func(trxCtx context.Context) error {
-		friendship, err := s.friendshipRepo.FindByID(trxCtx, friendshipID)
+		friendship, err := s.friendshipRepo.FindByID(trxCtx, friendshipID, true)
 		if err != nil {
 			return err
 		}

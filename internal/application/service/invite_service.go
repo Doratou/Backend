@@ -15,6 +15,7 @@ import (
 	"github.com/Doratou/Backend/internal/application/dto"
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
+	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	domainrepo "github.com/Doratou/Backend/internal/domain/repository/DB"
 	"github.com/Doratou/Backend/pkg/hasher"
@@ -28,9 +29,10 @@ type inviteService struct {
 	hasher              hasher.Hasher
 	inviteEncryptionKey []byte
 	rejectCooldown      time.Duration
+	eventPub            event.Publisher
 }
 
-func NewInviteService(groups domainrepo.GroupRepository, invites domainrepo.InviteRepository, friends domainrepo.FriendshipRepository, users domainrepo.UserRepository, passwordHasher hasher.Hasher, inviteEncryptionSecret string, rejectCooldown time.Duration) *inviteService {
+func NewInviteService(groups domainrepo.GroupRepository, invites domainrepo.InviteRepository, friends domainrepo.FriendshipRepository, users domainrepo.UserRepository, passwordHasher hasher.Hasher, inviteEncryptionSecret string, rejectCooldown time.Duration, eventPub event.Publisher) *inviteService {
 	if passwordHasher == nil {
 		passwordHasher = hasher.NewBcryptHasher()
 	}
@@ -43,16 +45,20 @@ func NewInviteService(groups domainrepo.GroupRepository, invites domainrepo.Invi
 		rejectCooldown = 24 * time.Hour
 		log.Printf("[CONFIG NOTICE] GROUP_DIRECT_INVITE_REJECT_COOLDOWN is not configured or non-positive, applying default: %v", rejectCooldown)
 	}
-	return &inviteService{groups: groups, invites: invites, friends: friends, users: users, hasher: passwordHasher, inviteEncryptionKey: encryptionKey, rejectCooldown: rejectCooldown}
+	event.Register(eventPub, event.GroupInviteSent{}, event.GroupMemberJoined{})
+	return &inviteService{groups: groups, invites: invites, friends: friends, users: users, hasher: passwordHasher, inviteEncryptionKey: encryptionKey, rejectCooldown: rejectCooldown, eventPub: eventPub}
 }
 
 func (s *inviteService) SendDirect(ctx context.Context, userID int64, role enum.UserRole, req dto.CreateDirectInviteRequest) ([]dto.DirectInviteSendResult, error) {
 	if userID <= 0 || req.GroupID <= 0 || len(req.UserIDs) == 0 || len(req.UserIDs) > 100 {
 		return nil, exception.ErrDirectInviteInvalidPayload
 	}
-	if role != enum.UserRoleUser {
-		return nil, exception.ErrDirectInviteForbidden
-	}
+
+	//FIXME(Matin) : user creator of link must be owner of group that already it handles in next blocks
+	// SO why we should check again that is a normal user?!
+	// if role != enum.UserRoleUser {
+	// 	return nil, exception.ErrDirectInviteForbidden
+	// }
 	group, _, err := s.groups.FindByID(ctx, req.GroupID)
 	if err != nil {
 		return nil, err
@@ -60,12 +66,13 @@ func (s *inviteService) SendDirect(ctx context.Context, userID int64, role enum.
 	if group.CreatedByUserID != userID {
 		return nil, exception.ErrDirectInviteForbidden
 	}
-	if group.Status != enum.GroupStatusActive {
+	if !group.IsActiveAt(time.Now()) {
 		return nil, exception.ErrGroupInactive
 	}
 
 	results := make([]dto.DirectInviteSendResult, 0, len(req.UserIDs))
 	seen := make(map[int64]bool, len(req.UserIDs))
+	var sentEvents []event.Event
 	for _, recipientID := range req.UserIDs {
 		result := dto.DirectInviteSendResult{UserID: recipientID}
 		if recipientID <= 0 {
@@ -76,8 +83,21 @@ func (s *inviteService) SendDirect(ctx context.Context, userID int64, role enum.
 			seen[recipientID] = true
 			result.Error = s.sendOne(ctx, userID, group.ID, recipientID, &result)
 			result.Success = result.Error == nil
+			if result.Success && result.Invite != nil {
+				sentEvents = append(sentEvents, event.GroupInviteSent{
+					BaseEvent:       event.BaseEvent{At: result.Invite.CreatedAt},
+					InviteID:        result.Invite.ID,
+					GroupID:         group.ID,
+					GroupTitle:      group.Title,
+					SenderUserID:    userID,
+					RecipientUserID: recipientID,
+				})
+			}
 		}
 		results = append(results, result)
+	}
+	if err := event.Publish(ctx, s.eventPub, sentEvents...); err != nil {
+		log.Printf("[EVENTBUS WARNING] failed to publish GroupInviteSent for group %d: %v", group.ID, err)
 	}
 	return results, nil
 }
@@ -120,7 +140,28 @@ func (s *inviteService) RespondToDirect(ctx context.Context, userID, inviteID in
 	if err != nil {
 		return nil, err
 	}
-	return toDirectInviteResponse(invite), nil
+	res := toDirectInviteResponse(invite)
+	if accept && res.Group != nil {
+		var userName string
+		if res.Recipient != nil {
+			userName = res.Recipient.Name
+		}
+		joinedAt := time.Now().UTC()
+		if res.RespondedAt != nil {
+			joinedAt = *res.RespondedAt
+		}
+		if err := event.Publish(ctx, s.eventPub, event.GroupMemberJoined{
+			BaseEvent:  event.BaseEvent{At: joinedAt},
+			GroupID:    res.Group.ID,
+			GroupTitle: res.Group.Title,
+			UserID:     userID,
+			UserName:   userName,
+			Source:     "direct_invite",
+		}); err != nil {
+			log.Printf("[EVENTBUS WARNING] failed to publish GroupMemberJoined (direct) for group %d: %v", res.Group.ID, err)
+		}
+	}
+	return res, nil
 }
 
 func (s *inviteService) ListMyDirectInvites(ctx context.Context, userID int64) ([]dto.DirectInviteResponse, error) {
@@ -276,9 +317,31 @@ func (s *inviteService) JoinByLink(ctx context.Context, userID int64, token, pas
 	if err != nil {
 		return nil, err
 	}
-	res, err := buildInviteJoinGroupResponse(ctx, s.groups, group, count)
+	res, err := buildInviteJoinGroupResponse(ctx, userID, s.groups, s.friends, group, count)
 	if err != nil {
 		return nil, err
+	}
+	var userName string
+	var joinedAt time.Time
+	for _, m := range res.Members {
+		if m.UserID == userID {
+			userName = m.Name
+			joinedAt = m.JoinedAt
+			break
+		}
+	}
+	if joinedAt.IsZero() {
+		joinedAt = time.Now().UTC()
+	}
+	if err := event.Publish(ctx, s.eventPub, event.GroupMemberJoined{
+		BaseEvent:  event.BaseEvent{At: joinedAt},
+		GroupID:    res.ID,
+		GroupTitle: res.Title,
+		UserID:     userID,
+		UserName:   userName,
+		Source:     "link_invite",
+	}); err != nil {
+		log.Printf("[EVENTBUS WARNING] failed to publish GroupMemberJoined (link) for group %d: %v", res.ID, err)
 	}
 	return res, nil
 }
@@ -415,13 +478,17 @@ func directInviteUser(user *entity.User) *dto.DirectInviteUser {
 	return &dto.DirectInviteUser{ID: user.ID, Name: user.Name, AvatarAttachmentID: user.AvatarAttachmentID}
 }
 
-func buildInviteJoinGroupResponse(ctx context.Context, groups domainrepo.GroupRepository, group *entity.Group, count int64) (*dto.GroupResponse, error) {
+func buildInviteJoinGroupResponse(ctx context.Context, viewerUserID int64, groups domainrepo.GroupRepository, friends domainrepo.FriendshipRepository, group *entity.Group, count int64) (*dto.GroupResponse, error) {
 	result := toGroupResponse(group, count)
 	members, err := groups.ListActiveMembers(ctx, group.ID)
 	if err != nil {
 		return nil, err
 	}
-	result.Members = toGroupMemberResponses(members, group.CreatedByUserID)
+	cardNumbers, err := resolveMemberCardNumbers(ctx, viewerUserID, members, friends)
+	if err != nil {
+		return nil, err
+	}
+	result.Members = toGroupMemberResponses(members, group.CreatedByUserID, nil, cardNumbers)
 	return &result, nil
 }
 

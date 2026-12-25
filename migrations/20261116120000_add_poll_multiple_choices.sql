@@ -15,7 +15,23 @@ BEGIN
         GROUP BY poll_id, member_id
         HAVING COUNT(*) > 1
     ) THEN
-        RAISE EXCEPTION 'Cannot roll back poll multiple choices while a member has multiple stored option rows; rolling back would lose vote data';
+        IF current_setting('doratou.full_reset', true) IS DISTINCT FROM 'on' THEN
+            RAISE EXCEPTION 'Cannot roll back poll multiple choices while a member has multiple stored option rows; rolling back would lose vote data';
+        END IF;
+
+        -- A full reset will drop poll_votes in the original polls migration.
+        -- Retain one row per member temporarily so the old unique constraint can be restored.
+        DELETE FROM poll_votes
+        WHERE id IN (
+            SELECT id FROM (
+                SELECT id, ROW_NUMBER() OVER (
+                    PARTITION BY poll_id, member_id
+                    ORDER BY deleted_at NULLS FIRST, updated_at DESC, id DESC
+                ) AS position
+                FROM poll_votes
+            ) ranked
+            WHERE position > 1
+        );
     END IF;
 END;
 $$;

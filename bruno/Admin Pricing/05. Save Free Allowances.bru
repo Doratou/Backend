@@ -1,0 +1,186 @@
+meta {
+  name: 05. Save Free Allowances
+  type: http
+  seq: 5
+}
+
+put {
+  url: {{baseUrl}}/api/v1/admin/pricing/allowances
+  body: json
+  auth: bearer
+}
+
+headers {
+  Content-Type: application/json
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "profile_reward_tokens": 5,
+    "free_storage_mib": 50,
+    "initial_hamyar_uses": 6
+  }
+}
+
+docs {
+  # Save Free Allowances
+
+  - **Method** `PUT`
+  - **Endpoint** `/api/v1/admin/pricing/allowances`
+  - **Auth** Bearer access token for a system `ADMIN` account
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
+
+  ## Description
+
+  Updates the three free allowances. Existing groups retain their original free storage. New groups and newly created clones receive the new base. Purchased storage and existing files are preserved. Previously granted profile rewards and initial Hamyar allowances are preserved. The next eligible profile completion and the next initial premium activation use the new values. Hamyar top-ups purchase additional requests at the current tariff.
+
+  ## Request
+
+  ### Headers
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | Authorization | string | Yes | Bearer access token. |
+  | Content-Type | string | Yes | application/json. |
+  ### Path and query parameters
+
+  No path or query parameters.
+
+  ### Body
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `profile_reward_tokens` | integer | Yes | Positive one-time completion reward. The six current profile steps are still required. |
+  | `free_storage_mib` | integer | Yes | Nonnegative shared base storage for new groups, maximum floor(MaxInt64/1048576). |
+  | `initial_hamyar_uses` | integer | Yes | Nonnegative number of free requests on first premium purchase. |
+  ```json
+  {
+    "profile_reward_tokens": 5,
+    "free_storage_mib": 50,
+    "initial_hamyar_uses": 6
+  }
+  ```
+  ## Response
+
+  **200 OK**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "token_price_toman": 1000,
+      "price_updated_at": "2026-12-19T10:00:00Z",
+      "custom_min_tokens": 1,
+      "custom_max_tokens": 1000,
+      "packages_version": 1,
+      "packages": [
+        {
+          "id": "TOKEN_10",
+          "token_amount": 10,
+          "amount_toman": 10000,
+          "discount_percent": 0,
+          "is_popular": false,
+          "is_active": true
+        },
+        {
+          "id": "TOKEN_25",
+          "token_amount": 25,
+          "amount_toman": 23000,
+          "discount_percent": 8,
+          "is_popular": false,
+          "is_active": true
+        },
+        {
+          "id": "TOKEN_50",
+          "token_amount": 50,
+          "amount_toman": 44000,
+          "discount_percent": 12,
+          "is_popular": true,
+          "is_active": true
+        },
+        {
+          "id": "TOKEN_100",
+          "token_amount": 100,
+          "amount_toman": 80000,
+          "discount_percent": 20,
+          "is_popular": false,
+          "is_active": true
+        }
+      ],
+      "premium": {
+        "base_tokens": 10,
+        "seat_day_tokens": 2,
+        "storage_step_tokens": 7,
+        "hamyar_tokens": 5,
+        "discount_start_tokens": 30,
+        "discount_full_at_tokens": 120,
+        "max_discount_percent": 30
+      },
+      "allowances": {
+        "profile_reward_tokens": 5,
+        "free_storage_mib": 50,
+        "initial_hamyar_uses": 6
+      },
+      "settings_updated_at": "2026-12-19T10:05:00Z"
+    }
+  }
+  ```
+
+  ## Response fields
+
+  | Field | Type | Meaning |
+  | --- | --- | --- |
+  | `token_price_toman` | integer | Current base price of one token in whole toman. |
+  | `price_updated_at` | RFC 3339 timestamp | Last persisted base price update. |
+  | `custom_min_tokens`, `custom_max_tokens` | integer | Custom purchase quantity bounds, 1 and 1000 inclusive. |
+  | `packages_version` | integer | Catalog revision. Send this when saving the complete catalog. |
+  | `packages` | array | All current packages, including inactive packages, sorted by quantity. Empty array when none exist. |
+  | `packages[].id` | string | Opaque case-sensitive purchase identifier. Existing initial IDs are TOKEN_10, TOKEN_25, TOKEN_50 and TOKEN_100. New IDs have 32 characters. |
+  | `packages[].token_amount` | integer | Tokens delivered for a successful purchase. |
+  | `packages[].amount_toman` | integer | Whole-toman price computed as ceil(base rate * quantity * (100 - discount_percent) / 100). |
+  | `packages[].discount_percent` | integer | Discount between 0 and 99 inclusive. |
+  | `packages[].is_popular` | boolean | Featured package marker. At most one active package may be featured. |
+  | `packages[].is_active` | boolean | Whether the package appears in Wallet Offers and is available for new purchases. |
+  | `premium.base_tokens` | integer | Fixed initial activation charge, in tokens. |
+  | `premium.seat_day_tokens` | integer | Tokens per seat-day. |
+  | `premium.storage_step_tokens` | integer | Tokens per started 100 MiB of added storage. |
+  | `premium.hamyar_tokens` | integer | Tokens for one separately purchased Hamyar request. |
+  | `premium.discount_start_tokens` | integer | Discount is zero at or below this subtotal. |
+  | `premium.discount_full_at_tokens` | integer | Subtotal where the maximum discount first applies. |
+  | `premium.max_discount_percent` | integer | Maximum percentage discount on base, seat-day and storage charges. |
+  | `allowances.profile_reward_tokens` | integer | Current reward for an eligible account which has yet to receive it. |
+  | `allowances.free_storage_mib` | integer | MiB automatically allocated to newly created groups. |
+  | `allowances.initial_hamyar_uses` | integer | Free Hamyar requests granted once at initial premium activation. |
+  | `settings_updated_at` | RFC 3339 timestamp | Last settings or package-catalog write. |
+
+  There is no retroactive balance adjustment. A changed initial Hamyar allowance invalidates outstanding premium quotes, so request a fresh quote. The existing per-file and settlement receipt limits continue to apply.
+
+  ## Errors
+
+  | HTTP | code | error | When it happens |
+  | --- | --- | --- | --- |
+  | 401 | `MISSING_TOKEN` | authorization token is missing | Access token missing or unusable Bearer format. |
+  | 401 | `TOKEN_INVALID` | authorization token is invalid | Invalid token or wrong token type. |
+  | 401 | `TOKEN_EXPIRED` | authorization token has expired | Expired access token. |
+  | 401 | `TOKEN_REVOKED` | authorization token has been revoked | Revoked token. |
+  | 403 | `USER_INACTIVE` | user account is deactivated | An inactive account attempted access. |
+  | 403 | `FORBIDDEN_ROLE` | you do not have permission to access this resource | Authenticated account lacks ADMIN role. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | `too many requests, please try again later` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
+  | 503 | `WALLET_PRICE_UNAVAILABLE` | token pricing is temporarily unavailable | Base token price unavailable or outside representable range. |
+  | 500 | `INTERNAL_SERVER_ERROR` | an internal server error occurred | Unexpected persistence or server failure. |
+  | 400 | `BAD_REQUEST` | bad request payload or parameters | Missing required values, malformed JSON or wrong field types. |
+  | 400 | `PRICING_INVALID` | provide valid pricing settings and package configurations | Values violate the documented range or catalog constraints. |
+
+  ```json
+  {
+    "success": false,
+    "code": "FORBIDDEN_ROLE",
+    "error": "you do not have permission to access this resource"
+  }
+  ```
+
+}

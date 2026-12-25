@@ -2,139 +2,58 @@ package bootstrap
 
 import (
 	"fmt"
-	"time"
 
 	"github.com/spf13/viper"
 )
 
+// Environment aggregates all runtime configuration sections loaded from .env
+// and process environment variables.
 type Environment struct {
+	// Core Infrastructure & Auth
 	DataBase   DataBase      `mapstructure:",squash"`
 	Redis      Redis         `mapstructure:",squash"`
+	RabbitMQ   RabbitMQ      `mapstructure:",squash"`
 	HttpServer HttpServer    `mapstructure:",squash"`
 	JWT        JWTConfig     `mapstructure:",squash"`
 	OTP        OTPConfig     `mapstructure:",squash"`
 	Seed       SeedConfig    `mapstructure:",squash"`
 	Captcha    CaptchaConfig `mapstructure:",squash"`
-	Email      EmailConfig   `mapstructure:",squash"`
 
-	Invite     InvitationConfig  `mapstructure:",squash"`
-	Friendship FriendshipConfig  `mapstructure:",squash"`
-	RustFS     RustFSConfig      `mapstructure:",squash"`
-	PoW        PoWConfig         `mapstructure:",squash"`
-	Google     GoogleOAuthConfig `mapstructure:",squash"`
-	AvalAI     AvalAIConfig      `mapstructure:",squash"`
+	// Integrations & Messaging
+	Email       EmailConfig       `mapstructure:",squash"`
+	SMS         SMSConfig         `mapstructure:",squash"`
+	OAuth       OAuthConfig       `mapstructure:",squash"`
+	Google      GoogleOAuthConfig `mapstructure:",squash"`
+	RustFS      RustFSConfig      `mapstructure:",squash"`
+	AI          AIConfig          `mapstructure:",squash"`
+	AvalAI      AvalAIConfig      `mapstructure:",squash"`
+	TokenRouter TokenRouterConfig `mapstructure:",squash"`
+	Telegram    TelegramConfig    `mapstructure:",squash"`
+
+	// Realtime, Workers, Notifications & Social
+	Workers      WorkerConfig           `mapstructure:",squash"`
+	QueueTTL     QueueTTLConfig         `mapstructure:",squash"`
+	Notification NotificationConfig     `mapstructure:",squash"`
+	WS           WSConfig               `mapstructure:",squash"`
+	Wallet       WalletConfig           `mapstructure:",squash"`
+	EventBus     EventBusConfig         `mapstructure:",squash"`
+	Cron         CronNotificationConfig `mapstructure:",squash"`
+	Invite       InvitationConfig       `mapstructure:",squash"`
+	Friendship   FriendshipConfig       `mapstructure:",squash"`
+
+	// Security & Rate Limiting
+	PoW       PoWConfig       `mapstructure:",squash"`
+	RateLimit RateLimitConfig `mapstructure:",squash"`
 }
 
-type GoogleOAuthConfig struct {
-	ClientID         string `mapstructure:"GOOGLE_CLIENT_ID"`
-	ClientSecret     string `mapstructure:"GOOGLE_CLIENT_SECRET" json:"-"`
-	RedirectEndPoint string `mapstructure:"GOOGLE_REDIRECT_ENDPOINT"`
-}
-
-type AvalAIConfig struct {
-	APIKey  string `mapstructure:"AVALAI_API_KEY" json:"-"`
-	BaseURL string `mapstructure:"AVALAI_BASE_URL"`
-	Model   string `mapstructure:"AVALAI_MODEL"`
-}
-
-type FriendshipConfig struct {
-	RequestCooldown time.Duration `mapstructure:"FRIENDSHIP_REQUEST_COOLDOWN"`
-}
-
-type PoWConfig struct {
-	HMACSecret   string        `mapstructure:"POW_HMAC_SECRET" json:"-"`
-	ChallengeTTL time.Duration `mapstructure:"POW_CHALLENGE_TTL"`
-	BlockTTL     time.Duration `mapstructure:"POW_BLOCK_TTL"`
-	Difficulty   int           `mapstructure:"POW_DIFFICULTY"`
-	L1Limit      int           `mapstructure:"POW_L1_LIMIT"`
-	L2Limit      int           `mapstructure:"POW_L2_LIMIT"`
-}
-
-type RustFSConfig struct {
-	Endpoint        string `mapstructure:"RUSTFS_ENDPOINT"`
-	AccessKeyID     string `mapstructure:"RUSTFS_ACCESS_KEY_ID"`
-	SecretAccessKey string `mapstructure:"RUSTFS_SECRET_ACCESS_KEY" json:"-"`
-	BucketName      string `mapstructure:"RUSTFS_BUCKET_NAME"`
-	UseSSL          bool   `mapstructure:"RUSTFS_USE_SSL"`
-	Region          string `mapstructure:"RUSTFS_REGION"`
-	PublicURLPrefix string `mapstructure:"RUSTFS_PUBLIC_URL_PREFIX"`
-	MaxConcurrency  int    `mapstructure:"RUSTFS_MAX_CONCURRENCY"`
-}
-
-type EmailConfig struct {
-	DoratouEmail            string `mapstructure:"DORATOU_EMAIL"`
-	DoratouEmailAppPassword string `mapstructure:"DORATOU_EMAIL_APP_PASSWORD" json:"-"`
-	SMTPHost                string `mapstructure:"SMTP_HOST"`
-	SMTPPort                string `mapstructure:"SMTP_HOST_PORT"`
-	DeliveryEnabled         bool   `mapstructure:"EMAIL_DELIVERY_ENABLED"`
-	DeliveryMode            string `mapstructure:"EMAIL_DELIVERY_MODE"`
-	FontBaseURL             string `mapstructure:"EMAIL_FONT_BASE_URL"`
-}
-
-type CaptchaConfig struct {
-	Enabled bool          `mapstructure:"CAPTCHA_ENABLED"`
-	TTL     time.Duration `mapstructure:"CAPTCHA_TTL"`
-}
-
-type SeedConfig struct {
-	UserName     string `mapstructure:"SEED_USER_NAME"`
-	UserEmail    string `mapstructure:"SEED_USER_EMAIL"`
-	UserPhone    string `mapstructure:"SEED_USER_PHONE"`
-	UserPassword string `mapstructure:"SEED_USER_PASSWORD"`
-
-	AdminName     string `mapstructure:"SEED_ADMIN_NAME"`
-	AdminEmail    string `mapstructure:"SEED_ADMIN_EMAIL"`
-	AdminPhone    string `mapstructure:"SEED_ADMIN_PHONE"`
-	AdminPassword string `mapstructure:"SEED_ADMIN_PASSWORD"`
-
-	GroupTitle          string `mapstructure:"SEED_GROUP_TITLE"`
-	GroupDescription    string `mapstructure:"SEED_GROUP_DESCRIPTION"`
-	GroupInvitePassword string `mapstructure:"SEED_GROUP_INVITE_PASSWORD"`
-}
-
-type JWTConfig struct {
-	SecretKey       string        `mapstructure:"JWT_SECRET_KEY"`
-	AccessTokenTTL  time.Duration `mapstructure:"ACCESS_TOKEN_TTL"`
-	RefreshTokenTTL time.Duration `mapstructure:"REFRESH_TOKEN_TTL"`
-}
-
-type OTPConfig struct {
-	TTL         time.Duration `mapstructure:"OTP_TTL"`
-	VerifiedTTL time.Duration `mapstructure:"OTP_VERIFIED_TTL"`
-	Digits      int           `mapstructure:"OTP_DIGITS"`
-}
-
-type DataBase struct {
-	Host     string `mapstructure:"PDB_HOST"`
-	Port     string `mapstructure:"PDB_PORT"`
-	User     string `mapstructure:"PDB_USER"`
-	Password string `mapstructure:"PDB_PASSWORD"`
-	Name     string `mapstructure:"PDB_DB_NAME"`
-	SSLMode  string `mapstructure:"PDB_SSL_MODE"`
-}
-
-type Redis struct {
-	Host      string `mapstructure:"RDB_HOST"`
-	Port      string `mapstructure:"RDB_PORT"`
-	Password  string `mapstructure:"RDB_PASSWORD"`
-	RDBNumber string `mapstructure:"RDB_DB_NUMBER"`
-}
-
-type HttpServer struct {
-	Protcol string `mapstructure:"HTTP_PROTCOL"`
-	Domain  string `mapstructure:"HTTP_DOMAIN"`
-	Port    string `mapstructure:"HTTP_PORT"`
-}
-
-type InvitationConfig struct {
-	SecretKey                  string        `mapstructure:"INVITE_ENCRYPTION_SECRET"`
-	DirectInviteRejectCooldown time.Duration `mapstructure:"GROUP_DIRECT_INVITE_REJECT_COOLDOWN"`
-}
-
+// NewEnvironment loads configuration from .env and process env vars, applies
+// defaults, unmarshals into Environment, and validates invariants.
 func NewEnvironment() (*Environment, error) {
 	v := viper.New()
 	v.SetConfigFile(".env")
 	v.SetConfigType("env")
+
+	applyEnvironmentDefaults(v)
 
 	for _, key := range EnvKeys {
 		if err := v.BindEnv(key); err != nil {
@@ -144,9 +63,13 @@ func NewEnvironment() (*Environment, error) {
 	if err := v.ReadInConfig(); err != nil {
 		return nil, fmt.Errorf("read .env: %w", err)
 	}
+
 	var environment Environment
 	if err := v.Unmarshal(&environment); err != nil {
 		return nil, fmt.Errorf("read environment settings: %w", err)
+	}
+	if err := environment.validate(); err != nil {
+		return nil, err
 	}
 
 	return &environment, nil

@@ -2,293 +2,327 @@ package service
 
 import (
 	"context"
-	"math"
+	"log"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Doratou/Backend/internal/application/adapter"
 	"github.com/Doratou/Backend/internal/application/dto"
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
+	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
-	domain_repo "github.com/Doratou/Backend/internal/domain/repository/DB"
+	domainDB "github.com/Doratou/Backend/internal/domain/repository/DB"
 )
 
 type adminReportService struct {
-	adminReportRepo domain_repo.AdminReportRepository
-	userRepo        domain_repo.UserRepository
+	reports  domainDB.AdminReportRepository
+	users    domainDB.UserRepository
+	groups   domainDB.GroupRepository
+	friends  domainDB.FriendshipRepository
+	urls     adapter.AttachmentURLResolver
+	eventPub event.Publisher
 }
 
 func NewAdminReportService(
-	adminReportRepo domain_repo.AdminReportRepository,
-	userRepo domain_repo.UserRepository,
+	reports domainDB.AdminReportRepository,
+	users domainDB.UserRepository,
+	groups domainDB.GroupRepository,
+	friends domainDB.FriendshipRepository,
+	urls adapter.AttachmentURLResolver,
+	eventPub event.Publisher,
 ) adapter.AdminReportService {
-	return &adminReportService{
-		adminReportRepo: adminReportRepo,
-		userRepo:        userRepo,
-	}
+	event.Register(eventPub, event.AdminReportReviewed{})
+	return &adminReportService{reports: reports, users: users, groups: groups, friends: friends, urls: urls, eventPub: eventPub}
 }
 
-func (s *adminReportService) CreateReport(ctx context.Context, reporterUserID int64, req dto.CreateReportRequest) (*dto.ReportResponse, error) {
-	if !req.Reason.IsValid() {
+func (s *adminReportService) CreateReport(ctx context.Context, reporterID int64, req dto.CreateReportRequest) (*dto.ReportResponse, error) {
+	if err := s.ensureActiveUser(ctx, reporterID); err != nil {
+		return nil, err
+	}
+	if len(req.Status) != 0 {
+		return nil, exception.ErrInvalidReportStatus
+	}
+	reportType, err := s.validateCreateTargets(ctx, reporterID, req)
+	if err != nil {
+		return nil, err
+	}
+	reason := req.Reason
+	if reportType == enum.ReportTypeTechnical {
+		if reason != "" && reason != enum.ReportReasonOther {
+			return nil, exception.ErrInvalidReportReason
+		}
+		reason = enum.ReportReasonOther
+	} else if !reason.IsValid() {
 		return nil, exception.ErrInvalidReportReason
 	}
-
-	if req.ReportedUserID == nil && req.ReportedGroupID == nil {
-		return nil, exception.ErrReportTargetRequired
-	}
-
-	if req.ReportedUserID != nil {
-		if *req.ReportedUserID == reporterUserID {
-			return nil, exception.ErrReportSelfForbidden
-		}
-		exists, err := s.userRepo.ExistsByID(ctx, *req.ReportedUserID)
-		if err != nil {
-			return nil, err
-		}
-		if !exists {
-			return nil, exception.ErrUserNotFound
-		}
-	}
-
-	report := &entity.AdminReport{
-		ReporterUserID:  &reporterUserID,
-		ReportedUserID:  req.ReportedUserID,
-		ReportedGroupID: req.ReportedGroupID,
-		Reason:          req.Reason,
-		Description:     strings.TrimSpace(req.Description),
-		Status:          enum.ReportStatusPending,
-	}
-
-	if err := s.adminReportRepo.Create(ctx, report); err != nil {
+	description, err := normalizeTrimmedText(req.Description, 10, 500)
+	if err != nil {
 		return nil, err
 	}
-
-	created, err := s.adminReportRepo.FindByIDWithRelations(ctx, report.ID)
+	screenshot, err := readReportScreenshot(req.Screenshot)
 	if err != nil {
-		return dto.ToReportResponse(report), nil
+		return nil, err
 	}
-	return dto.ToReportResponse(created), nil
+	report := &entity.AdminReport{
+		Type: &reportType, ReporterUserID: &reporterID,
+		ReportedUserID: req.ReportedUserID, ReportedGroupID: req.ReportedGroupID,
+		Reason: reason, Description: description, Status: enum.ReportStatusPending, Screenshot: screenshot,
+	}
+	if err := s.reports.Create(ctx, report); err != nil {
+		return nil, err
+	}
+	return s.reportResponse(ctx, report, reporterID, false), nil
 }
 
-func (s *adminReportService) GetReportByID(ctx context.Context, id int64, requesterUserID int64, requesterRole enum.UserRole) (*dto.ReportResponse, error) {
-	report, err := s.adminReportRepo.FindByIDWithRelations(ctx, id)
+func (s *adminReportService) GetReportByID(ctx context.Context, id, userID int64, role enum.UserRole) (*dto.ReportResponse, error) {
+	report, err := s.readReport(ctx, id, userID, role)
 	if err != nil {
 		return nil, err
 	}
+	return dto.ToReportResponse(report, userID, role == enum.UserRoleAdmin), nil
+}
 
-	if requesterRole != enum.UserRoleAdmin {
-		if report.ReporterUserID == nil || *report.ReporterUserID != requesterUserID {
-			return nil, exception.ErrForbiddenRole
+func (s *adminReportService) readReport(ctx context.Context, id, userID int64, role enum.UserRole) (*entity.AdminReport, error) {
+	if role != enum.UserRoleAdmin {
+		if err := s.ensureActiveUser(ctx, userID); err != nil {
+			return nil, err
 		}
 	}
+	report, err := s.reports.FindByIDWithRelations(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if role != enum.UserRoleAdmin && (report.ReporterUserID == nil || *report.ReporterUserID != userID) {
+		return nil, exception.ErrForbiddenRole
+	}
+	return report, nil
+}
 
-	return dto.ToReportResponse(report), nil
+func (s *adminReportService) GetScreenshot(ctx context.Context, id, userID int64, role enum.UserRole) (*entity.ReportScreenshot, error) {
+	if _, err := s.readReport(ctx, id, userID, role); err != nil {
+		return nil, err
+	}
+	return s.reports.FindScreenshot(ctx, id)
 }
 
 func (s *adminReportService) ListMyReports(ctx context.Context, userID int64, page, limit int) (*dto.ReportListResponse, error) {
-	page, limit = normalizePagination(page, limit)
-	offset := (page - 1) * limit
-
-	reports, total, err := s.adminReportRepo.FindByReporter(ctx, userID, limit, offset)
+	if err := s.ensureActiveUser(ctx, userID); err != nil {
+		return nil, err
+	}
+	page, limit, offset, err := expensePagination(page, limit)
 	if err != nil {
 		return nil, err
 	}
-
-	items := make([]*dto.ReportResponse, 0, len(reports))
-	for _, r := range reports {
-		items = append(items, dto.ToReportResponse(r))
+	reports, total, err := s.reports.FindByReporter(ctx, userID, limit, offset)
+	if err != nil {
+		return nil, err
 	}
-
-	totalPages := 0
-	if limit > 0 {
-		totalPages = int(math.Ceil(float64(total) / float64(limit)))
+	pending, err := s.reports.CountPendingByReporter(ctx, userID)
+	if err != nil {
+		return nil, err
 	}
-
-	return &dto.ReportListResponse{
-		Items:      items,
-		Total:      total,
-		Page:       page,
-		Limit:      limit,
-		TotalPages: totalPages,
-	}, nil
+	result := buildReportListResponse(reports, total, page, limit, userID, false)
+	result.PendingTotal = &pending
+	return result, nil
 }
 
-func (s *adminReportService) UpdateMyPendingReport(ctx context.Context, id int64, userID int64, req dto.UpdateReportRequest) (*dto.ReportResponse, error) {
-	report, err := s.adminReportRepo.FindByID(ctx, id)
+func (s *adminReportService) UpdateMyPendingReport(ctx context.Context, id, userID int64, req dto.UpdateReportRequest) (*dto.ReportResponse, error) {
+	report, err := s.editableReport(ctx, id, userID)
 	if err != nil {
 		return nil, err
 	}
-
-	if report.ReporterUserID == nil || *report.ReporterUserID != userID {
-		return nil, exception.ErrForbiddenRole
+	if len(req.Status) != 0 {
+		return nil, exception.ErrInvalidReportStatus
 	}
-
-	if report.Status != enum.ReportStatusPending {
-		return nil, exception.ErrReportAlreadyResolved
+	if req.RemoveScreenshot && req.Screenshot != nil ||
+		req.Reason == nil && req.Description == nil && req.Screenshot == nil && !req.RemoveScreenshot {
+		return nil, exception.ErrBadRequest
 	}
-
 	if req.Reason != nil {
-		if !req.Reason.IsValid() {
+		if !req.Reason.IsValid() || (report.Type != nil && *report.Type == enum.ReportTypeTechnical && *req.Reason != enum.ReportReasonOther) {
 			return nil, exception.ErrInvalidReportReason
 		}
 		report.Reason = *req.Reason
 	}
-
 	if req.Description != nil {
-		desc := strings.TrimSpace(*req.Description)
-		if desc != "" {
-			report.Description = desc
+		description, err := normalizeTrimmedText(*req.Description, 10, 500)
+		if err != nil {
+			return nil, err
 		}
+		req.Description = &description
+		report.Description = description
 	}
-
-	if err := s.adminReportRepo.Update(ctx, report); err != nil {
+	screenshot, err := readReportScreenshot(req.Screenshot)
+	if err != nil {
 		return nil, err
 	}
-
-	updated, err := s.adminReportRepo.FindByIDWithRelations(ctx, id)
-	if err != nil {
-		return dto.ToReportResponse(report), nil
+	if err := s.reports.UpdatePending(ctx, id, userID, domainDB.ReportEdit{
+		Reason: req.Reason, Description: req.Description, Screenshot: screenshot,
+		RemoveScreenshot: req.RemoveScreenshot,
+	}); err != nil {
+		return nil, err
 	}
-	return dto.ToReportResponse(updated), nil
+	report.UpdatedAt = time.Now().UTC()
+	if req.Screenshot != nil || req.RemoveScreenshot {
+		report.Screenshot = screenshot
+	}
+	return s.reportResponse(ctx, report, userID, false), nil
 }
 
-func (s *adminReportService) CancelMyReport(ctx context.Context, id int64, userID int64) error {
-	report, err := s.adminReportRepo.FindByID(ctx, id)
-	if err != nil {
+func (s *adminReportService) CancelMyReport(ctx context.Context, id, userID int64) error {
+	if _, err := s.editableReport(ctx, id, userID); err != nil {
 		return err
 	}
+	return s.reports.CancelPending(ctx, id, userID)
+}
 
-	if report.ReporterUserID == nil || *report.ReporterUserID != userID {
-		return exception.ErrForbiddenRole
+func (s *adminReportService) editableReport(ctx context.Context, id, userID int64) (*entity.AdminReport, error) {
+	report, err := s.readReport(ctx, id, userID, enum.UserRoleUser)
+	if err != nil {
+		return nil, err
 	}
-
 	if report.Status != enum.ReportStatusPending {
-		return exception.ErrReportAlreadyResolved
+		return nil, exception.ErrReportAlreadyResolved
 	}
-
-	return s.adminReportRepo.DeleteByID(ctx, id)
+	return report, nil
 }
 
 func (s *adminReportService) ListReports(ctx context.Context, req dto.ReportFilterRequest) (*dto.ReportListResponse, error) {
-	if req.Status != nil && *req.Status != "" && !req.Status.IsValid() {
+	if req.Status != nil && !req.Status.IsValid() {
 		return nil, exception.ErrInvalidReportStatus
+	}
+	if req.Type != nil && !req.Type.IsValid() {
+		return nil, exception.ErrInvalidReportType
 	}
 	if req.Reason != nil && *req.Reason != "" && !req.Reason.IsValid() {
 		return nil, exception.ErrInvalidReportReason
 	}
-
-	page, limit := normalizePagination(req.Page, req.Limit)
-	offset := (page - 1) * limit
-
-	orderDesc := true
-	if req.OrderDesc != nil {
-		orderDesc = *req.OrderDesc
-	}
-
-	filter := domain_repo.ReportFilter{
-		Status:           req.Status,
-		Reason:           req.Reason,
-		ReporterUserID:   req.ReporterUserID,
-		ReportedUserID:   req.ReportedUserID,
-		ReportedGroupID:  req.ReportedGroupID,
-		ReviewedByUserID: req.ReviewedByUserID,
-		Search:           strings.TrimSpace(req.Search),
-		OrderBy:          req.OrderBy,
-		OrderDesc:        orderDesc,
-	}
-
-	reports, total, err := s.adminReportRepo.FindAll(ctx, filter, limit, offset)
+	page, limit, offset, err := expensePagination(req.Page, req.Limit)
 	if err != nil {
 		return nil, err
 	}
-
-	items := make([]*dto.ReportResponse, 0, len(reports))
-	for _, r := range reports {
-		items = append(items, dto.ToReportResponse(r))
+	from, to, err := parseGroupYearRange(req.Year)
+	if err != nil {
+		return nil, exception.ErrBadRequest
 	}
-
-	totalPages := 0
-	if limit > 0 {
-		totalPages = int(math.Ceil(float64(total) / float64(limit)))
+	if req.RecentDays != nil {
+		if req.Year != nil || (*req.RecentDays != 7 && *req.RecentDays != 30) {
+			return nil, exception.ErrBadRequest
+		}
+		start := time.Now().UTC().AddDate(0, 0, -*req.RecentDays)
+		from = &start
 	}
-
-	return &dto.ReportListResponse{
-		Items:      items,
-		Total:      total,
-		Page:       page,
-		Limit:      limit,
-		TotalPages: totalPages,
-	}, nil
+	reports, total, err := s.reports.FindAll(ctx, domainDB.ReportFilter{
+		ID: req.ID, Type: req.Type, Status: req.Status, Reason: req.Reason,
+		ReporterUserID: req.ReporterUserID, ReportedUserID: req.ReportedUserID,
+		ReportedGroupID: req.ReportedGroupID, ReviewedByUserID: req.ReviewedByUserID,
+		Search: strings.TrimSpace(req.Search), FromDate: from, ToDate: to,
+		OrderBy: req.OrderBy, OrderDesc: req.OrderDesc == nil || *req.OrderDesc,
+	}, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	return buildReportListResponse(reports, total, page, limit, 0, true), nil
 }
 
-func (s *adminReportService) ReviewReport(ctx context.Context, id int64, reviewerUserID int64, req dto.ReviewReportRequest) (*dto.ReportResponse, error) {
-	if !req.Status.IsValid() {
+func (s *adminReportService) ReviewReport(ctx context.Context, id, reviewerID int64, req dto.ReviewReportRequest) (*dto.ReportResponse, error) {
+	if req.Status != enum.ReportStatusResolved {
 		return nil, exception.ErrInvalidReportStatus
 	}
-
-	exists, err := s.adminReportRepo.NotSolvedByID(ctx, id)
+	response, err := normalizeTrimmedText(req.Response, 2, 3000)
 	if err != nil {
 		return nil, err
 	}
-	if !exists {
-		return nil, exception.ErrReportNotFound
-	}
-
-	var resolvedAt time.Time
-	if req.Status == enum.ReportStatusResolved || req.Status == enum.ReportStatusRejected || req.Status == enum.ReportStatusDismissed {
-		resolvedAt = time.Now().UTC()
-	}
-
-	response := strings.TrimSpace(req.Response)
-	if err := s.adminReportRepo.UpdateReview(ctx, id, req.Status, reviewerUserID, response, resolvedAt); err != nil {
-		return nil, err
-	}
-
-	updated, err := s.adminReportRepo.FindByIDWithRelations(ctx, id)
+	report, err := s.reports.FindByIDWithRelations(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	return dto.ToReportResponse(updated), nil
+	if report.Status != enum.ReportStatusPending {
+		return nil, exception.ErrReportAlreadyResolved
+	}
+	resolvedAt := time.Now().UTC()
+	if err := s.reports.ResolvePending(ctx, id, reviewerID, response, resolvedAt); err != nil {
+		return nil, err
+	}
+	report.Status, report.Response, report.ResolvedAt = enum.ReportStatusResolved, &response, &resolvedAt
+	report.ReviewedByUserID, report.UpdatedAt = &reviewerID, resolvedAt
+	if loaded, err := s.reports.FindByIDWithRelations(ctx, id); err == nil {
+		report = loaded
+	}
+	var reviewerName string
+	if report.ReviewedByUser != nil {
+		reviewerName = report.ReviewedByUser.Name
+	}
+	if err := event.Publish(ctx, s.eventPub, event.AdminReportReviewed{
+		BaseEvent: event.BaseEvent{At: resolvedAt}, ReportID: id, ReporterUserID: report.ReporterUserID,
+		ReviewerUserID: reviewerID, ReviewerName: reviewerName, Reason: report.Reason,
+		Status: enum.ReportStatusResolved, Response: response,
+	}); err != nil {
+		log.Printf("[EVENTBUS WARNING] failed to publish AdminReportReviewed for report %d: %v", id, err)
+	}
+	return dto.ToReportResponse(report, reviewerID, true), nil
 }
 
 func (s *adminReportService) DeleteReport(ctx context.Context, id int64) error {
-	return s.adminReportRepo.DeleteByID(ctx, id)
+	return s.reports.DeleteByID(ctx, id)
 }
 
 func (s *adminReportService) RestoreReport(ctx context.Context, id int64) error {
-	return s.adminReportRepo.RestoreByID(ctx, id)
+	return s.reports.RestoreByID(ctx, id)
 }
 
 func (s *adminReportService) HardDeleteReport(ctx context.Context, id int64) error {
-	return s.adminReportRepo.HardDeleteByID(ctx, id)
+	return s.reports.HardDeleteByID(ctx, id)
 }
 
 func (s *adminReportService) GetReportStats(ctx context.Context) (*dto.ReportStatsResponse, error) {
-	byStatus, err := s.adminReportRepo.CountByStatus(ctx)
+	byStatus, err := s.reports.CountByStatus(ctx)
 	if err != nil {
 		return nil, err
 	}
-
-	var total int64
-	for _, count := range byStatus {
-		total += count
-	}
-
-	return &dto.ReportStatsResponse{
-		TotalReports: total,
-		ByStatus:     byStatus,
-	}, nil
+	total := byStatus[enum.ReportStatusPending] + byStatus[enum.ReportStatusResolved]
+	return &dto.ReportStatsResponse{TotalReports: total, ByStatus: byStatus}, nil
 }
 
-func normalizePagination(page, limit int) (int, int) {
-	if page < 1 {
-		page = 1
+func (s *adminReportService) ensureActiveUser(ctx context.Context, userID int64) error {
+	if userID <= 0 {
+		return exception.ErrBadRequest
 	}
-	if limit < 1 {
-		limit = 20
-	} else if limit > 100 {
-		limit = 100
+	user, err := s.users.FindByID(ctx, userID)
+	if err != nil {
+		return err
 	}
-	return page, limit
+	if user.Status != enum.UserStatusActive {
+		return exception.ErrUserInactive
+	}
+	return nil
+}
+
+func (s *adminReportService) reportResponse(ctx context.Context, report *entity.AdminReport, userID int64, adminView bool) *dto.ReportResponse {
+	if loaded, err := s.reports.FindByIDWithRelations(ctx, report.ID); err == nil {
+		report = loaded
+	}
+	return dto.ToReportResponse(report, userID, adminView)
+}
+
+func buildReportListResponse(reports []*entity.AdminReport, total int64, page, limit int, userID int64, adminView bool) *dto.ReportListResponse {
+	items := make([]*dto.ReportResponse, 0, len(reports))
+	for _, report := range reports {
+		items = append(items, dto.ToReportResponse(report, userID, adminView))
+	}
+	pages := total / int64(limit)
+	if total%int64(limit) != 0 {
+		pages++
+	}
+	return &dto.ReportListResponse{Items: items, Total: total, Page: page, Limit: limit, TotalPages: int(pages)}
+}
+func normalizeTrimmedText(raw string, minRunes, maxRunes int) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	runeCount := utf8.RuneCountInString(trimmed)
+	if runeCount < minRunes || runeCount > maxRunes {
+		return "", exception.ErrBadRequest
+	}
+	return trimmed, nil
 }

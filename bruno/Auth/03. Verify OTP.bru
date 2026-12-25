@@ -17,7 +17,7 @@ headers {
 body:json {
   {
     "identifier": "{{seedUserEmail}}",
-    "code": "12345"
+    "code": ""
   }
 }
 
@@ -27,10 +27,13 @@ docs {
   **Method:** `POST`
   **Endpoint:** `/api/v1/auth/otp/verify`
   **Auth:** None
+  **Rate Limit:** Proof-of-Work (PoW) + Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
   Validates the OTP code received by the user. The backend automatically determines the channel from the identifier. Upon success, marks the identifier as verified in Redis for a 15-minute registration/login/reset window.
+
+  For SMS OTP, use the same phone identifier supplied to Send OTP (Phone); the executable example below still defaults to email. Phone numbers are normalized only when delivered to Ferzz, so do not switch between `09...` and `+989...` during one send/verify/register/login flow. Verification is performed by Doratou against Redis, not by calling Ferzz. A resend replaces the previous code and successful verification consumes it.
 
   ## Request
 
@@ -57,4 +60,7 @@ docs {
   * `400 Bad Request` — Missing or malformed parameters
   * `401 Unauthorized` — Verification code is invalid or has expired
   * `404 Not Found` — Verification code session not found
+  * `422 Unprocessable Entity` — `POW_CHALLENGE_INVALID`: Submitted PoW solution is invalid or expired (returns a fresh `challenge`)
+  * `423 Locked` — `POW_CHALLENGE_REQUIRED`: PoW challenge required; solve `challenge` and retry with `X-PoW-*` headers
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
 }

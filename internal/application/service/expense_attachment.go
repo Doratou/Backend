@@ -18,10 +18,10 @@ func isReceipt(attType enum.AttachmentType) bool {
 }
 
 func (s *attachmentService) validateReceiptUpload(ctx context.Context, userID int64, attType enum.AttachmentType, expenseID, settlementID *int64) error {
-	if settlementID != nil || (isReceipt(attType) && expenseID != nil) {
+	if settlementID != nil || ((isReceipt(attType) || isGalleryAttachment(attType)) && expenseID != nil) {
 		return exception.ErrBadRequest
 	}
-	if !isReceipt(attType) {
+	if !isReceipt(attType) && !isGalleryAttachment(attType) {
 		return nil
 	}
 	user, err := s.userRepo.FindByID(ctx, userID)
@@ -77,7 +77,7 @@ func (s *attachmentService) validateExpenseReceiptAccess(ctx context.Context, at
 	if attachment.GroupID != nil && *attachment.GroupID != groupID {
 		return exception.ErrAttachmentForbidden
 	}
-	group, err := s.expenseRepo.FindGroupByID(ctx, groupID)
+	group, err := s.expenseRepo.FindGroupByID(ctx, groupID, write)
 	if err != nil {
 		return err
 	}
@@ -144,6 +144,9 @@ func (s *attachmentService) resolveAccessURLs(ctx context.Context, userID int64,
 	for _, attachment := range attachments {
 		if attachment.ObjectKey == nil {
 			continue
+		}
+		if isGalleryAttachment(attachment.Type) && expiry > s.cfg.DefaultPresignedTTL {
+			expiry = s.cfg.DefaultPresignedTTL
 		}
 		keys = append(keys, *attachment.ObjectKey)
 	}

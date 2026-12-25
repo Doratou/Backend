@@ -24,6 +24,7 @@ docs {
   **Method:** `DELETE`
   **Endpoint:** `/api/v1/groups/:groupID/polls/:pollID/vote`
   **Auth:** Required
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -88,6 +89,7 @@ docs {
   | 404 | `POLL_VOTE_NOT_FOUND` | `no active vote was found for this member in this poll` | The current member has no active vote to withdraw. |
   | 409 | `POLL_CLOSED` | `poll is closed and cannot accept vote changes` | The poll is closed; withdrawal is blocked. |
   | 409 | `POLL_GROUP_INACTIVE` | `polls cannot be changed while the group is inactive` | The group is `SETTLING` or `CLOSED`; withdrawal is frozen. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | `too many requests, please try again later` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
   | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | A database, transaction or Redis operation fails; internal details stay hidden. |
 
   **Example: 404**

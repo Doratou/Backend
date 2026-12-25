@@ -18,10 +18,11 @@ docs {
   **Method:** `POST`
   **Endpoint:** `/api/v1/users/me/friend-code/regenerate`
   **Auth:** Required
+  **Rate Limit:** Proof-of-Work (PoW) + Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
-  Generates a new unique friend code for the authenticated user using the database function `generate_user_friend_code()`.
+  Replaces the authenticated user's current friend code with a unique `DR-` code followed by 5 characters. Regenerating invalidates the user's previous code.
 
   ## Response
 
@@ -32,11 +33,12 @@ docs {
     "data": {
       "id": 1,
       "name": "Default User",
-      "friend_code": "DR-4X7P9Q2M8K6R",
+      "friend_code": "DR-4X7P9",
       "email": "user@doratou.local",
       "phone": "+989123456789",
       "is_email_verified": true,
       "is_phone_verified": false,
+      "card_visibility": "PRIVATE",
       "avatar_attachment_id": null,
       "system_role": "USER",
       "status": "ACTIVE",
@@ -53,4 +55,7 @@ docs {
   * `401 Unauthorized` — Missing or invalid token
   * `403 Forbidden` — Account deactivated
   * `404 Not Found` — User not found
+  * `422 Unprocessable Entity` — `POW_CHALLENGE_INVALID`: Submitted PoW solution is invalid or expired (returns a fresh `challenge`)
+  * `423 Locked` — `POW_CHALLENGE_REQUIRED`: PoW challenge required; solve `challenge` and retry with `X-PoW-*` headers
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
 }

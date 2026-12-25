@@ -1,0 +1,246 @@
+meta {
+  name: 09. List Expenses
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseUrl}}/api/v1/admin/groups/{{adminGroupId}}/expenses
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+params:query {
+  page: 1
+  limit: 20
+  scope: all
+}
+
+docs {
+  # List Expenses
+
+  - **Method** `GET`
+
+  - **Endpoint** `/api/v1/admin/groups/:groupID/expenses`
+
+  - **Auth** Bearer access token with system role `ADMIN`.
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
+
+  ## Description
+
+  Read group expenses, including former-member participants, allocation values and signed attachments. Admin has no personal share and cannot create, edit or delete expenses.
+
+  Every path is explicitly authorized for the administrator. The caller retains their own identity and is not added as a group member. Group-scoped resources must belong to the requested group. Reads remain available in ACTIVE, SETTLING and CLOSED; mutations of group content require ACTIVE and an unexpired premium period.
+
+  ## Enum values
+
+  `ACTIVE`, `SETTLING`, `CLOSED` are group lifecycle states. Expense type NORMAL/PREMIUM; split type EQUAL/EXACT/PERCENTAGE/WEIGHTED; participant status ACTIVE/INACTIVE.
+
+  ## Request
+
+  ### Headers
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | Authorization | string | Yes | Bearer access token. |
+
+  ### Path parameters
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `groupID` | positive int64 | Yes | Set `adminGroupId` from the corresponding list response. |
+
+  ### Query parameters
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `page` | integer | No | Page number, default 1, minimum 1. |
+  | `limit` | integer | No | Page size, default 20, from 1 to 100. |
+  | `scope` | string | No | Only all in admin mode; personal scopes return BAD_REQUEST. |
+
+  ### Body
+
+  No request body.
+
+  ### Example request
+
+  ```http
+  GET /api/v1/admin/groups/10/expenses
+  Authorization: Bearer <access_token>
+  ```
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "items": [
+        {
+          "id": 1101,
+          "group_id": 10,
+          "created_by_member_id": 30,
+          "paid_by_member_id": 30,
+          "paid_by_member": {
+            "member_id": 30,
+            "user_id": 130,
+            "name": "Ali",
+            "avatar_attachment_id": null,
+            "avatar_url": null,
+            "status": "ACTIVE",
+            "joined_at": "2026-11-01T10:00:00Z",
+            "left_at": null,
+            "is_former_member": false
+          },
+          "title": "Dinner",
+          "description": "Dinner after the trip",
+          "total_amount_toman": 100,
+          "expense_type": "NORMAL",
+          "split_type": "EQUAL",
+          "occurred_at": "2026-11-20T10:00:00Z",
+          "created_at": "2026-11-20T10:00:00Z",
+          "updated_at": "2026-11-20T10:00:00Z",
+          "is_frozen": false,
+          "can_edit": false,
+          "can_delete": false,
+          "shares": [
+            {
+              "member_id": 30,
+              "value": 1,
+              "share_amount_toman": 34,
+              "member": {
+                "member_id": 30,
+                "user_id": 130,
+                "name": "Ali",
+                "avatar_attachment_id": null,
+                "avatar_url": null,
+                "status": "ACTIVE",
+                "joined_at": "2026-11-01T10:00:00Z",
+                "left_at": null,
+                "is_former_member": false
+              }
+            },
+            {
+              "member_id": 31,
+              "value": 1,
+              "share_amount_toman": 33,
+              "member": {
+                "member_id": 31,
+                "user_id": 131,
+                "name": "Reza",
+                "avatar_attachment_id": null,
+                "avatar_url": null,
+                "status": "ACTIVE",
+                "joined_at": "2026-11-01T10:00:00Z",
+                "left_at": null,
+                "is_former_member": false
+              }
+            },
+            {
+              "member_id": 32,
+              "value": 1,
+              "share_amount_toman": 33,
+              "member": {
+                "member_id": 32,
+                "user_id": 132,
+                "name": "Sara",
+                "avatar_attachment_id": null,
+                "avatar_url": null,
+                "status": "ACTIVE",
+                "joined_at": "2026-11-01T10:00:00Z",
+                "left_at": null,
+                "is_former_member": false
+              }
+            }
+          ],
+          "my_share_amount_toman": 0,
+          "attachment_ids": [],
+          "attachments": []
+        }
+      ],
+      "pagination": {
+        "page": 1,
+        "limit": 20,
+        "total": 1
+      }
+    }
+  }
+  ```
+
+  ### Response fields
+
+  All identifiers and amounts in this example are illustrative. Dates use RFC 3339 and displayed currency values are integer toman.
+
+  | Field | Meaning |
+  | --- | --- |
+  | `items` | Page of matching resource objects. Empty array when there are no matches. |
+  | `items[].id` | Resource identifier. Use the ID of this resource in its detail or moderation path. |
+  | `items[].group_id` | ID of the requested group. |
+  | `items[].created_by_member_id` | Membership ID of the actual creator. |
+  | `items[].paid_by_member_id` | Membership ID of expense payer. |
+  | `items[].paid_by_member` | Current payer profile and membership state. |
+  | `items[].paid_by_member.member_id` | Group membership ID, distinct from user_id. |
+  | `items[].paid_by_member.user_id` | Global user ID. |
+  | `items[].paid_by_member.name` | Current display name. |
+  | `items[].paid_by_member.avatar_attachment_id` | Profile attachment ID, or null. |
+  | `items[].paid_by_member.avatar_url` | Signed profile image URL, or null. |
+  | `items[].paid_by_member.status` | Current lifecycle/status. Interpret according to the enum values documented above. |
+  | `items[].paid_by_member.joined_at` | Timestamp when membership began. |
+  | `items[].paid_by_member.left_at` | Departure timestamp, or null. |
+  | `items[].paid_by_member.is_former_member` | Whether a historic participant is no longer active in the group. |
+  | `items[].title` | Stored title. |
+  | `items[].description` | Optional description or text; null if unset where nullable. |
+  | `items[].total_amount_toman` | Full expense amount in whole toman. |
+  | `items[].expense_type` | NORMAL or PREMIUM. |
+  | `items[].split_type` | EQUAL, EXACT, PERCENTAGE or WEIGHTED. |
+  | `items[].occurred_at` | Date of expense. |
+  | `items[].created_at` | Creation timestamp in RFC 3339. |
+  | `items[].updated_at` | Last stored update timestamp in RFC 3339. |
+  | `items[].is_frozen` | The group lifecycle prevents ordinary mutations. |
+  | `items[].can_edit` | Whether this viewer may edit this particular resource. |
+  | `items[].can_delete` | Whether this viewer may delete this resource now. |
+  | `items[].shares` | Individual expense allocations. |
+  | `items[].shares[].member_id` | Group membership ID, distinct from user_id. |
+  | `items[].shares[].value` | Split input value; weight, percentage or amount depending on split_type (1 for equal). For draw candidates this is text or a user ID. |
+  | `items[].shares[].share_amount_toman` | Computed share in whole toman. |
+  | `items[].shares[].member` | Participant profile and membership state. |
+  | `items[].shares[].member.member_id` | Group membership ID, distinct from user_id. |
+  | `items[].shares[].member.user_id` | Global user ID. |
+  | `items[].shares[].member.name` | Current display name. |
+  | `items[].shares[].member.avatar_attachment_id` | Profile attachment ID, or null. |
+  | `items[].shares[].member.avatar_url` | Signed profile image URL, or null. |
+  | `items[].shares[].member.status` | Current lifecycle/status. Interpret according to the enum values documented above. |
+  | `items[].shares[].member.joined_at` | Timestamp when membership began. |
+  | `items[].shares[].member.left_at` | Departure timestamp, or null. |
+  | `items[].shares[].member.is_former_member` | Whether a historic participant is no longer active in the group. |
+  | `items[].my_share_amount_toman` | Always zero for admin observation; no personal member context. |
+  | `items[].attachment_ids` | IDs of files linked to this record. |
+  | `items[].attachments` | File metadata including available URL. |
+  | `pagination` | Pagination metadata for the matching filtered set. |
+  | `pagination.page` | Current one-based page number. |
+  | `pagination.limit` | Requested page size. |
+  | `pagination.total` | Total matching rows before paging. |
+
+  ## Errors
+
+  Error body uses `success: false`, `code` and `error`. Unauthenticated calls use MISSING_TOKEN.
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 401 | MISSING_TOKEN / TOKEN_EXPIRED | Missing or expired access token. |
+  | 403 | FORBIDDEN_ROLE | Caller has no ADMIN role. |
+  | 400 | BAD_REQUEST | Invalid identifier or request parameters. |
+  | 404 | GROUP_NOT_FOUND | The requested group does not exist. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
+  | 500 | INTERNAL_SERVER_ERROR | Unexpected persistence or service failure. |
+
+  ```json
+  {"success": false, "code": "FORBIDDEN_ROLE", "error": "you do not have permission to access this resource"}
+  ```
+}

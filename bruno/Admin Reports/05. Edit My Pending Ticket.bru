@@ -1,0 +1,156 @@
+meta {
+  name: 05. Edit My Pending Ticket
+  type: http
+  seq: 5
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/reports/{{reportTicketId}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "description": "پیام‌های توهین‌آمیز بعد از تذکر دوباره فرستاده شدند. جزئیات را به گزارش اضافه کردم."
+  }
+}
+
+docs {
+  # Edit My Pending Ticket
+
+  - **Method** `PATCH`
+  - **Endpoint** `/api/v1/reports/:id`
+  - **Access** Authenticated user
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
+
+  ## Description
+
+  Edit the reason or description of your own pending ticket, or remove its screenshot. Send at least one change. The target and report type remain fixed. On a conflict or after an admin answers, refresh details before showing the edit form.
+
+  ## Request
+
+  ### Headers
+
+  | Header | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `Authorization` | string | Yes | Bearer access token. |
+  | `Content-Type` | string | Yes | `application/json` or `multipart/form-data` for the screenshot variant. |
+
+  ### Path Parameters
+
+  | Parameter | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `id` | positive int64 | Yes | Report ID from `data.id` or a list item. Set `reportTicketId` in the Local environment. |
+
+  ### Query Parameters
+
+  None.
+
+  ### Body
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `reason` | string | No | `SPAM`, `HARASSMENT`, `INAPPROPRIATE_CONTENT`, `FRAUD`, `PRIVACY_VIOLATION`, `OTHER`. Technical reports keep `OTHER`. |
+  | `description` | string | No | Replacement text, 10 to 500 characters after trimming. |
+  | `remove_screenshot` | boolean | No | Send `true` to remove the current screenshot. Cannot be combined with a replacement file. |
+
+  ### Example Body
+
+  ```json
+  {
+    "description": "پیام‌های توهین‌آمیز بعد از تذکر دوباره فرستاده شدند. جزئیات را به گزارش اضافه کردم."
+  }
+  ```
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "report_type": "USER",
+      "screenshot": null,
+      "can_edit": true,
+      "can_delete": true,
+      "id": 120,
+      "reporter_user_id": 3,
+      "reporter_user": {
+        "id": 3,
+        "name": "علی رضایی"
+      },
+      "reported_user_id": 4,
+      "reported_user": {
+        "id": 4,
+        "name": "رضا موسوی"
+      },
+      "reported_group_id": 10,
+      "reported_group": {
+        "id": 10,
+        "title": "سفر شمال",
+        "status": "CLOSED"
+      },
+      "reason": "HARASSMENT",
+      "description": "پیام‌های توهین‌آمیز بعد از تذکر دوباره فرستاده شدند. جزئیات را به گزارش اضافه کردم.",
+      "status": "PENDING",
+      "created_at": "2026-12-20T09:00:00Z",
+      "updated_at": "2026-12-20T09:00:00Z"
+    }
+  }
+  ```
+
+  ### Response Fields
+
+  | Field | Meaning |
+  | --- | --- |
+  | `id` | Report identifier. |
+  | `report_type` | `USER`, `GROUP`, or `TECHNICAL`. May be null for historical reports whose target was removed before this feature. |
+  | `status` | `PENDING` (waiting for an answer) or `RESOLVED` (answered and closed). |
+  | `reason` | `SPAM`, `HARASSMENT`, `INAPPROPRIATE_CONTENT`, `FRAUD`, `PRIVACY_VIOLATION`, `OTHER`. Technical reports return `OTHER`. |
+  | `description` | Text submitted by the reporter. New or edited descriptions contain 10 to 500 characters after trimming. |
+  | `reporter_user_id`, `reporter_user` | Reporter ID and summary when available. |
+  | `reported_user_id`, `reported_user` | Reported user ID and summary for user reports, when available. |
+  | `reported_group_id`, `reported_group` | Reported group for group reports, or context group for user reports. Summary has `id`, `title`, `status`. |
+  | `reviewed_by_user_id`, `reviewed_by_user` | Reviewer ID and summary, present when available after resolution. |
+  | `response`, `resolved_at` | Final answer and timestamp, omitted while pending. |
+  | `created_at`, `updated_at` | UTC or offset-aware ISO 8601 timestamps. Format dates in the client. |
+  | `can_edit`, `can_delete` | True for the reporter while the report is pending in the user view. Both false in the admin view. |
+  | `screenshot` | Null or object with `mime_type`, `file_size_bytes`, and `download_url`. Fetch the relative URL using the same bearer token. |
+  | `..._user` summaries | Contain `id` and `name`. Contact fields `email` and `phone` are optional and only included in admin views. |
+
+  ## Errors
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 401 | `MISSING_TOKEN` / `TOKEN_EXPIRED` | Access token is missing or expired. |
+  | 403 | `FORBIDDEN_ROLE` | The caller lacks the required role or access to the report. |
+  | 400 | `BAD_REQUEST` | Invalid input, identifier, or pagination. |
+  | 404 | `REPORT_NOT_FOUND` | Report does not exist or is soft deleted. |
+  | 400 | `REPORT_ALREADY_RESOLVED` | The report has already been resolved. Refresh its details. |
+  | 403 | `USER_INACTIVE` | The account submitting or viewing its own reports is inactive. |
+  | 400 | `INVALID_REPORT_STATUS` | Only the documented report statuses are allowed. Creation and edit omit status. |
+  | 409 | `REPORT_ALREADY_PENDING` | A pending report already exists for the same target or matching technical description. |
+  | 400 | `INVALID_REPORT_REASON` | Invalid reason or incompatible with a technical report. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
+  | 500 | `INTERNAL_SERVER_ERROR` | Unexpected application or persistence failure. |
+
+  Error responses use this envelope.
+
+  ```json
+  {
+    "success": false,
+    "code": "FORBIDDEN_ROLE",
+    "error": "you do not have permission to access this resource"
+  }
+  ```
+}

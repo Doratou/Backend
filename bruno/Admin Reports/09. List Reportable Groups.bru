@@ -1,0 +1,117 @@
+meta {
+  name: 09. List Reportable Groups
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseUrl}}/api/v1/reports/targets/groups?page=1&limit=20
+  body: none
+  auth: bearer
+}
+
+params:query {
+  page: 1
+  limit: 20
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+
+docs {
+  # List Reportable Groups
+
+  - **Method** `GET`
+  - **Endpoint** `/api/v1/reports/targets/groups`
+  - **Access** Authenticated user
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
+
+  ## Description
+
+  Use this picker for a group report or to choose the group context for a user report. Includes groups where the reporter is currently a member or has membership history, including settling and archived groups. Soft-deleted groups are excluded.
+
+  ## Request
+
+  ### Headers
+
+  | Header | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `Authorization` | string | Yes | Bearer access token. |
+
+  ### Path Parameters
+
+  None.
+
+  ### Query Parameters
+
+  | Parameter | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `page` | integer | No | Page number, default 1. |
+  | `limit` | integer | No | Page size, default 20, from 1 to 100. |
+
+  ### Body
+
+  None.
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "items": [
+        {
+          "id": 10,
+          "title": "سفر شمال",
+          "status": "CLOSED",
+          "member_count": 6,
+          "cover_attachment_id": null,
+          "cover_url": null,
+          "is_former_member": false
+        }
+      ],
+      "pagination": {
+        "page": 1,
+        "limit": 20,
+        "total": 1
+      }
+    }
+  }
+  ```
+
+  ### Response Fields
+
+  | Field | Meaning |
+  | --- | --- |
+  | `pagination.page`, `pagination.limit`, `pagination.total` | Current page, page size, and total matching records. |
+  | `id`, `title` | Group identifier and display name. |
+  | `status` | `ACTIVE`, `SETTLING`, or `CLOSED`. |
+  | `member_count` | Number of current active members. |
+  | `is_former_member` | Whether the caller is a former member. |
+  | `cover_attachment_id`, `cover_url` | Nullable cover ID and URL. Use a default image when the URL is unavailable. |
+
+  ## Errors
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 401 | `MISSING_TOKEN` / `TOKEN_EXPIRED` | Access token is missing or expired. |
+  | 403 | `FORBIDDEN_ROLE` | The caller lacks the required role or access to the report. |
+  | 400 | `BAD_REQUEST` | Invalid input, identifier, or pagination. |
+  | 403 | `USER_INACTIVE` | The account submitting or viewing its own reports is inactive. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
+  | 500 | `INTERNAL_SERVER_ERROR` | Unexpected application or persistence failure. |
+
+  Error responses use this envelope.
+
+  ```json
+  {
+    "success": false,
+    "code": "FORBIDDEN_ROLE",
+    "error": "you do not have permission to access this resource"
+  }
+  ```
+}

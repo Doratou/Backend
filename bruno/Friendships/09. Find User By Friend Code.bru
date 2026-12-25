@@ -20,12 +20,13 @@ docs {
   **Method:** `GET`
   **Endpoint:** `/api/v1/users/by-friend-code/{friendCode}`
   **Auth:** Bearer access token
+  **Rate Limit:** Proof-of-Work (PoW) + Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
   Finds exactly one ACTIVE, non-deleted user by their complete friend code. Returns only the public preview needed to confirm the recipient before sending a friend request. It does not create a request or friendship. Email, phone, wallet, account role and Telegram identifiers are never included.
 
-  A code contains DR- followed by 12 characters from 23456789ABCDEFGHJKLMNPQRSTUVWXYZ. Lowercase input is accepted and surrounding whitespace is trimmed. Partial codes, names, emails, wildcard searches and numeric database IDs are not supported. Codes stay reserved even while the account is inactive or soft-deleted; those accounts return USER_NOT_FOUND during lookup.
+  New codes contain DR- followed by 5 characters from 23456789ABCDEFGHJKLMNPQRSTUVWXYZ. Existing codes with 12 characters after DR- remain valid. Lowercase input is accepted and surrounding whitespace is trimmed. Partial codes, names, emails, wildcard searches and numeric database IDs are not supported. Codes stay reserved even while the account is inactive or soft-deleted; those accounts return USER_NOT_FOUND during lookup.
 
   Set friendCode manually in the selected environment and save it. After confirming the name and avatar, manually copy data.id into receiver_user_id and run Friendships / Send Friend Request. Already-friends, pending requests, self requests and cooldowns are validated by Send Friend Request; a successful lookup is not a guarantee that a send is allowed. Looking up your own code is allowed, but sending a request to yourself is rejected.
 
@@ -41,7 +42,7 @@ docs {
 
   | Field | Type | Required | Description |
   | --- | --- | --- | --- |
-  | `friendCode` | `string` | Yes | Full friend code, for example `DR-7K9M2X8Q4P6R` |
+  | `friendCode` | `string` | Yes | Full code, for example `DR-7K9M2` or `DR-7K9M2X8Q4P6R` |
 
   No body is required. A missing path segment does not match this route and returns the router's 404.
 
@@ -71,6 +72,7 @@ docs {
   | `data.name` | Current display name. |
   | `data.avatar_attachment_id` | Avatar attachment ID or null; this is not a user or friendship ID. |
   | `data.avatar_url` | Current authorized avatar URL, or null when the avatar is absent, deleted or inaccessible. |
+  | `data.card_number` | Optional (`omitempty`). Target user's 16-digit preferred bank card number, present only when set and permitted by their `card_visibility` (`PUBLIC` for any caller, `PRIVATE` for accepted friends or self, `FULL_PRIVATE` for self only). |
 
   Timestamps are RFC 3339 / ISO 8601 strings and may include Z or a numeric UTC offset. Parse the timestamp before formatting local dates and times.
 
@@ -78,20 +80,23 @@ docs {
 
   | HTTP | code | error | When |
   | --- | --- | --- | --- |
-  | 400 | `FRIEND_CODE_INVALID` | `friend code must start with DR- followed by 12 letters or digits, excluding 0, 1, I and O` | Code format is invalid, including unresolved environment variables sent literally. |
+  | 400 | `FRIEND_CODE_INVALID` | `friend code must start with DR- followed by 5 or 12 letters or digits, excluding 0, 1, I and O` | Code format is invalid, including unresolved environment variables sent literally. |
   | 401 | `MISSING_TOKEN` | `authorization token is missing` | Bearer token is missing or the Authorization scheme is invalid. |
   | 401 | `TOKEN_INVALID` | `authorization token is invalid` | Token is invalid or is a refresh token. |
   | 401 | `TOKEN_EXPIRED` | `authorization token has expired` | Access token has expired. |
   | 401 | `TOKEN_REVOKED` | `authorization token has been revoked` | Access token has been blacklisted. |
   | 403 | `USER_INACTIVE` | `user account is deactivated` | The authenticated caller is INACTIVE. |
   | 404 | `USER_NOT_FOUND` | `user not found` | The caller is missing/deleted, or no ACTIVE, non-deleted account matches the code. |
+  | 422 | `POW_CHALLENGE_INVALID` | `proof of work solution is invalid or the challenge has expired` | Submitted PoW headers are invalid or expired; solve the returned `challenge` and retry. |
+  | 423 | `POW_CHALLENGE_REQUIRED` | `rate limit exceeded, solve the proof of work challenge to continue` | PoW challenge required; solve `challenge` and retry with `X-PoW-*` headers. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | `too many requests, please try again later` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
   | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | Database, avatar lookup or token blacklist access fails. |
 
   ```json
   {
     "success": false,
     "code": "FRIEND_CODE_INVALID",
-    "error": "friend code must start with DR- followed by 12 letters or digits, excluding 0, 1, I and O"
+    "error": "friend code must start with DR- followed by 5 or 12 letters or digits, excluding 0, 1, I and O"
   }
   ```
 }

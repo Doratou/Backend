@@ -11,7 +11,6 @@ patch {
 }
 
 headers {
-  Authorization: Bearer {{accessToken}}
   Content-Type: application/json
 }
 
@@ -27,7 +26,6 @@ body:json {
 
 vars:pre-request {
   groupId: 1
-  accessToken: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjozLCJyb2xlIjoiVVNFUiIsInRva2VuX3R5cGUiOiJhY2Nlc3MiLCJzdWIiOiIzIiwiZXhwIjoxNzkzNjc5ODU5LCJpYXQiOjE3OTM1OTM0NTksImp0aSI6IjhkZTQ0YTVhLWUyZTEtNDI0NC05ZDMwLWFiYmIyM2ZmOWU1OCJ9.adA9WqAmXx_RqDr-bpRICr9XKTCR6vb6b7OBDD2Ko28
 }
 
 settings {
@@ -42,6 +40,7 @@ docs {
   ## Method, Endpoint, and Auth
   
   `PATCH /api/v1/groups/:groupID/cover` — Group owner or site admin; Bearer access token required.
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
   
   ## Description
   
@@ -73,4 +72,13 @@ docs {
   ## Response
   
   Returns the updated group details (`dto.GroupResponse`) with HTTP 200.
+
+  ## Errors
+
+  * `400 Bad Request` — Invalid group ID or attachment ID
+  * `401 Unauthorized` — Missing or invalid token
+  * `403 Forbidden` — Requester is not the group owner or site admin
+  * `404 Not Found` — Group or attachment not found
+  * `409 Conflict` — Group is closed (`GROUP_CLOSED`)
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
 }

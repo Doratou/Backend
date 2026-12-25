@@ -1,0 +1,20 @@
+meta {
+  name: Admin Groups
+  seq: 30
+}
+
+docs {
+  # Admin Groups
+
+  Sign in as an ADMIN and select Local. All requests in this folder use the current access token. Set adminGroupId and the other resource IDs manually; the member ID is different from the user ID.
+
+  The administrator enters a dedicated moderation view using these 32 endpoints. The admin is never added as a member or impersonates the owner. The existing member routes keep their normal access behavior.
+
+  Use List Groups for search, filters, ordering and total counts. Use Get Group Details, List Group Members and Get Group Plan for the group header and capacity. The financial dashboard uses the financial overview and both graphs as well as the expense and settlement lists. Pending and canceled receipts and files are visible to admin, but private poll identities and members' personal checklist completion state are not available.
+
+  Content moderation (poll close/delete, draft draw delete, checklist delete, gallery album/media delete), group info/cover changes and member removal are available while ACTIVE. The existing seven-day settlement and archive rules remain in effect. The group may be archived early at the administrator's discretion. No reopening, owner impersonation, financial writes, voting, draw execution, checklist claiming, wallet spending, Hamyar use, group deletion or ownership transfer is provided through these routes. The owner cannot be kicked.
+
+  The admin financial view has viewer_member_id=0 wherever the regular response includes that field. Personal amounts and counts are zero. Use group-wide receipt counts and graph nodes, not personal cards, for this page.
+
+  Use the returned URLs directly for photos, covers, and receipts. Private gallery URLs and download_path expire. Refresh gallery metadata for a new link or send the admin Bearer token to GET /api/v1/attachments/:id/download using attachment_id. All IDs in examples are illustrative.
+}

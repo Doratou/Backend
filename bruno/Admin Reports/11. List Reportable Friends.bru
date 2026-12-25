@@ -1,0 +1,118 @@
+meta {
+  name: 11. List Reportable Friends
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{baseUrl}}/api/v1/friendships?page=1&limit=20
+  body: none
+  auth: bearer
+}
+
+params:query {
+  page: 1
+  limit: 20
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+
+docs {
+  # List Reportable Friends
+
+  - **Method** `GET`
+  - **Endpoint** `/api/v1/friendships`
+  - **Access** Authenticated user
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
+
+  ## Description
+
+  Reuse the accepted friendships endpoint for the report-from-friends flow. Submit a USER ticket with `items[].user.id` as `reported_user_id`, even when `mutual_group_count` is zero.
+
+  ## Request
+
+  ### Headers
+
+  | Header | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `Authorization` | string | Yes | Bearer access token. |
+
+  ### Path Parameters
+
+  None.
+
+  ### Query Parameters
+
+  | Parameter | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `page` | integer | No | Page number, default 1. |
+  | `limit` | integer | No | Page size, default 20, from 1 to 100. |
+
+  ### Body
+
+  None.
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "items": [
+        {
+          "friendship_id": 501,
+          "user": {
+            "id": 4,
+            "name": "رضا موسوی",
+            "avatar_attachment_id": null,
+            "avatar_url": null
+          },
+          "friends_since": "2026-12-18T10:00:00Z",
+          "mutual_group_count": 0
+        }
+      ],
+      "pagination": {
+        "page": 1,
+        "limit": 20,
+        "total": 1
+      }
+    }
+  }
+  ```
+
+  ### Response Fields
+
+  | Field | Meaning |
+  | --- | --- |
+  | `pagination.page`, `pagination.limit`, `pagination.total` | Current page, page size, and total matching records. |
+  | `friendship_id` | Friendship record ID. |
+  | `user.id` | Account ID to send in the report. |
+  | `user.name`, `user.avatar_attachment_id`, `user.avatar_url` | Display information. The API can also include `user.card_number` according to the existing friendship visibility policy. It is not needed for this flow. |
+  | `friends_since`, `mutual_group_count` | Acceptance timestamp when known and current mutual group count. |
+
+  ## Errors
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 401 | `MISSING_TOKEN` / `TOKEN_EXPIRED` | Access token is missing or expired. |
+  | 403 | `FORBIDDEN_ROLE` | The caller lacks the required role or access to the report. |
+  | 400 | `BAD_REQUEST` | Invalid input, identifier, or pagination. |
+  | 403 | `USER_INACTIVE` | The account submitting or viewing its own reports is inactive. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
+  | 500 | `INTERNAL_SERVER_ERROR` | Unexpected application or persistence failure. |
+
+  Error responses use this envelope.
+
+  ```json
+  {
+    "success": false,
+    "code": "FORBIDDEN_ROLE",
+    "error": "you do not have permission to access this resource"
+  }
+  ```
+}

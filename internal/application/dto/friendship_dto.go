@@ -42,6 +42,7 @@ type FriendshipUserResponse struct {
 	Name               string  `json:"name"`
 	AvatarAttachmentID *int64  `json:"avatar_attachment_id"`
 	AvatarURL          *string `json:"avatar_url"`
+	CardNumber         *string `json:"card_number,omitempty"`
 }
 
 type FriendRequestListItem struct {
@@ -73,6 +74,14 @@ type FriendResponse struct {
 type FriendListResponse struct {
 	Items      []FriendResponse             `json:"items"`
 	Pagination FriendshipPaginationResponse `json:"pagination"`
+}
+
+type MutualGroupResponse struct {
+	ID                int64   `json:"id"`
+	Title             string  `json:"title"`
+	CoverAttachmentID *int64  `json:"cover_attachment_id"`
+	CoverURL          *string `json:"cover_url"`
+	MemberCount       int64   `json:"member_count"`
 }
 
 func ToFriendRequestResponse(friendship *entity.Friendship) FriendRequestResponse {

@@ -1,0 +1,143 @@
+meta {
+  name: 06. Update Group Cover
+  type: http
+  seq: 6
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/admin/groups/{{adminGroupId}}/cover
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "cover_attachment_id": {{adminGroupCoverAttachmentId}}
+  }
+}
+
+docs {
+  # Update Group Cover
+
+  - **Method** `PATCH`
+
+  - **Endpoint** `/api/v1/admin/groups/:groupID/cover`
+
+  - **Auth** Bearer access token with system role `ADMIN`.
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
+
+  ## Description
+
+  Bind the cover uploaded by this admin to the same group. The referenced file must be a GROUP_COVER and must belong to the uploader and compatible group.
+
+  Every path is explicitly authorized for the administrator. The caller retains their own identity and is not added as a group member. Group-scoped resources must belong to the requested group. Reads remain available in ACTIVE, SETTLING and CLOSED; mutations of group content require ACTIVE and an unexpired premium period.
+
+  ## Enum values
+
+  `ACTIVE`, `SETTLING`, `CLOSED` are group lifecycle states.
+
+  ## Request
+
+  ### Headers
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | Authorization | string | Yes | Bearer access token. |
+  | Content-Type | string | Yes | application/json. |
+
+  ### Path parameters
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `groupID` | positive int64 | Yes | Set `adminGroupId` from the corresponding list response. |
+
+  ### Query parameters
+
+  None.
+
+  ### Body
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `cover_attachment_id` | integer | Yes | Positive ID from Upload Group Cover in this folder. |
+
+  ```json
+  {
+    "cover_attachment_id": 201
+  }
+  ```
+
+  ### Example request
+
+  ```http
+  PATCH /api/v1/admin/groups/10/cover
+  Authorization: Bearer <access_token>
+  ```
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "id": 10,
+      "title": "Northern trip",
+      "description": "Friends trip",
+      "created_by_user_id": 130,
+      "cover_attachment_id": 201,
+      "status": "ACTIVE",
+      "is_premium": true,
+      "created_at": "2026-12-13T10:00:00Z",
+      "updated_at": "2026-12-20T10:00:00Z",
+      "member_count": 6
+    }
+  }
+  ```
+
+  ### Response fields
+
+  All identifiers and amounts in this example are illustrative. Dates use RFC 3339 and displayed currency values are integer toman.
+
+  | Field | Meaning |
+  | --- | --- |
+  | `id` | Resource identifier. Use the ID of this resource in its detail or moderation path. |
+  | `title` | Stored title. |
+  | `description` | Optional description or text; null if unset where nullable. |
+  | `created_by_user_id` | Current owner user ID. |
+  | `cover_attachment_id` | Group cover attachment ID, or null (omitted by the existing group mutation response when unset). |
+  | `status` | Current lifecycle/status. Interpret according to the enum values documented above. |
+  | `is_premium` | Whether the group has purchased premium. Remains true in history after expiry. |
+  | `created_at` | Creation timestamp in RFC 3339. |
+  | `updated_at` | Last stored update timestamp in RFC 3339. |
+  | `member_count` | Number of active group members; the moderator is excluded unless independently a member. |
+
+  ## Errors
+
+  Error body uses `success: false`, `code` and `error`. Unauthenticated calls use MISSING_TOKEN.
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 401 | MISSING_TOKEN / TOKEN_EXPIRED | Missing or expired access token. |
+  | 403 | FORBIDDEN_ROLE | Caller has no ADMIN role. |
+  | 400 | BAD_REQUEST | Invalid identifier or request parameters. |
+  | 404 | GROUP_NOT_FOUND | The requested group does not exist. |
+  | 409 | GROUP_INACTIVE / GROUP_CLOSED | The group is frozen or is no longer active. |
+  | 403 | ATTACHMENT_FORBIDDEN | File is not eligible. |
+  | 404 | ATTACHMENT_NOT_FOUND | No such file. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
+  | 500 | INTERNAL_SERVER_ERROR | Unexpected persistence or service failure. |
+
+  ```json
+  {"success": false, "code": "FORBIDDEN_ROLE", "error": "you do not have permission to access this resource"}
+  ```
+}

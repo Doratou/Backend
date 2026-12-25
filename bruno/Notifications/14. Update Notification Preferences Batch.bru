@@ -1,0 +1,66 @@
+meta {
+  name: 14. Update Notification Preferences Batch
+  type: http
+  seq: 14
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/notifications/preferences
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "items": [
+      {
+        "platform": "{{wsPlatform}}",
+        "event": "poll.created",
+        "enabled": false
+      },
+      {
+        "platform": "{{tgPlatform}}",
+        "event": "group.invite_received",
+        "enabled": true
+      }
+    ]
+  }
+}
+
+vars:pre-request {
+  wsPlatform: WEBSOCKET
+  tgPlatform: TELEGRAM
+}
+
+docs {
+  # Update Notification Preferences Batch
+
+  **Method:** `PATCH`
+  **Endpoint:** `/api/v1/notifications/preferences`
+  **Auth:** Required
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
+
+  ## Description
+
+  Atomically validates and upserts multiple `(platform, event, enabled)` overrides in a single request. If any item is invalid, unsupported on its platform, or mandatory, the entire batch fails with `400 Bad Request` without partial writes. Returns the full refreshed preferences catalog.
+
+  Use the **Vars** tab (`wsPlatform`, `tgPlatform`) to configure platforms quickly.
+
+  ## Toggleable Events
+
+  - **`WEBSOCKET` (14):** `friend_request.received`, `friend_request.responded`, `poll.created`, `poll.closed`, `draw.created`, `draw.result`, `checklist.updated`, `admin_report.answered`, `group.member_joined`, `group.member_left`, `group.invite_received`, `group.premium_expiring`, `hamyar.trip_suggestion_ready`, `settlement.dong_reminder`
+  - **`TELEGRAM` (6):** `friend_request.received`, `friend_request.responded`, `poll.created`, `admin_report.answered`, `group.invite_received`, `settlement.dong_reminder`
+
+  ## Response
+
+  **`200 OK`** — Returns the full `NotificationPreferencesResponse` grouped by `platforms`.
+  
+  ## Errors
+  
+  * `401 Unauthorized` — Missing or invalid token
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
+}

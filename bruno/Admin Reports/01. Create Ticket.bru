@@ -1,0 +1,205 @@
+meta {
+  name: 01. Create Ticket
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/v1/reports
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "report_type": "USER",
+    "reported_user_id": {{reportTargetUserId}},
+    "reported_group_id": {{reportGroupId}},
+    "reason": "HARASSMENT",
+    "description": "این عضو چند بار در گفت‌وگوی اکیپ به اعضا توهین کرده و با وجود تذکر به این رفتار ادامه داده است."
+  }
+}
+
+docs {
+  # Create Ticket
+
+  - **Method** `POST`
+  - **Endpoint** `/api/v1/reports`
+  - **Access** Authenticated user
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
+
+  ## Description
+
+  Create a user report, group report, or technical ticket. Initial status is always `PENDING`.
+
+  A user report can be submitted from accepted friendships or shared group membership history. When a group is supplied, both users must belong or have belonged to that exact group. A group report requires current or former membership of the reported group. Archived groups are eligible.
+
+  Only one pending report per reporter and user or group target is allowed. A user report sent from the friends list and one sent from an eligible group share the same duplicate check. Technical tickets are compared by their trimmed, case-insensitive description. Different issues may be submitted at the same time. Resolving or canceling a report frees the pending slot.
+
+  ## Request
+
+  ### Headers
+
+  | Header | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `Authorization` | string | Yes | Bearer access token. |
+  | `Content-Type` | string | Yes | `application/json` or `multipart/form-data` for the screenshot variant. |
+
+  ### Path Parameters
+
+  None.
+
+  ### Query Parameters
+
+  None.
+
+  ### Body
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `report_type` | string | Conditional | `USER`, `GROUP`, or `TECHNICAL`. Explicitly send it for new integrations. For legacy JSON without it, user ID takes precedence over group ID. Required for technical reports. |
+  | `reported_user_id` | positive int64 | For USER | Use the reported account user ID. From the friends list use `items[].user.id` and from the members picker use `items[].user_id`. |
+  | `reported_group_id` | positive int64 | For GROUP | Required for GROUP and optional context for USER. Omit for TECHNICAL. |
+  | `reason` | string | For USER or GROUP | `SPAM`, `HARASSMENT`, `INAPPROPRIATE_CONTENT`, `FRAUD`, `PRIVACY_VIOLATION`, `OTHER`. Omit for TECHNICAL. |
+  | `description` | string | Yes | 10 to 500 characters after trimming leading and trailing whitespace. |
+
+  ### Example Body
+
+  ```json
+  {
+    "report_type": "USER",
+    "reported_user_id": 4,
+    "reported_group_id": 10,
+    "reason": "HARASSMENT",
+    "description": "این عضو چند بار در گفت‌وگوی اکیپ به اعضا توهین کرده و با وجود تذکر به این رفتار ادامه داده است."
+  }
+  ```
+
+  ### Other JSON examples
+
+  Accepted friend without a group context
+
+  ```json
+  {
+    "report_type": "USER",
+    "reported_user_id": 4,
+    "reason": "SPAM",
+    "description": "برایم چند بار پیام تبلیغاتی تکراری فرستاده است."
+  }
+  ```
+
+  Archived group
+
+  ```json
+  {
+    "report_type": "GROUP",
+    "reported_group_id": 10,
+    "reason": "PRIVACY_VIOLATION",
+    "description": "شمارهٔ تماس یکی از اعضا بدون اجازه در اکیپ منتشر شده است."
+  }
+  ```
+
+  Technical issue
+
+  ```json
+  {
+    "report_type": "TECHNICAL",
+    "description": "پس از زدن دکمهٔ ثبت هزینه، صفحه روی حالت بارگذاری می‌ماند."
+  }
+  ```
+
+  For a screenshot, use **Create Ticket with Screenshot**.
+
+  ## Response
+
+  **`201 Created`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "report_type": "USER",
+      "screenshot": null,
+      "can_edit": true,
+      "can_delete": true,
+      "id": 120,
+      "reporter_user_id": 3,
+      "reporter_user": {
+        "id": 3,
+        "name": "علی رضایی"
+      },
+      "reported_user_id": 4,
+      "reported_user": {
+        "id": 4,
+        "name": "رضا موسوی"
+      },
+      "reported_group_id": 10,
+      "reported_group": {
+        "id": 10,
+        "title": "سفر شمال",
+        "status": "CLOSED"
+      },
+      "reason": "HARASSMENT",
+      "description": "این عضو چند بار در گفت‌وگوی اکیپ به اعضا توهین کرده و با وجود تذکر به این رفتار ادامه داده است.",
+      "status": "PENDING",
+      "created_at": "2026-12-20T09:00:00Z",
+      "updated_at": "2026-12-20T09:00:00Z"
+    }
+  }
+  ```
+
+  ### Response Fields
+
+  | Field | Meaning |
+  | --- | --- |
+  | `id` | Report identifier. |
+  | `report_type` | `USER`, `GROUP`, or `TECHNICAL`. May be null for historical reports whose target was removed before this feature. |
+  | `status` | `PENDING` (waiting for an answer) or `RESOLVED` (answered and closed). |
+  | `reason` | `SPAM`, `HARASSMENT`, `INAPPROPRIATE_CONTENT`, `FRAUD`, `PRIVACY_VIOLATION`, `OTHER`. Technical reports return `OTHER`. |
+  | `description` | Text submitted by the reporter. New or edited descriptions contain 10 to 500 characters after trimming. |
+  | `reporter_user_id`, `reporter_user` | Reporter ID and summary when available. |
+  | `reported_user_id`, `reported_user` | Reported user ID and summary for user reports, when available. |
+  | `reported_group_id`, `reported_group` | Reported group for group reports, or context group for user reports. Summary has `id`, `title`, `status`. |
+  | `reviewed_by_user_id`, `reviewed_by_user` | Reviewer ID and summary, present when available after resolution. |
+  | `response`, `resolved_at` | Final answer and timestamp, omitted while pending. |
+  | `created_at`, `updated_at` | UTC or offset-aware ISO 8601 timestamps. Format dates in the client. |
+  | `can_edit`, `can_delete` | True for the reporter while the report is pending in the user view. Both false in the admin view. |
+  | `screenshot` | Null or object with `mime_type`, `file_size_bytes`, and `download_url`. Fetch the relative URL using the same bearer token. |
+  | `..._user` summaries | Contain `id` and `name`. Contact fields `email` and `phone` are optional and only included in admin views. |
+
+  ## Errors
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 401 | `MISSING_TOKEN` / `TOKEN_EXPIRED` | Access token is missing or expired. |
+  | 403 | `FORBIDDEN_ROLE` | The caller lacks the required role or access to the report. |
+  | 400 | `BAD_REQUEST` | Invalid input, identifier, or pagination. |
+  | 403 | `USER_INACTIVE` | The account submitting or viewing its own reports is inactive. |
+  | 400 | `REPORT_TARGET_REQUIRED` / `INVALID_REPORT_TYPE` | Missing or incompatible report type and target IDs. |
+  | 400 | `INVALID_REPORT_REASON` | Invalid moderation reason. Technical reports omit reason or send `OTHER`. |
+  | 400 | `REPORT_SELF_FORBIDDEN` | The target user is the caller. |
+  | 403 | `REPORT_TARGET_FORBIDDEN` | No qualifying accepted friendship or membership history. |
+  | 404 | `USER_NOT_FOUND` / `GROUP_NOT_FOUND` | The target user or group does not exist. |
+  | 400 | `INVALID_REPORT_STATUS` | Only the documented report statuses are allowed. Creation and edit omit status. |
+  | 409 | `REPORT_ALREADY_PENDING` | A pending report already exists for the same target or matching technical description. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
+  | 500 | `INTERNAL_SERVER_ERROR` | Unexpected application or persistence failure. |
+
+  Error responses use this envelope.
+
+  ```json
+  {
+    "success": false,
+    "code": "FORBIDDEN_ROLE",
+    "error": "you do not have permission to access this resource"
+  }
+  ```
+}

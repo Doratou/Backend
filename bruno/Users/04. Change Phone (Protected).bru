@@ -28,6 +28,7 @@ docs {
   **Method:** `PATCH`
   **Endpoint:** `/api/v1/users/me/phone`
   **Auth:** Required
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -53,6 +54,7 @@ docs {
       "phone": "+989120000000",
       "is_email_verified": true,
       "is_phone_verified": true,
+      "card_visibility": "PRIVATE",
       "avatar_attachment_id": null,
       "system_role": "USER",
       "status": "ACTIVE",
@@ -70,4 +72,5 @@ docs {
   * `401 Unauthorized` — Missing or invalid token
   * `403 Forbidden` — Phone not verified via OTP or account deactivated
   * `409 Conflict` — Phone number already registered by another user
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
 }

@@ -10,13 +10,8 @@ get {
   auth: inherit
 }
 
-headers {
-  Authorization: Bearer {{accessToken}}
-}
-
 vars:pre-request {
   groupId: 3
-  accessToken: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjozLCJyb2xlIjoiVVNFUiIsInRva2VuX3R5cGUiOiJhY2Nlc3MiLCJzdWIiOiIzIiwiZXhwIjoxNzkzODE2NjA4LCJpYXQiOjE3OTM3MzAyMDgsImp0aSI6IjAxYmE3OGY1LWQyOWYtNDg0ZC1iZGQyLWRiNGNkZGEyYzhhNiJ9.Mg0ShkJY4y97KU8CSN8eryNaa4ybFzHfZh5n0zTJNoU
 }
 
 settings {
@@ -30,9 +25,11 @@ docs {
 
   `GET /api/v1/groups/:groupID/members` — Active group member or site admin; Bearer access token required.
 
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
+
   ## Description
 
-  Returns active group members and their group roles.
+  Returns active group members, their roles, and avatar information (`avatar_attachment_id` and `avatar_url`).
 
   ## Request
 
@@ -55,8 +52,25 @@ docs {
   {
     "success": true,
     "data": [
-      {"member_id": 11, "user_id": 7, "name": "Owner", "role": "OWNER", "joined_at": "2026-11-04T10:00:00Z"},
-      {"member_id": 12, "user_id": 8, "name": "Member", "role": "MEMBER", "joined_at": "2026-11-04T10:10:00Z"}
+      {
+        "member_id": 11,
+        "user_id": 7,
+        "name": "Owner",
+        "role": "OWNER",
+        "joined_at": "2026-11-04T10:00:00Z",
+        "avatar_attachment_id": 101,
+        "avatar_url": "https://storage.example.com/attachments/profile_image/7/avatar.jpg?token=...",
+        "card_number": "6037997512345670"
+      },
+      {
+        "member_id": 12,
+        "user_id": 8,
+        "name": "Member",
+        "role": "MEMBER",
+        "joined_at": "2026-11-04T10:10:00Z",
+        "avatar_attachment_id": null,
+        "avatar_url": null
+      }
     ]
   }
   ```
@@ -67,4 +81,5 @@ docs {
   - `401 MISSING_TOKEN` — Access token is missing or invalid.
   - `403 GROUP_FORBIDDEN` — Requester is neither an active member nor an admin.
   - `404 GROUP_NOT_FOUND` — Group does not exist or was deleted.
+  - `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
 }

@@ -1,0 +1,195 @@
+meta {
+  name: 01. List Albums
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/v1/groups/{{galleryGroupId}}/gallery/albums
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+params:query {
+  page: {{galleryPage}}
+  limit: {{galleryLimit}}
+  sort: newest
+  ~search:
+}
+
+docs {
+  # List Albums
+
+  - **Method** `GET`
+  - **Endpoint** `/api/v1/groups/:groupID/gallery/albums`
+  - **Auth** Bearer access token
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
+
+  ## Description
+
+  Lists album cards, effective covers, authors and counts. summary covers ALL live group albums/media independently of page/search. pagination.total is the filtered album count. storage.used_bytes covers all committed normal group storage, not only gallery. Active upload reservations can temporarily reduce usable capacity beyond this displayed usage.
+
+  ## Access and lifecycle
+
+  Only current ACTIVE members with an ACTIVE account can read private group files. Any such member can create albums and publish their own files into any album. Only the album creator/current group owner can edit/delete published content or delete the entire album. The uploader has no independent deletion right. The owner has no access after leaving/inactivation. SETTLING/CLOSED groups and premium groups past their deadline are read-only; active members can still view/download.
+
+  Files consume the existing shared group storage. JPEG/PNG/WebP images: **10 MiB = 10,485,760 bytes** per file. MP4 video: **50 MiB = 52,428,800 bytes** per file. Generated image previews and optional video posters also consume storage. Groups use their shared base allowance assigned at creation (default 100 MiB) plus purchased storage; this is not a separate gallery quota.
+
+  Signed URLs expire after 15 minutes by default. Keep IDs and request fresh URLs. Previously issued URLs may stay usable until expiry/physical deletion; membership checks protect new URL issuance. These Bruno requests do not automatically set album/media identifiers; fill the Gallery variables manually.
+
+  ## Enum values
+
+  | Field | Meaning |
+  | --- | --- |
+  | `kind / cover_kind` | IMAGE or VIDEO (uppercase); cover_kind can be null. |
+  | `Group lifecycle` | ACTIVE, SETTLING, CLOSED; is_frozen also accounts for premium expiry. |
+  | `rotation / cover_rotation` | 0, 90, 180, 270 (integers). |
+  | `sort` | newest, oldest (lowercase, list requests only). |
+  | `attachment.type` | GALLERY_IMAGE / GALLERY_VIDEO. Images: image/jpeg, image/png, image/webp. Video: video/mp4. |
+
+  ## Request
+
+  ### Headers
+
+  | Field | Meaning |
+  | --- | --- |
+  | `Authorization` | Required: Bearer <access-token>. |
+  | `Content-Type` | application/json for JSON bodies; no body for GET/DELETE. |
+
+  ### Path parameters
+
+  | Field | Meaning |
+  | --- | --- |
+  | `groupID` | Required positive group ID; set galleryGroupId in Bruno. |
+
+  ### Query parameters
+
+  | Field | Meaning |
+  | --- | --- |
+  | `page` | Optional positive integer; default 1. |
+  | `limit` | Optional 1..100; default 20. |
+  | `search` | Optional title substring after trimming, max 100 Unicode characters; %, _ and backslash are literal. |
+  | `sort` | newest (default) or oldest; deterministic gallery ID order. |
+
+  ### Body
+
+  This endpoint has no request body.
+
+  ## Response
+
+  `200 OK`
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "group_id": 10,
+      "viewer_member_id": 31,
+      "is_frozen": false,
+      "can_create_album": true,
+      "summary": {
+        "album_count": 1,
+        "image_count": 1,
+        "video_count": 0,
+        "media_count": 1
+      },
+      "storage": {
+        "limit_bytes": 104857600,
+        "used_bytes": 302000,
+        "available_bytes": 104555600,
+        "max_image_bytes": 10485760,
+        "max_video_bytes": 52428800
+      },
+      "items": [
+        {
+          "id": 101,
+          "group_id": 10,
+          "title": "سفر شمال",
+          "description": "خاطرات سفر اکیپ",
+          "created_by": {
+            "member_id": 31,
+            "user_id": 131,
+            "name": "سارا محمدی",
+            "avatar_url": null,
+            "is_former_member": false
+          },
+          "media_count": 1,
+          "image_count": 1,
+          "video_count": 0,
+          "cover_media_id": 301,
+          "cover_url": "https://storage.example.com/signed/beach-preview.jpg",
+          "cover_kind": "IMAGE",
+          "cover_rotation": 0,
+          "url_expires_in_seconds": 900,
+          "can_add_media": true,
+          "can_edit": true,
+          "can_delete": true,
+          "is_frozen": false,
+          "created_at": "2026-12-12T09:00:00Z",
+          "updated_at": "2026-12-12T10:00:00Z"
+        }
+      ],
+      "pagination": {
+        "page": 1,
+        "limit": 20,
+        "total": 1
+      }
+    }
+  }
+  ```
+
+  ### Response fields
+
+  | Field | Meaning |
+  | --- | --- |
+  | `group_id / viewer_member_id` | Group and membership of the caller. |
+  | `is_frozen / can_create_album` | Lifecycle-dependent access flags. |
+  | `summary` | Global album_count, image_count, video_count, media_count; deleted files and previews excluded. |
+  | `storage` | limit_bytes, used_bytes, available_bytes=max(0,limit-used), max_image_bytes, max_video_bytes; all in bytes. |
+  | `items` | Array of albums using the schema below. |
+  | `pagination` | page, limit, total filtered albums. Beyond the end: items: []. |
+  | `id / group_id` | Album and group identifiers; not attachment/member IDs. |
+  | `title / description` | Album text; description is an empty string when cleared. |
+  | `created_by` | Creator: member_id, user_id, name, nullable avatar_url, is_former_member. Former authors remain credited but cannot access the gallery. |
+  | `media_count / image_count / video_count` | Counts of live published originals in this album; previews/posters are not counted as separate media. |
+  | `cover_media_id` | Effective gallery media ID, not attachment ID. Null for empty albums. Explicit selection wins; otherwise the earliest live image is preferred, then the earliest video. |
+  | `cover_url` | Signed image preview URL; may be null for empty albums or a video without a supplied poster. |
+  | `cover_kind / cover_rotation` | IMAGE or VIDEO (null when empty), plus clockwise display angle 0/90/180/270. Apply the transform to cover rendering. |
+  | `url_expires_in_seconds` | Validity of generated cover URLs from response generation; currently 900 seconds. |
+  | `can_add_media` | Any active group member may add while writable. Quota can still reject an upload. |
+  | `can_edit / can_delete` | Only the album creator/current group owner, while writable. Uploading to another member's album does not grant these rights. |
+  | `is_frozen` | True in SETTLING/CLOSED or after premium expiry; reads/downloads remain available to active members. |
+  | `created_at / updated_at` | Timezone-aware timestamps. Album updated_at changes on album edits and published media additions, edits, rotations or deletion. |
+
+  ## Errors
+
+  | HTTP | code | When |
+  | --- | --- | --- |
+  | 400 | `BAD_REQUEST` | Invalid/nonpositive path identifier or malformed request parameters. |
+  | 401 | `MISSING_TOKEN / TOKEN_INVALID / TOKEN_EXPIRED / TOKEN_REVOKED / TOKEN_NOT_FOUND` | Existing authentication/session checks failed. |
+  | 403 | `GALLERY_FORBIDDEN` | Caller is not an active group member, including former members. |
+  | 403 | `USER_INACTIVE` | Account is inactive. |
+  | 404 | `GROUP_NOT_FOUND` | Group is missing/deleted. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
+  | 500 | `INTERNAL_SERVER_ERROR` | Unexpected database/internal failure. |
+  | 400 | `BAD_REQUEST` | Invalid pagination, sort/search, or kind supplied to album list. |
+  | 503 | `STORAGE_UNAVAILABLE` | Cannot read/write objects or issue signed URLs. |
+
+  ### Error example
+
+  ```json
+  {
+    "success": false,
+    "code": "GALLERY_FORBIDDEN",
+    "error": "only active group members can access the gallery"
+  }
+  ```
+
+  ## Manual test
+
+  Read as active/nonmember/former member. Check null/empty states and signed URLs. Lists must have accurate filtered totals. Frozen groups remain readable.
+}

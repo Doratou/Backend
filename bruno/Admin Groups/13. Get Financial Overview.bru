@@ -1,0 +1,165 @@
+meta {
+  name: 13. Get Financial Overview
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{baseUrl}}/api/v1/admin/groups/{{adminGroupId}}/reports/overview
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  # Get Financial Overview
+
+  - **Method** `GET`
+
+  - **Endpoint** `/api/v1/admin/groups/:groupID/reports/overview`
+
+  - **Auth** Bearer access token with system role `ADMIN`.
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
+
+  ## Description
+
+  Load total group expenses and group-wide receipt counts for the admin dashboard. Member-specific totals are zero and no payment or expense actions are permitted. Use the simplified graph for each member's balance.
+
+  Every path is explicitly authorized for the administrator. The caller retains their own identity and is not added as a group member. Group-scoped resources must belong to the requested group. Reads remain available in ACTIVE, SETTLING and CLOSED; mutations of group content require ACTIVE and an unexpired premium period.
+
+  ## Enum values
+
+  `ACTIVE`, `SETTLING`, `CLOSED` are group lifecycle states.
+
+  ## Request
+
+  ### Headers
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | Authorization | string | Yes | Bearer access token. |
+
+  ### Path parameters
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `groupID` | positive int64 | Yes | Set `adminGroupId` from the corresponding list response. |
+
+  ### Query parameters
+
+  None.
+
+  ### Body
+
+  No request body.
+
+  ### Example request
+
+  ```http
+  GET /api/v1/admin/groups/10/reports/overview
+  Authorization: Bearer <access_token>
+  ```
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "group_id": 10,
+      "group_status": "ACTIVE",
+      "viewer_member_id": 0,
+      "currency": "TOMAN",
+      "group_expenses_toman": 300000,
+      "my_expense_share_toman": 0,
+      "my_expense_paid_toman": 0,
+      "my_confirmed_sent_toman": 0,
+      "my_confirmed_received_toman": 0,
+      "my_net_paid_toman": 0,
+      "net_amount_toman": 0,
+      "receipt_counts": {
+        "incoming": {
+          "pending": 0,
+          "confirmed": 0,
+          "rejected": 0,
+          "canceled": 0
+        },
+        "outgoing": {
+          "pending": 0,
+          "confirmed": 0,
+          "rejected": 0,
+          "canceled": 0
+        }
+      },
+      "can_create_expenses": false,
+      "can_register_payments": false,
+      "settlement_deadline_at": null,
+      "group_receipt_counts": {
+        "pending": 1,
+        "confirmed": 3,
+        "rejected": 1,
+        "canceled": 0
+      }
+    }
+  }
+  ```
+
+  ### Response fields
+
+  All identifiers and amounts in this example are illustrative. Dates use RFC 3339 and displayed currency values are integer toman.
+
+  | Field | Meaning |
+  | --- | --- |
+  | `group_id` | ID of the requested group. |
+  | `group_status` | Current group status ACTIVE, SETTLING or CLOSED. |
+  | `viewer_member_id` | Always 0 for admin group observation; no membership is assigned. |
+  | `currency` | TOMAN. |
+  | `group_expenses_toman` | Sum of all non-deleted expenses, including premium expenses. |
+  | `my_expense_share_toman` | Always 0 in admin mode. |
+  | `my_expense_paid_toman` | Always 0 in admin mode. |
+  | `my_confirmed_sent_toman` | Always 0 in admin mode. |
+  | `my_confirmed_received_toman` | Always 0 in admin mode. |
+  | `my_net_paid_toman` | Always 0 in admin mode. |
+  | `net_amount_toman` | A graph node balance (negative owes, positive receives); top-level overview is zero for admin mode. |
+  | `receipt_counts` | Personal receipt totals, all zero for an observer. |
+  | `receipt_counts.incoming` | Personal incoming counts; zero in admin context. |
+  | `receipt_counts.incoming.pending` | Count of PENDING receipts. |
+  | `receipt_counts.incoming.confirmed` | Count of SUCCESS receipts. |
+  | `receipt_counts.incoming.rejected` | Count of REJECT receipts. |
+  | `receipt_counts.incoming.canceled` | Count of CANCELED receipts. |
+  | `receipt_counts.outgoing` | Personal outgoing counts; zero in admin context. |
+  | `receipt_counts.outgoing.pending` | Count of PENDING receipts. |
+  | `receipt_counts.outgoing.confirmed` | Count of SUCCESS receipts. |
+  | `receipt_counts.outgoing.rejected` | Count of REJECT receipts. |
+  | `receipt_counts.outgoing.canceled` | Count of CANCELED receipts. |
+  | `can_create_expenses` | Always false in admin mode. |
+  | `can_register_payments` | Always false in admin mode. |
+  | `settlement_deadline_at` | End of settlement window or null. |
+  | `group_receipt_counts` | Group-wide totals by payment status. |
+  | `group_receipt_counts.pending` | Count of PENDING receipts. |
+  | `group_receipt_counts.confirmed` | Count of SUCCESS receipts. |
+  | `group_receipt_counts.rejected` | Count of REJECT receipts. |
+  | `group_receipt_counts.canceled` | Count of CANCELED receipts. |
+
+  ## Errors
+
+  Error body uses `success: false`, `code` and `error`. Unauthenticated calls use MISSING_TOKEN.
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 401 | MISSING_TOKEN / TOKEN_EXPIRED | Missing or expired access token. |
+  | 403 | FORBIDDEN_ROLE | Caller has no ADMIN role. |
+  | 400 | BAD_REQUEST | Invalid identifier or request parameters. |
+  | 404 | GROUP_NOT_FOUND | The requested group does not exist. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
+  | 500 | INTERNAL_SERVER_ERROR | Unexpected persistence or service failure. |
+
+  ```json
+  {"success": false, "code": "FORBIDDEN_ROLE", "error": "you do not have permission to access this resource"}
+  ```
+}

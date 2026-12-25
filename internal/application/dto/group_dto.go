@@ -26,6 +26,14 @@ type CloneGroupRequest struct {
 	Description *string `json:"description" binding:"omitempty,max=5000"`
 }
 
+type ListUserGroupsFilter struct {
+	Status    *string
+	IsPremium *string
+	Role      *string
+	Year      *string
+	SortBy    *string
+}
+
 type ChangeGroupStatusRequest struct {
 	Status enum.GroupStatus `json:"status" binding:"required,oneof=ACTIVE SETTLING CLOSED"`
 }
@@ -47,11 +55,14 @@ type GroupResponse struct {
 }
 
 type GroupMemberResponse struct {
-	MemberID int64     `json:"member_id"`
-	UserID   int64     `json:"user_id"`
-	Name     string    `json:"name"`
-	Role     string    `json:"role"`
-	JoinedAt time.Time `json:"joined_at"`
+	MemberID           int64     `json:"member_id"`
+	UserID             int64     `json:"user_id"`
+	Name               string    `json:"name"`
+	Role               string    `json:"role"`
+	JoinedAt           time.Time `json:"joined_at"`
+	AvatarAttachmentID *int64    `json:"avatar_attachment_id"`
+	AvatarURL          *string   `json:"avatar_url"`
+	CardNumber         *string   `json:"card_number,omitempty"`
 }
 
 type TransferGroupOwnershipRequest struct {

@@ -18,3 +18,7 @@ type GroupMember struct {
 }
 
 func (GroupMember) TableName() string { return "group_members" }
+
+func (m GroupMember) IsActive() bool {
+	return m.Status == enum.GroupMemberStatusActive && m.LeftAt == nil
+}

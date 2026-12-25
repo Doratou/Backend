@@ -1,0 +1,118 @@
+meta {
+  name: 05. Delete Album (Creator or Owner)
+  type: http
+  seq: 5
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/groups/{{galleryGroupId}}/gallery/albums/{{galleryAlbumId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  # Delete Album (Creator or Owner)
+
+  - **Method** `DELETE`
+  - **Endpoint** `/api/v1/groups/:groupID/gallery/albums/:albumID`
+  - **Auth** Bearer access token
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
+
+  ## Description
+
+  Soft-deletes the album, all its live media, originals, previews and supplied posters in one transaction, including files uploaded by others. Physical cleanup retries asynchronously. No restore endpoint; repeating returns GALLERY_ALBUM_NOT_FOUND.
+
+  ## Access and lifecycle
+
+  Only current ACTIVE members with an ACTIVE account can read private group files. Any such member can create albums and publish their own files into any album. Only the album creator/current group owner can edit/delete published content or delete the entire album. The uploader has no independent deletion right. The owner has no access after leaving/inactivation. SETTLING/CLOSED groups and premium groups past their deadline are read-only; active members can still view/download.
+
+  Files consume the existing shared group storage. JPEG/PNG/WebP images: **10 MiB = 10,485,760 bytes** per file. MP4 video: **50 MiB = 52,428,800 bytes** per file. Generated image previews and optional video posters also consume storage. Groups use their shared base allowance assigned at creation (default 100 MiB) plus purchased storage; this is not a separate gallery quota.
+
+  Signed URLs expire after 15 minutes by default. Keep IDs and request fresh URLs. Previously issued URLs may stay usable until expiry/physical deletion; membership checks protect new URL issuance. These Bruno requests do not automatically set album/media identifiers; fill the Gallery variables manually.
+
+  ## Enum values
+
+  | Field | Meaning |
+  | --- | --- |
+  | `kind / cover_kind` | IMAGE or VIDEO (uppercase); cover_kind can be null. |
+  | `Group lifecycle` | ACTIVE, SETTLING, CLOSED; is_frozen also accounts for premium expiry. |
+  | `rotation / cover_rotation` | 0, 90, 180, 270 (integers). |
+  | `sort` | newest, oldest (lowercase, list requests only). |
+  | `attachment.type` | GALLERY_IMAGE / GALLERY_VIDEO. Images: image/jpeg, image/png, image/webp. Video: video/mp4. |
+
+  ## Request
+
+  ### Headers
+
+  | Field | Meaning |
+  | --- | --- |
+  | `Authorization` | Required: Bearer <access-token>. |
+  | `Content-Type` | application/json for JSON bodies; no body for GET/DELETE. |
+
+  ### Path parameters
+
+  | Field | Meaning |
+  | --- | --- |
+  | `groupID` | Required positive group ID; set galleryGroupId in Bruno. |
+  | `albumID` | Required album ID; manually set galleryAlbumId from Create/List Albums. |
+
+  ### Query parameters
+
+  This endpoint has no query parameters.
+
+  ### Body
+
+  This endpoint has no request body.
+
+  ## Response
+
+  `200 OK`
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "message": "album and its media deleted successfully"
+    }
+  }
+  ```
+
+  ### Response fields
+
+  | Field | Meaning |
+  | --- | --- |
+  | `message` | Metadata deletion result; physical cleanup runs after commit. |
+
+  ## Errors
+
+  | HTTP | code | When |
+  | --- | --- | --- |
+  | 400 | `BAD_REQUEST` | Invalid/nonpositive path identifier or malformed request parameters. |
+  | 401 | `MISSING_TOKEN / TOKEN_INVALID / TOKEN_EXPIRED / TOKEN_REVOKED / TOKEN_NOT_FOUND` | Existing authentication/session checks failed. |
+  | 403 | `GALLERY_FORBIDDEN` | Caller is not an active group member, including former members. |
+  | 403 | `USER_INACTIVE` | Account is inactive. |
+  | 404 | `GROUP_NOT_FOUND` | Group is missing/deleted. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
+  | 500 | `INTERNAL_SERVER_ERROR` | Unexpected database/internal failure. |
+  | 404 | `GALLERY_ALBUM_NOT_FOUND` | Album is absent/deleted or belongs to a different group. |
+  | 403 | `GALLERY_EDITOR_REQUIRED` | Caller is neither album creator nor current group owner. |
+  | 409 | `GALLERY_FROZEN` | Group is SETTLING/CLOSED or premium deadline reached. |
+
+  ### Error example
+
+  ```json
+  {
+    "success": false,
+    "code": "GALLERY_EDITOR_REQUIRED",
+    "error": "only the album creator or group owner can modify or delete existing gallery content"
+  }
+  ```
+
+  ## Manual test
+
+  Use disposable content. Try ordinary uploader (403), album creator (200), owner (200 on different existing content). Verify counts/cover/quota after deletion; retry (404). Verify frozen groups reject deletion.
+}

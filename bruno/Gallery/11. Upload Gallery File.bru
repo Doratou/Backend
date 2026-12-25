@@ -1,0 +1,116 @@
+meta {
+  name: 11. Upload Gallery File
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/api/v1/attachments/upload
+  body: multipartForm
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:multipart-form {
+  file: @file()
+  type: {{galleryAttachmentType}}
+  group_id: {{galleryGroupId}}
+  is_public: false
+}
+
+docs {
+  # Upload Gallery File
+
+  - **Method** POST
+  - **Endpoint** /api/v1/attachments/upload
+  - **Auth** Bearer access token
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
+
+  ## Description
+
+  Uploads an original or optional video poster using the existing attachment service. It does NOT publish it to an album. group_id is mandatory. The caller must be an active member with an ACTIVE account; the group must be ACTIVE and not past its premium deadline. is_public is always forced to false for gallery files.
+
+  ## Multipart fields
+
+  | Field | Meaning |
+  | --- | --- |
+  | `file` | Required binary file. Select a local file in Bruno, not a filename string. |
+  | `type` | Required GALLERY_IMAGE / GALLERY_VIDEO; galleryAttachmentType. |
+  | `group_id` | Required positive group ID; galleryGroupId. |
+  | `is_public` | Optional; gallery content is always private. Omit expense_id/settlement_id. |
+
+  ## Limits and access
+
+  Only current ACTIVE members with an ACTIVE account can read private group files. Any such member can create albums and publish their own files into any album. Only the album creator/current group owner can edit/delete published content or delete the entire album. The uploader has no independent deletion right. The owner has no access after leaving/inactivation. SETTLING/CLOSED groups and premium groups past their deadline are read-only; active members can still view/download.
+
+  Files consume the existing shared group storage. JPEG/PNG/WebP images: **10 MiB = 10,485,760 bytes** per file. MP4 video: **50 MiB = 52,428,800 bytes** per file. Generated image previews and optional video posters also consume storage. Groups use their shared base allowance assigned at creation (default 100 MiB) plus purchased storage; this is not a separate gallery quota.
+
+  Signed URLs expire after 15 minutes by default. Keep IDs and request fresh URLs. Previously issued URLs may stay usable until expiry/physical deletion; membership checks protect new URL issuance. These Bruno requests do not automatically set album/media identifiers; fill the Gallery variables manually.
+
+  ## Response
+
+  201 Created with the existing attachment envelope. Manually copy data.id to galleryAttachmentId or items[].attachment_id; this is NOT a gallery media ID. Width/height may be absent until publication when using direct presigned upload. Existing nullable fields are omitted by the attachment DTO.
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "id": 201,
+      "uploaded_by_user_id": 131,
+      "group_id": 10,
+      "type": "GALLERY_IMAGE",
+      "original_filename": "beach.jpg",
+      "object_key": "attachments/gallery_image/131/2026/12/example_beach.jpg",
+      "mime_type": "image/jpeg",
+      "file_size_bytes": 284130,
+      "file_hash": "example-sha256",
+      "width": 1920,
+      "height": 1080,
+      "is_public": false,
+      "access_url": "https://storage.example.com/signed/beach.jpg",
+      "uploaded_at": "2026-12-12T10:00:00Z",
+      "created_at": "2026-12-12T10:00:00Z",
+      "updated_at": "2026-12-12T10:00:00Z"
+    }
+  }
+  ```
+
+  ## Response fields
+
+  | Field | Meaning |
+  | --- | --- |
+  | `id` | Original attachment ID. Required for later album publication/download. |
+  | `uploaded_by_user_id / group_id` | Account and group that own this upload. |
+  | `type` | GALLERY_IMAGE or GALLERY_VIDEO. |
+  | `original_filename / mime_type / file_size_bytes` | Original filename, actual detected MIME and byte count. |
+  | `object_key / file_hash` | Internal storage identifier/content hash; object_key is not a public URL. |
+  | `width / height` | Image dimensions when available; video dimensions are extracted at publication. |
+  | `is_public` | Always false for gallery files. |
+  | `access_url` | Temporary signed original URL, initially usable by uploader. |
+  | `uploaded_at / created_at / updated_at` | Timezone-aware upload and record timestamps. |
+
+  ## Errors
+
+  | HTTP | code | When |
+  | --- | --- | --- |
+  | 400 | `BAD_REQUEST` | Invalid/nonpositive path identifier or malformed request parameters. |
+  | 401 | `MISSING_TOKEN / TOKEN_INVALID / TOKEN_EXPIRED / TOKEN_REVOKED / TOKEN_NOT_FOUND` | Existing authentication/session checks failed. |
+  | 403 | `GALLERY_FORBIDDEN` | Caller is not an active group member, including former members. |
+  | 403 | `USER_INACTIVE` | Account is inactive. |
+  | 404 | `GROUP_NOT_FOUND` | Group is missing/deleted. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
+  | 500 | `INTERNAL_SERVER_ERROR` | Unexpected database/internal failure. |
+  | 400 | `BAD_REQUEST / INVALID_FILE_TYPE` | Missing group/file or invalid fields/type. |
+  | 403 | `GROUP_FORBIDDEN` | Not an active upload-group member. |
+  | 409 | `GROUP_INVALID_STATUS / GROUP_INACTIVE` | Group cannot accept gallery uploads. |
+  | 409 | `GROUP_STORAGE_CAPACITY` | Shared group storage is full. |
+  | 413 | `FILE_TOO_LARGE` | Image above 10 MiB / video above 50 MiB. |
+  | 503 | `STORAGE_UNAVAILABLE` | Cannot read/write objects or issue signed URLs. |
+
+  ## After upload
+
+  Use Add Gallery Media. Upload alone does not publish to an album. Unpublished uploads are accessible only to their active uploader. Abandoned confirmed originals may be removed through the existing attachment deletion endpoint before publication. For a large video you can instead use Attachment / Create Presigned Upload URL, PUT the bytes and Confirm Presigned Upload, then publish the returned ID. Do not set gallery IDs automatically in response scripts.
+}

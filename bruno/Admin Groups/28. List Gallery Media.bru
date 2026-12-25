@@ -1,0 +1,241 @@
+meta {
+  name: 28. List Gallery Media
+  type: http
+  seq: 28
+}
+
+get {
+  url: {{baseUrl}}/api/v1/admin/groups/{{adminGroupId}}/gallery/albums/{{adminGroupAlbumId}}/media
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+params:query {
+  page: 1
+  limit: 20
+  sort: newest
+  ~search: trip
+  ~kind: IMAGE
+}
+
+docs {
+  # List Gallery Media
+
+  - **Method** `GET`
+
+  - **Endpoint** `/api/v1/admin/groups/:groupID/gallery/albums/:albumID/media`
+
+  - **Auth** Bearer access token with system role `ADMIN`.
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
+
+  ## Description
+
+  Inspect a group's gallery with signed originals and previews. In an ACTIVE group, an admin can delete an album or individual media. Creation and editing are reserved for the member routes. SETTLING and CLOSED galleries are read-only. Open the returned absolute URL directly and refresh media metadata when the link expires.
+
+  Every path is explicitly authorized for the administrator. The caller retains their own identity and is not added as a group member. Group-scoped resources must belong to the requested group. Reads remain available in ACTIVE, SETTLING and CLOSED; mutations of group content require ACTIVE and an unexpired premium period.
+
+  ## Enum values
+
+  `ACTIVE`, `SETTLING`, `CLOSED` are group lifecycle states. Media kind IMAGE/VIDEO; sort newest/oldest.
+
+  ## Request
+
+  ### Headers
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | Authorization | string | Yes | Bearer access token. |
+
+  ### Path parameters
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `groupID` | positive int64 | Yes | Set `adminGroupId` from the corresponding list response. |
+  | `albumID` | positive int64 | Yes | Set `adminGroupAlbumId` from the corresponding list response. |
+
+  ### Query parameters
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `page` | integer | No | Page number, default 1, minimum 1. |
+  | `limit` | integer | No | Page size, default 20, from 1 to 100. |
+  | `sort` | string | No | newest or oldest. |
+  | `search` | string | No | Search title/description, up to 100 characters. |
+  | `kind` | string | No | IMAGE or VIDEO. Omit for both. |
+
+  ### Body
+
+  No request body.
+
+  ### Example request
+
+  ```http
+  GET /api/v1/admin/groups/10/gallery/albums/31/media
+  Authorization: Bearer <access_token>
+  ```
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "album": {
+        "id": 101,
+        "group_id": 10,
+        "title": "Northern trip",
+        "description": "Friends at the lake",
+        "created_by": {
+          "member_id": 31,
+          "user_id": 131,
+          "name": "Sara",
+          "avatar_url": null,
+          "is_former_member": false
+        },
+        "media_count": 1,
+        "image_count": 1,
+        "video_count": 0,
+        "cover_media_id": 301,
+        "cover_url": "https://storage.example.com/signed/beach-preview.jpg",
+        "cover_kind": "IMAGE",
+        "cover_rotation": 0,
+        "url_expires_in_seconds": 900,
+        "can_add_media": false,
+        "can_edit": false,
+        "can_delete": true,
+        "is_frozen": false,
+        "created_at": "2026-12-12T09:00:00Z",
+        "updated_at": "2026-12-12T10:00:00Z"
+      },
+      "items": [
+        {
+          "id": 301,
+          "album_id": 101,
+          "attachment_id": 201,
+          "kind": "IMAGE",
+          "title": "Lakeside sunset",
+          "description": "Friends at the lake",
+          "original_filename": "beach.jpg",
+          "mime_type": "image/jpeg",
+          "file_size_bytes": 284130,
+          "width": 1920,
+          "height": 1080,
+          "duration_ms": null,
+          "rotation": 0,
+          "access_url": "https://storage.example.com/signed/beach.jpg",
+          "preview_url": "https://storage.example.com/signed/beach-preview.jpg",
+          "download_path": "https://storage.example.com/signed/beach.jpg",
+          "url_expires_in_seconds": 900,
+          "created_by": {
+            "member_id": 31,
+            "user_id": 131,
+            "name": "Sara",
+            "avatar_url": null,
+            "is_former_member": false
+          },
+          "can_edit": false,
+          "can_delete": true,
+          "created_at": "2026-12-12T10:00:00Z",
+          "updated_at": "2026-12-12T10:00:00Z",
+          "preview_attachment_id": 202
+        }
+      ],
+      "pagination": {
+        "page": 1,
+        "limit": 20,
+        "total": 1
+      }
+    }
+  }
+  ```
+
+  ### Response fields
+
+  All identifiers and amounts in this example are illustrative. Dates use RFC 3339 and displayed currency values are integer toman.
+
+  | Field | Meaning |
+  | --- | --- |
+  | `album` | Album metadata associated with page. |
+  | `album.id` | Resource identifier. Use the ID of this resource in its detail or moderation path. |
+  | `album.group_id` | ID of the requested group. |
+  | `album.title` | Stored title. |
+  | `album.description` | Optional description or text; null if unset where nullable. |
+  | `album.created_by` | Actual creator/uploader profile. |
+  | `album.created_by.member_id` | Group membership ID, distinct from user_id. |
+  | `album.created_by.user_id` | Global user ID. |
+  | `album.created_by.name` | Current display name. |
+  | `album.created_by.avatar_url` | Signed profile image URL, or null. |
+  | `album.created_by.is_former_member` | Whether a historic participant is no longer active in the group. |
+  | `album.media_count` | Number of images and videos. |
+  | `album.image_count` | Number of images. |
+  | `album.video_count` | Number of videos. |
+  | `album.cover_media_id` | Selected or fallback media ID for the cover, or null. |
+  | `album.cover_url` | Signed group cover URL, or null if unavailable. |
+  | `album.cover_kind` | IMAGE, VIDEO or null. |
+  | `album.cover_rotation` | Cover display rotation. |
+  | `album.url_expires_in_seconds` | Signed URL lifetime, usually 900 seconds. |
+  | `album.can_add_media` | Always false in admin mode. |
+  | `album.can_edit` | Whether this viewer may edit this particular resource. |
+  | `album.can_delete` | Whether this viewer may delete this resource now. |
+  | `album.is_frozen` | The group lifecycle prevents ordinary mutations. |
+  | `album.created_at` | Creation timestamp in RFC 3339. |
+  | `album.updated_at` | Last stored update timestamp in RFC 3339. |
+  | `items` | Page of matching resource objects. Empty array when there are no matches. |
+  | `items[].id` | Resource identifier. Use the ID of this resource in its detail or moderation path. |
+  | `items[].album_id` | Containing album ID. |
+  | `items[].attachment_id` | Original storage attachment ID. |
+  | `items[].kind` | IMAGE or VIDEO. |
+  | `items[].title` | Stored title. |
+  | `items[].description` | Optional description or text; null if unset where nullable. |
+  | `items[].original_filename` | Original file name. |
+  | `items[].mime_type` | Detected MIME type. |
+  | `items[].file_size_bytes` | Size in bytes. |
+  | `items[].width` | Image width in pixels, or null/omitted if unknown. |
+  | `items[].height` | Image height in pixels, or null/omitted if unknown. |
+  | `items[].duration_ms` | Video duration in milliseconds, otherwise null. |
+  | `items[].rotation` | Image display rotation (0, 90, 180, 270). |
+  | `items[].access_url` | Signed or public file URL according to resource policy. Fetch fresh URLs when expired. |
+  | `items[].preview_url` | Signed preview URL or null. |
+  | `items[].download_path` | Signed original URL to download directly. For a Bearer-authenticated fallback, call GET /api/v1/attachments/:id/download with the attachment_id. |
+  | `items[].url_expires_in_seconds` | Signed URL lifetime, usually 900 seconds. |
+  | `items[].created_by` | Actual creator/uploader profile. |
+  | `items[].created_by.member_id` | Group membership ID, distinct from user_id. |
+  | `items[].created_by.user_id` | Global user ID. |
+  | `items[].created_by.name` | Current display name. |
+  | `items[].created_by.avatar_url` | Signed profile image URL, or null. |
+  | `items[].created_by.is_former_member` | Whether a historic participant is no longer active in the group. |
+  | `items[].can_edit` | Whether this viewer may edit this particular resource. |
+  | `items[].can_delete` | Whether this viewer may delete this resource now. |
+  | `items[].created_at` | Creation timestamp in RFC 3339. |
+  | `items[].updated_at` | Last stored update timestamp in RFC 3339. |
+  | `items[].preview_attachment_id` | Generated preview attachment ID or null. |
+  | `pagination` | Pagination metadata for the matching filtered set. |
+  | `pagination.page` | Current one-based page number. |
+  | `pagination.limit` | Requested page size. |
+  | `pagination.total` | Total matching rows before paging. |
+
+  ## Errors
+
+  Error body uses `success: false`, `code` and `error`. Unauthenticated calls use MISSING_TOKEN.
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 401 | MISSING_TOKEN / TOKEN_EXPIRED | Missing or expired access token. |
+  | 403 | FORBIDDEN_ROLE | Caller has no ADMIN role. |
+  | 400 | BAD_REQUEST | Invalid identifier or request parameters. |
+  | 404 | GROUP_NOT_FOUND | The requested group does not exist. |
+  | 404 | GALLERY_ALBUM_NOT_FOUND | The album was not found in this group. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
+  | 503 | STORAGE_UNAVAILABLE | Signed file access unavailable. |
+  | 500 | INTERNAL_SERVER_ERROR | Unexpected persistence or service failure. |
+
+  ```json
+  {"success": false, "code": "FORBIDDEN_ROLE", "error": "you do not have permission to access this resource"}
+  ```
+}

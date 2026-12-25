@@ -1,0 +1,93 @@
+meta {
+  name: 07. Cancel My Pending Ticket
+  type: http
+  seq: 7
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/reports/{{reportTicketId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+
+docs {
+  # Cancel My Pending Ticket
+
+  - **Method** `DELETE`
+  - **Endpoint** `/api/v1/reports/:id`
+  - **Access** Authenticated user
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
+
+  ## Description
+
+  Soft-deletes your own pending ticket and releases its duplicate slot. Refresh the list and the waiting count after a successful cancellation.
+
+  ## Request
+
+  ### Headers
+
+  | Header | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `Authorization` | string | Yes | Bearer access token. |
+
+  ### Path Parameters
+
+  | Parameter | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `id` | positive int64 | Yes | Report ID from `data.id` or a list item. Set `reportTicketId` in the Local environment. |
+
+  ### Query Parameters
+
+  None.
+
+  ### Body
+
+  None.
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "message": "report cancelled successfully"
+    }
+  }
+  ```
+
+  ### Response Fields
+
+  | Field | Meaning |
+  | --- | --- |
+  | `message` | Confirmation that the ticket was canceled. |
+
+  ## Errors
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 401 | `MISSING_TOKEN` / `TOKEN_EXPIRED` | Access token is missing or expired. |
+  | 403 | `FORBIDDEN_ROLE` | The caller lacks the required role or access to the report. |
+  | 400 | `BAD_REQUEST` | Invalid input, identifier, or pagination. |
+  | 404 | `REPORT_NOT_FOUND` | Report does not exist or is soft deleted. |
+  | 400 | `REPORT_ALREADY_RESOLVED` | The report has already been resolved. Refresh its details. |
+  | 403 | `USER_INACTIVE` | The account submitting or viewing its own reports is inactive. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
+  | 500 | `INTERNAL_SERVER_ERROR` | Unexpected application or persistence failure. |
+
+  Error responses use this envelope.
+
+  ```json
+  {
+    "success": false,
+    "code": "FORBIDDEN_ROLE",
+    "error": "you do not have permission to access this resource"
+  }
+  ```
+}

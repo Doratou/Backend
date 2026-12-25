@@ -21,7 +21,7 @@ headers {
 docs {
   ## Settlement receipt access
 
-  SETTLEMENT_RECEIPT is always private. Unbound files are uploader-only. Bound PENDING/CANCELED files are visible only to the active sender/recipient; SUCCESS/REJECT files are visible to all active group members. Former/inactive members have no access. This applies to metadata, streams, batch URLs, ZIP and group lists. No owner/admin override. Direct deletion of any bound payment receipt returns 409 SETTLEMENT_RECEIPT_LOCKED; delete its PENDING payment first. No receipt edits are supported.
+  SETTLEMENT_RECEIPT is always private. Unbound files are uploader-only. Bound PENDING/CANCELED files are visible only to the active sender/recipient; SUCCESS/REJECT files are visible to all active group members. Former/inactive members have no access. These are the member permissions. For moderator access to linked receipts, see 05. Download Attachment Stream. Direct deletion of any bound payment receipt returns 409 SETTLEMENT_RECEIPT_LOCKED; delete its PENDING payment first. No receipt edits are supported.
 
   Upload/confirm omit settlement_id and expense_id; link uploaded IDs through Create Settlement. SETTLING groups allow settlement receipt uploads; CLOSED does not. Presigned confirmation validates actual MIME and size, then creates a separate server-controlled object. Never re-confirm an already registered receipt key. See the Settlements folder for the complete workflow and errors.
 
@@ -30,6 +30,7 @@ docs {
   **Method:** `GET`
   **Endpoint:** `/api/v1/attachments/expense/:expense_id`
   **Auth:** Required (Bearer Token: active account and active group membership)
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -87,4 +88,5 @@ docs {
   * `401 Unauthorized` — Missing or invalid token
   * `403 Forbidden` — Requester is not a member of the expense's group
   * `404 Not Found` — Expense not found
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
 }

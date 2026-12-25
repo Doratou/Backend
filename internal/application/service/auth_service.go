@@ -87,22 +87,37 @@ func NewAuthService(
 	}
 }
 
-func (s *authService) issueTokenPair(ctx context.Context, userID int64, role enum.UserRole) (accessToken string, accessClaims *jwt.Claims, refreshToken string, refreshClaims *jwt.Claims, err error) {
-	accessToken, accessClaims, err = s.jwtMaker.CreateToken(userID, role, jwt.TokenTypeAccess, s.cfg.AccessTokenTTL)
+func (s *authService) issueTokenPair(ctx context.Context, user *entity.User) (accessToken string, accessClaims *jwt.Claims, refreshToken string, refreshClaims *jwt.Claims, err error) {
+	accessToken, accessClaims, err = s.jwtMaker.CreateToken(user.ID, user.SystemRole, jwt.TokenTypeAccess, s.cfg.AccessTokenTTL, user.AuthVersion)
 	if err != nil {
 		return "", nil, "", nil, err
 	}
 
-	refreshToken, refreshClaims, err = s.jwtMaker.CreateToken(userID, role, jwt.TokenTypeRefresh, s.cfg.RefreshTokenTTL)
+	refreshToken, refreshClaims, err = s.jwtMaker.CreateToken(user.ID, user.SystemRole, jwt.TokenTypeRefresh, s.cfg.RefreshTokenTTL, user.AuthVersion)
 	if err != nil {
 		return "", nil, "", nil, err
 	}
 
-	userIDStr := strconv.FormatInt(userID, 10)
+	userIDStr := strconv.FormatInt(user.ID, 10)
 	if err := s.tokenRepo.SaveRefreshSession(ctx, userIDStr, refreshClaims.ID, refreshToken, s.cfg.RefreshTokenTTL); err != nil {
 		return "", nil, "", nil, err
 	}
 
+	return accessToken, accessClaims, refreshToken, refreshClaims, nil
+}
+
+func (s *authService) issueLoginTokenPair(ctx context.Context, user *entity.User) (string, *jwt.Claims, string, *jwt.Claims, error) {
+	accessToken, accessClaims, refreshToken, refreshClaims, err := s.issueTokenPair(ctx, user)
+	if err != nil {
+		return "", nil, "", nil, err
+	}
+	if err := s.userRepo.RecordLogin(ctx, user.ID, user.AuthVersion); err != nil {
+		if errors.Is(err, exception.ErrUserInactive) {
+			_, _ = s.tokenRepo.DeleteRefreshSession(ctx, strconv.FormatInt(user.ID, 10), refreshClaims.ID)
+			return "", nil, "", nil, err
+		}
+		log.Printf("[AUTH] failed to record login for user_id %d: %v", user.ID, err)
+	}
 	return accessToken, accessClaims, refreshToken, refreshClaims, nil
 }
 
@@ -189,10 +204,15 @@ func (s *authService) Register(ctx context.Context, req dto.RegisterRequest) (*d
 	}
 
 	name := s.initRandomName(req.Name)
+	registrationMethod := enum.AdminUserRegistrationPhone
+	if emailVerified {
+		registrationMethod = enum.AdminUserRegistrationEmail
+	}
 
 	user := &entity.User{
 		Name:               name,
 		PasswordHash:       &hashedPassword,
+		RegistrationMethod: &registrationMethod,
 		Email:              req.Email,
 		Phone:              req.Phone,
 		IsEmailVerified:    emailVerified,
@@ -225,7 +245,7 @@ func (s *authService) Register(ctx context.Context, req dto.RegisterRequest) (*d
 	})
 
 	// Issue token pair (access token + refresh token)
-	accessToken, accessClaims, refreshToken, refreshClaims, err := s.issueTokenPair(ctx, user.ID, user.SystemRole)
+	accessToken, accessClaims, refreshToken, refreshClaims, err := s.issueTokenPair(ctx, user)
 	if err != nil {
 		return nil, err
 	}
@@ -271,7 +291,7 @@ func (s *authService) Login(ctx context.Context, req dto.LoginRequest) (*dto.Aut
 		return nil, exception.ErrInvalidCredentials
 	}
 
-	accessToken, accessClaims, refreshToken, refreshClaims, err := s.issueTokenPair(ctx, user.ID, user.SystemRole)
+	accessToken, accessClaims, refreshToken, refreshClaims, err := s.issueLoginTokenPair(ctx, user)
 	if err != nil {
 		return nil, err
 	}
@@ -288,7 +308,7 @@ func (s *authService) Login(ctx context.Context, req dto.LoginRequest) (*dto.Aut
 }
 
 func (s *authService) Refresh(ctx context.Context, req dto.RefreshRequest) (*dto.TokenPairResponse, error) {
-	claims, err := s.jwtMaker.VerifyToken(req.RefreshToken)
+	claims, err := s.jwtMaker.VerifyToken(ctx, req.RefreshToken)
 	if err != nil {
 		return nil, exception.Wrap(exception.ErrRefreshTokenInvalid, err)
 	}
@@ -317,8 +337,11 @@ func (s *authService) Refresh(ctx context.Context, req dto.RefreshRequest) (*dto
 	if user.Status != enum.UserStatusActive {
 		return nil, exception.ErrUserInactive
 	}
+	if user.AuthVersion != claims.AuthVersion {
+		return nil, exception.ErrRefreshTokenInvalid
+	}
 
-	accessToken, accessClaims, refreshToken, refreshClaims, err := s.issueTokenPair(ctx, user.ID, user.SystemRole)
+	accessToken, accessClaims, refreshToken, refreshClaims, err := s.issueTokenPair(ctx, user)
 	if err != nil {
 		return nil, err
 	}
@@ -332,7 +355,7 @@ func (s *authService) Refresh(ctx context.Context, req dto.RefreshRequest) (*dto
 }
 
 func (s *authService) Logout(ctx context.Context, accessToken string) error {
-	claims, err := s.jwtMaker.VerifyToken(accessToken)
+	claims, err := s.jwtMaker.VerifyToken(ctx, accessToken)
 	if err != nil {
 		return exception.Wrap(exception.ErrTokenInvalid, err)
 	}
@@ -387,12 +410,11 @@ func (s *authService) LoginWithOTP(ctx context.Context, req dto.LoginWithOTPRequ
 		return nil, exception.ErrUserInactive
 	}
 
-	if isEmail && !user.IsEmailVerified {
-		user.IsEmailVerified = true
-		_ = s.userRepo.UpdateVerifiedStatus(ctx, user.ID, true, user.IsPhoneVerified)
-	} else if !isEmail && !user.IsPhoneVerified {
-		user.IsPhoneVerified = true
-		_ = s.userRepo.UpdateVerifiedStatus(ctx, user.ID, user.IsEmailVerified, true)
+	if (isEmail && !user.IsEmailVerified) || (!isEmail && !user.IsPhoneVerified) {
+		user, err = s.verifyIdentifier(ctx, user.ID, req.Identifier, otpType)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	// Clear verified flag atomically from Redis
@@ -400,7 +422,7 @@ func (s *authService) LoginWithOTP(ctx context.Context, req dto.LoginWithOTPRequ
 		return s.otpService.ClearVerified(trxCtx, req.Identifier, otpType)
 	})
 
-	accessToken, accessClaims, refreshToken, refreshClaims, err := s.issueTokenPair(ctx, user.ID, user.SystemRole)
+	accessToken, accessClaims, refreshToken, refreshClaims, err := s.issueLoginTokenPair(ctx, user)
 	if err != nil {
 		return nil, err
 	}
@@ -533,6 +555,13 @@ func (s *authService) UpdateAvatar(ctx context.Context, userID int64, avatarAtta
 	return &res, nil
 }
 
+func (s *authService) verifyIdentifier(ctx context.Context, userID int64, identifier string, kind enum.OTPType) (*entity.User, error) {
+	if err := s.userRepo.VerifyIdentifier(ctx, userID, identifier, kind); err != nil {
+		return nil, err
+	}
+	return s.userRepo.FindByID(ctx, userID)
+}
+
 func (s *authService) GoogleLoginURL(ctx context.Context) (*dto.OAuthLoginURLResponse, error) {
 	if s.googleProvider == nil {
 		return nil, exception.Wrap(exception.ErrInternal, errors.New("google oauth provider is not configured"))
@@ -627,8 +656,10 @@ func (s *authService) GoogleCallback(ctx context.Context, req dto.GoogleCallback
 		// Ensure is_email_verified is true since Google verified it
 		if !user.IsEmailVerified {
 			log.Printf("Info: updating email verification status for user_id: %d", user.ID)
-			user.IsEmailVerified = true
-			_ = s.userRepo.UpdateVerifiedStatus(ctx, user.ID, true, user.IsPhoneVerified)
+			user, err = s.verifyIdentifier(ctx, user.ID, email, enum.OTPTypeEmail)
+			if err != nil {
+				return nil, err
+			}
 		}
 
 		// Check if OAuth account link already exists for this provider
@@ -654,7 +685,9 @@ func (s *authService) GoogleCallback(ctx context.Context, req dto.GoogleCallback
 		log.Printf("Info: registering new user via google oauth, email: %s", email)
 		name := s.initRandomName(strings.TrimSpace(claims.Name))
 
+		registrationMethod := enum.AdminUserRegistrationEmail
 		user = &entity.User{
+			RegistrationMethod: &registrationMethod,
 			Name:               name,
 			PasswordHash:       nil,
 			Email:              &email,
@@ -688,7 +721,7 @@ func (s *authService) GoogleCallback(ctx context.Context, req dto.GoogleCallback
 	}
 
 	// 6. Issue JWT access and refresh token pair
-	accessToken, accessClaims, refreshToken, refreshClaims, err := s.issueTokenPair(ctx, user.ID, user.SystemRole)
+	accessToken, accessClaims, refreshToken, refreshClaims, err := s.issueLoginTokenPair(ctx, user)
 	if err != nil {
 		log.Printf("Error: failed to issue jwt token pair for user_id %d: %v", user.ID, err)
 		return nil, err

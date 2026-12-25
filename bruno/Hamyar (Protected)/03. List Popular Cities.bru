@@ -29,6 +29,8 @@ docs {
 
   `GET /api/v1/groups/{groupID}/hamyar/cities` — requires a Bearer access token; requester must own the group. `groupID` is the positive integer ID of the group whose owner is making the request.
 
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
+
   Returns the backend's curated list of 28 popular Iranian cities. The list is hard-coded, so it does not change based on the group or request parameters. Each city's WGS84 coordinates can be passed as `lat` and `lng` to the weather forecast endpoint.
 
   ## Successful response
@@ -56,4 +58,5 @@ docs {
   - `401` — access token is missing or invalid.
   - `403` — requester is not the owner of the specified group.
   - `404` — the specified group does not exist.
+  - `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
 }

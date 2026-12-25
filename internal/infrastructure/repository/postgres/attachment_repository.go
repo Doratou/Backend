@@ -9,6 +9,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/exception"
+	"github.com/Doratou/Backend/internal/domain/groupadmin"
 	domain_repo "github.com/Doratou/Backend/internal/domain/repository/DB"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
 	"gorm.io/gorm"
@@ -29,7 +30,7 @@ func (r *attachmentRepository) getDB(ctx context.Context) *gorm.DB {
 func (r *attachmentRepository) Create(ctx context.Context, attachment *entity.Attachment) error {
 	db := r.getDB(ctx)
 	if err := db.Create(attachment).Error; err != nil {
-		return exception.Wrap(exception.ErrInternal, err)
+		return settlementPersistenceError(err)
 	}
 	return nil
 }
@@ -40,7 +41,7 @@ func (r *attachmentRepository) CreateBatch(ctx context.Context, attachments []*e
 	}
 	db := r.getDB(ctx)
 	if err := db.Create(&attachments).Error; err != nil {
-		return exception.Wrap(exception.ErrInternal, err)
+		return settlementPersistenceError(err)
 	}
 	return nil
 }
@@ -109,14 +110,61 @@ const settlementReceiptVisibility = `EXISTS (SELECT 1 FROM users receipt_caller 
 		AND receipt_member.user_id=@receipt_viewer AND receipt_member.status='ACTIVE' AND receipt_member.left_at IS NULL
 		AND (receipt_payment.status IN ('SUCCESS','REJECT') OR receipt_payment.from_member_id=receipt_member.id OR receipt_payment.to_member_id=receipt_member.id)))`
 
+const galleryAttachmentVisibility = `EXISTS (SELECT 1 FROM users gallery_caller WHERE gallery_caller.id=@receipt_viewer AND gallery_caller.status='ACTIVE' AND gallery_caller.deleted_at IS NULL)
+ AND EXISTS (SELECT 1 FROM groups gallery_group JOIN group_members gallery_member ON gallery_member.group_id=gallery_group.id
+ WHERE gallery_group.id=attachments.group_id AND gallery_group.deleted_at IS NULL AND gallery_member.user_id=@receipt_viewer AND gallery_member.status='ACTIVE' AND gallery_member.left_at IS NULL)
+ AND ((attachments.uploaded_by_user_id=@receipt_viewer AND NOT EXISTS (SELECT 1 FROM gallery_media gm WHERE gm.attachment_id=attachments.id OR gm.preview_attachment_id=attachments.id))
+ OR EXISTS (SELECT 1 FROM gallery_media gm JOIN gallery_albums ga ON ga.id=gm.album_id AND ga.deleted_at IS NULL
+ WHERE (gm.attachment_id=attachments.id OR gm.preview_attachment_id=attachments.id) AND gm.deleted_at IS NULL AND ga.group_id=attachments.group_id))`
+
+// All group media grants require an existing group and a current resource association.
+const adminGroupAttachmentCondition = `(
+	(attachments.type = 'GROUP_COVER' AND g.cover_attachment_id = attachments.id)
+	OR (attachments.group_id = g.id AND (
+		(attachments.type = 'EXPENSE_RECEIPT' AND EXISTS (
+			SELECT 1 FROM expenses e WHERE e.id = attachments.expense_id AND e.group_id = g.id AND e.deleted_at IS NULL))
+		OR (attachments.type = 'SETTLEMENT_RECEIPT' AND EXISTS (
+			SELECT 1 FROM settlements s WHERE s.id = attachments.settlement_id AND s.group_id = g.id AND s.deleted_at IS NULL))
+		OR (attachments.type IN ('GALLERY_IMAGE', 'GALLERY_VIDEO') AND EXISTS (
+			SELECT 1 FROM gallery_media gm
+			JOIN gallery_albums ga ON ga.id = gm.album_id AND ga.group_id = g.id AND ga.deleted_at IS NULL
+			WHERE gm.group_id = g.id AND gm.deleted_at IS NULL
+			AND (gm.attachment_id = attachments.id OR gm.preview_attachment_id = attachments.id)))
+	))
+)`
+
+func (r *attachmentRepository) CanAdminDownloadGroupAttachment(ctx context.Context, adminID, attachmentID int64) (bool, error) {
+	var count int64
+	err := r.getDB(ctx).Model(&entity.Attachment{}).Where("attachments.id = ?", attachmentID).
+		Where(`EXISTS (SELECT 1 FROM users u WHERE u.id = ?
+			AND u.system_role = 'ADMIN' AND u.status = 'ACTIVE' AND u.deleted_at IS NULL)`, adminID).
+		Where("EXISTS (SELECT 1 FROM groups g WHERE g.deleted_at IS NULL AND " + adminGroupAttachmentCondition + ")").
+		Count(&count).Error
+	return count > 0, settlementPersistenceError(err)
+}
+
 func (r *attachmentRepository) FindAccessibleByIDs(ctx context.Context, userID int64, ids []int64) ([]*entity.Attachment, error) {
 	attachments := make([]*entity.Attachment, 0)
 	if len(ids) == 0 {
 		return attachments, nil
 	}
-	err := r.getDB(ctx).Where("attachments.id IN ?", ids).Where(`((attachments.type = 'EXPENSE_RECEIPT' AND (`+expenseReceiptVisibility+`))
+	db := r.getDB(ctx).Where("attachments.id IN ?", ids)
+	if groupadmin.IsList(ctx, userID) {
+		err := db.Where("(attachments.type = 'GROUP_COVER' AND EXISTS (SELECT 1 FROM groups g WHERE g.cover_attachment_id=attachments.id AND g.deleted_at IS NULL)) OR (attachments.type='PROFILE_IMAGE' AND (attachments.is_public OR attachments.uploaded_by_user_id = ? OR EXISTS (SELECT 1 FROM groups g JOIN users u ON u.id=g.created_by_user_id AND u.deleted_at IS NULL WHERE g.deleted_at IS NULL AND u.avatar_attachment_id=attachments.id)))", userID).Find(&attachments).Error
+		return attachments, settlementPersistenceError(err)
+	}
+	if groupID := groupadmin.Group(ctx, userID, groupadmin.Read); groupID > 0 {
+		err := db.Where(`(attachments.type = 'PROFILE_IMAGE' AND (attachments.is_public OR attachments.uploaded_by_user_id = ?
+			OR EXISTS (SELECT 1 FROM group_members m JOIN users u ON u.id = m.user_id AND u.deleted_at IS NULL
+				WHERE m.group_id = ? AND u.avatar_attachment_id = attachments.id)))
+			OR EXISTS (SELECT 1 FROM groups g WHERE g.id = ? AND g.deleted_at IS NULL AND `+adminGroupAttachmentCondition+")",
+			userID, groupID, groupID).Find(&attachments).Error
+		return attachments, settlementPersistenceError(err)
+	}
+	err := db.Where(`((attachments.type = 'EXPENSE_RECEIPT' AND (`+expenseReceiptVisibility+`))
 		OR (attachments.type = 'SETTLEMENT_RECEIPT' AND (`+settlementReceiptVisibility+`))
-		OR (attachments.type NOT IN ('EXPENSE_RECEIPT','SETTLEMENT_RECEIPT') AND (attachments.is_public = TRUE OR attachments.uploaded_by_user_id = @receipt_viewer
+		OR (attachments.type IN ('GALLERY_IMAGE','GALLERY_VIDEO') AND (`+galleryAttachmentVisibility+`))
+		OR (attachments.type NOT IN ('EXPENSE_RECEIPT','SETTLEMENT_RECEIPT','GALLERY_IMAGE','GALLERY_VIDEO') AND (attachments.is_public = TRUE OR attachments.uploaded_by_user_id = @receipt_viewer
 		OR EXISTS (SELECT 1 FROM group_members access_member WHERE access_member.group_id = attachments.group_id AND access_member.user_id = @receipt_viewer AND access_member.status = 'ACTIVE' AND access_member.left_at IS NULL))))`, sql.Named("receipt_viewer", userID)).Find(&attachments).Error
 	if err != nil {
 		return nil, exception.Wrap(exception.ErrInternal, err)
@@ -229,9 +277,9 @@ func (r *attachmentRepository) FindByType(ctx context.Context, attachmentType en
 func (r *attachmentRepository) List(ctx context.Context, filter domain_repo.AttachmentFilter, pagination domain_repo.Pagination) ([]*entity.Attachment, int64, error) {
 	db := r.getDB(ctx).Model(&entity.Attachment{})
 	if filter.ReceiptViewerUserID == nil {
-		db = db.Where("attachments.type NOT IN ?", []enum.AttachmentType{enum.AttachmentTypeExpenseReceipt, enum.AttachmentTypeSettlementReceipt})
+		db = db.Where("attachments.type NOT IN ?", []enum.AttachmentType{enum.AttachmentTypeExpenseReceipt, enum.AttachmentTypeSettlementReceipt, enum.AttachmentTypeGalleryImage, enum.AttachmentTypeGalleryVideo})
 	} else {
-		db = db.Where("(attachments.type NOT IN ('EXPENSE_RECEIPT','SETTLEMENT_RECEIPT') OR (attachments.type='EXPENSE_RECEIPT' AND ("+expenseReceiptVisibility+")) OR (attachments.type='SETTLEMENT_RECEIPT' AND ("+settlementReceiptVisibility+")))", sql.Named("receipt_viewer", *filter.ReceiptViewerUserID))
+		db = db.Where("(attachments.type NOT IN ('EXPENSE_RECEIPT','SETTLEMENT_RECEIPT','GALLERY_IMAGE','GALLERY_VIDEO') OR (attachments.type IN ('GALLERY_IMAGE','GALLERY_VIDEO') AND ("+galleryAttachmentVisibility+")) OR (attachments.type='EXPENSE_RECEIPT' AND ("+expenseReceiptVisibility+")) OR (attachments.type='SETTLEMENT_RECEIPT' AND ("+settlementReceiptVisibility+")))", sql.Named("receipt_viewer", *filter.ReceiptViewerUserID))
 	}
 
 	if filter.PreloadRelations {
@@ -304,7 +352,7 @@ func (r *attachmentRepository) DeleteByID(ctx context.Context, id int64) error {
 	db := r.getDB(ctx)
 	res := db.Where("id = ?", id).Delete(&entity.Attachment{})
 	if res.Error != nil {
-		return exception.Wrap(exception.ErrInternal, res.Error)
+		return settlementPersistenceError(res.Error)
 	}
 	if res.RowsAffected == 0 {
 		return exception.ErrAttachmentNotFound
@@ -319,7 +367,7 @@ func (r *attachmentRepository) DeleteByIDs(ctx context.Context, ids []int64) err
 	db := r.getDB(ctx)
 	res := db.Where("id IN (?)", ids).Delete(&entity.Attachment{})
 	if res.Error != nil {
-		return exception.Wrap(exception.ErrInternal, res.Error)
+		return settlementPersistenceError(res.Error)
 	}
 	return nil
 }
@@ -328,7 +376,7 @@ func (r *attachmentRepository) HardDeleteByID(ctx context.Context, id int64) err
 	db := r.getDB(ctx)
 	res := db.Unscoped().Where("id = ?", id).Delete(&entity.Attachment{})
 	if res.Error != nil {
-		return exception.Wrap(exception.ErrInternal, res.Error)
+		return settlementPersistenceError(res.Error)
 	}
 	if res.RowsAffected == 0 {
 		return exception.ErrAttachmentNotFound
@@ -343,7 +391,7 @@ func (r *attachmentRepository) HardDeleteByIDs(ctx context.Context, ids []int64)
 	db := r.getDB(ctx)
 	res := db.Unscoped().Where("id IN (?)", ids).Delete(&entity.Attachment{})
 	if res.Error != nil {
-		return exception.Wrap(exception.ErrInternal, res.Error)
+		return settlementPersistenceError(res.Error)
 	}
 	return nil
 }

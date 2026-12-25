@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -73,7 +75,7 @@ func (r *rustFSRepository) StatObject(ctx context.Context, objectKey string) (*d
 
 // GetPresignedURL generates a temporary presigned GET URL.
 func (r *rustFSRepository) GetPresignedURL(ctx context.Context, objectKey string, expiry time.Duration) (string, error) {
-	presigned, err := r.client.PresignedGetObject(ctx, r.bucket, objectKey, expiry, url.Values{})
+	presigned, err := r.downloadClient.PresignedGetObject(ctx, r.bucket, objectKey, expiry, url.Values{})
 	if err != nil {
 		return "", fmt.Errorf("rustfs: presign GET %q: %w", objectKey, err)
 	}
@@ -81,8 +83,9 @@ func (r *rustFSRepository) GetPresignedURL(ctx context.Context, objectKey string
 }
 
 // GetPresignedUploadURL generates a temporary presigned PUT URL allowing client direct upload.
-func (r *rustFSRepository) GetPresignedUploadURL(ctx context.Context, objectKey string, expiry time.Duration) (string, error) {
-	presigned, err := r.client.PresignedPutObject(ctx, r.bucket, objectKey, expiry)
+func (r *rustFSRepository) GetPresignedUploadURL(ctx context.Context, objectKey string, size int64, expiry time.Duration) (string, error) {
+	headers := http.Header{"Content-Length": {strconv.FormatInt(size, 10)}}
+	presigned, err := r.client.PresignHeader(ctx, http.MethodPut, r.bucket, objectKey, expiry, nil, headers)
 	if err != nil {
 		return "", fmt.Errorf("rustfs: presign PUT %q: %w", objectKey, err)
 	}

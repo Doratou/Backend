@@ -19,21 +19,22 @@ auth:bearer {
 }
 
 docs {
+  # Get User By ID
+
   **Method:** `GET`
   **Endpoint:** `/api/v1/users/:id`
   **Auth:** Required
+  **Rate Limit:** Proof-of-Work (PoW) + Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
-  Retrieves the public preview profile of a user by primary key.
+  Retrieves the public preview profile of an active user by primary key. Includes `card_number` (`omitempty`) only when the target user has set a card number and its `card_visibility` allows the caller to see it (`PUBLIC` for anyone, `PRIVATE` for accepted friends or self, `FULL_PRIVATE` for self only).
 
   ## Request
 
-  ### Path Parameters
-
   | Field | Type | Required | Description |
   | --- | --- | --- | --- |
-  | `id` | `integer` | Yes | Target user ID |
+  | `id` | `integer` | Yes | Target user ID (path parameter) |
 
   ## Response
 
@@ -45,7 +46,8 @@ docs {
       "id": 1,
       "name": "Default User",
       "avatar_attachment_id": null,
-      "avatar_url": null
+      "avatar_url": null,
+      "card_number": "6037997512345670"
     }
   }
   ```
@@ -55,4 +57,7 @@ docs {
   * `400 Bad Request` — Invalid ID parameter
   * `401 Unauthorized` — Missing or invalid token
   * `404 Not Found` — User not found or inactive
+  * `422 Unprocessable Entity` — `POW_CHALLENGE_INVALID`: Submitted PoW solution is invalid or expired (returns a fresh `challenge`)
+  * `423 Locked` — `POW_CHALLENGE_REQUIRED`: PoW challenge required; solve `challenge` and retry with `X-PoW-*` headers
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
 }

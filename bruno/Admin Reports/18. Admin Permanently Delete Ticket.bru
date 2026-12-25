@@ -1,0 +1,91 @@
+meta {
+  name: 18. Admin Permanently Delete Ticket
+  type: http
+  seq: 18
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/admin/reports/{{reportTicketId}}/hard
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+
+docs {
+  # Admin Permanently Delete Ticket
+
+  - **Method** `DELETE`
+  - **Endpoint** `/api/v1/admin/reports/:id/hard`
+  - **Access** System administrator
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
+
+  ## Description
+
+  Permanently remove a ticket and its screenshot using the retained administrative maintenance route. This is irreversible.
+
+  ## Request
+
+  ### Headers
+
+  | Header | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `Authorization` | string | Yes | Bearer access token with system role `ADMIN`. |
+
+  ### Path Parameters
+
+  | Parameter | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `id` | positive int64 | Yes | Report ID from `data.id` or a list item. Set `reportTicketId` in the Local environment. |
+
+  ### Query Parameters
+
+  None.
+
+  ### Body
+
+  None.
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "message": "report permanently deleted"
+    }
+  }
+  ```
+
+  ### Response Fields
+
+  | Field | Meaning |
+  | --- | --- |
+  | `message` | Confirmation of the operation. |
+
+  ## Errors
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 401 | `MISSING_TOKEN` / `TOKEN_EXPIRED` | Access token is missing or expired. |
+  | 403 | `FORBIDDEN_ROLE` | The caller lacks the required role or access to the report. |
+  | 400 | `BAD_REQUEST` | Invalid input, identifier, or pagination. |
+  | 404 | `REPORT_NOT_FOUND` | Report does not exist or is soft deleted. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
+  | 500 | `INTERNAL_SERVER_ERROR` | Unexpected application or persistence failure. |
+
+  Error responses use this envelope.
+
+  ```json
+  {
+    "success": false,
+    "code": "FORBIDDEN_ROLE",
+    "error": "you do not have permission to access this resource"
+  }
+  ```
+}

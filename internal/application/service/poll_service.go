@@ -3,14 +3,19 @@ package service
 import (
 	"context"
 	"errors"
+	"log"
+	"math"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/Doratou/Backend/internal/application/adapter"
 	"github.com/Doratou/Backend/internal/application/dto"
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
+	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
+	"github.com/Doratou/Backend/internal/domain/groupadmin"
 	domain_db "github.com/Doratou/Backend/internal/domain/repository/DB"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
 )
@@ -19,10 +24,12 @@ type pollService struct {
 	pollRepo domain_db.PollRepository
 	userRepo domain_db.UserRepository
 	dbTrx    database.TrxManager
+	eventPub event.Publisher
 }
 
-func NewPollService(pollRepo domain_db.PollRepository, userRepo domain_db.UserRepository, dbTrx database.TrxManager) adapter.PollService {
-	return &pollService{pollRepo: pollRepo, userRepo: userRepo, dbTrx: dbTrx}
+func NewPollService(pollRepo domain_db.PollRepository, userRepo domain_db.UserRepository, dbTrx database.TrxManager, eventPub event.Publisher) adapter.PollService {
+	event.Register(eventPub, event.PollCreated{}, event.PollClosed{})
+	return &pollService{pollRepo: pollRepo, userRepo: userRepo, dbTrx: dbTrx, eventPub: eventPub}
 }
 
 func (s *pollService) Create(ctx context.Context, userID, groupID int64, req dto.CreatePollRequest) (*dto.PollResponse, error) {
@@ -31,17 +38,39 @@ func (s *pollService) Create(ctx context.Context, userID, groupID int64, req dto
 		return nil, err
 	}
 	var response dto.PollResponse
-	err = s.withGroupAccess(ctx, userID, groupID, true, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember) error {
+	var createdEv event.PollCreated
+	err = s.withGroupAccess(ctx, userID, groupID, true, false, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember) error {
 		poll.GroupID = group.ID
 		poll.CreatedByMemberID = member.ID
 		if err := s.pollRepo.CreateWithOptions(trxCtx, poll); err != nil {
 			return err
 		}
 		response = dto.ToPollResponse(poll, domain_db.PollVoteSummary{}, false)
+		var creatorName string
+		if member.User != nil {
+			creatorName = member.User.Name
+		}
+		options := make([]string, len(response.Options))
+		for i, opt := range response.Options {
+			options[i] = opt.Title
+		}
+		createdEv = event.PollCreated{
+			BaseEvent:     event.BaseEvent{At: poll.CreatedAt},
+			PollID:        response.ID,
+			GroupID:       groupID,
+			GroupTitle:    group.Title,
+			CreatorUserID: userID,
+			CreatorName:   creatorName,
+			Question:      response.Question,
+			Options:       options,
+		}
 		return nil
 	})
 	if err != nil {
 		return nil, err
+	}
+	if err := event.Publish(ctx, s.eventPub, createdEv); err != nil {
+		log.Printf("[EVENTBUS WARNING] failed to publish PollCreated for poll %d: %v", response.ID, err)
 	}
 	return &response, nil
 }
@@ -60,7 +89,7 @@ func (s *pollService) List(ctx context.Context, userID, groupID int64, req dto.L
 		status = &parsed
 	}
 	var response dto.PollListResponse
-	err = s.withGroupAccess(ctx, userID, groupID, false, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember) error {
+	err = s.withGroupAccess(ctx, userID, groupID, false, false, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember) error {
 		polls, total, err := s.pollRepo.FindByGroupID(trxCtx, group.ID, status, limit, offset)
 		if err != nil {
 			return err
@@ -94,7 +123,7 @@ func (s *pollService) List(ctx context.Context, userID, groupID int64, req dto.L
 
 func (s *pollService) Get(ctx context.Context, userID, groupID, pollID int64) (*dto.PollResponse, error) {
 	var response *dto.PollResponse
-	err := s.withPollAccess(ctx, userID, groupID, pollID, false, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember, poll *entity.Poll) error {
+	err := s.withPollAccess(ctx, userID, groupID, pollID, false, false, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember, poll *entity.Poll) error {
 		var err error
 		response, err = s.pollResponse(trxCtx, group, member, poll)
 		return err
@@ -120,7 +149,7 @@ func (s *pollService) Vote(ctx context.Context, userID, groupID, pollID int64, r
 		seen[optionID] = struct{}{}
 	}
 	var response dto.PollVoteResponse
-	err := s.withPollAccess(ctx, userID, groupID, pollID, true, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember, poll *entity.Poll) error {
+	err := s.withPollAccess(ctx, userID, groupID, pollID, true, false, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember, poll *entity.Poll) error {
 		if poll.Status != enum.PollStatusActive {
 			return exception.ErrPollClosed
 		}
@@ -141,7 +170,7 @@ func (s *pollService) Vote(ctx context.Context, userID, groupID, pollID int64, r
 }
 
 func (s *pollService) WithdrawVote(ctx context.Context, userID, groupID, pollID int64) error {
-	return s.withPollAccess(ctx, userID, groupID, pollID, true, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember, poll *entity.Poll) error {
+	return s.withPollAccess(ctx, userID, groupID, pollID, true, false, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember, poll *entity.Poll) error {
 		if poll.Status != enum.PollStatusActive {
 			return exception.ErrPollClosed
 		}
@@ -155,7 +184,7 @@ func (s *pollService) ListVoters(ctx context.Context, userID, groupID, pollID in
 		return nil, err
 	}
 	var response dto.PollVoterListResponse
-	err = s.withPollAccess(ctx, userID, groupID, pollID, false, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember, poll *entity.Poll) error {
+	err = s.withPollAccess(ctx, userID, groupID, pollID, false, false, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember, poll *entity.Poll) error {
 		if poll.Visibility != enum.PollVisibilityPublic {
 			return exception.ErrPollPrivate
 		}
@@ -180,8 +209,9 @@ func (s *pollService) ListVoters(ctx context.Context, userID, groupID, pollID in
 
 func (s *pollService) Close(ctx context.Context, userID, groupID, pollID int64) (*dto.PollStatusResponse, error) {
 	var response dto.PollStatusResponse
-	err := s.withPollAccess(ctx, userID, groupID, pollID, true, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember, poll *entity.Poll) error {
-		if poll.CreatedByMemberID != member.ID {
+	var closedEv event.PollClosed
+	err := s.withPollAccess(ctx, userID, groupID, pollID, true, true, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember, poll *entity.Poll) error {
+		if poll.CreatedByMemberID != member.ID && !groupadmin.Allows(trxCtx, userID, groupID, groupadmin.ModeratePoll) {
 			return exception.ErrPollCreatorRequired
 		}
 		if poll.Status != enum.PollStatusActive {
@@ -190,25 +220,75 @@ func (s *pollService) Close(ctx context.Context, userID, groupID, pollID int64) 
 		if err := s.pollRepo.Close(trxCtx, poll, enum.PollStatusActive); err != nil {
 			return err
 		}
+		summaries, err := s.pollRepo.FindVoteSummaries(trxCtx, group.ID, member.ID, []int64{poll.ID})
+		if err != nil {
+			return err
+		}
+		detail := dto.ToPollResponse(poll, summaries[poll.ID], false)
 		response = dto.ToPollStatusResponse(poll)
+
+		totalVotes := int(detail.TotalVotes)
+		results := make([]event.PollOptionTally, 0, len(detail.Options))
+		var maxVotes int64
+		for _, opt := range detail.Options {
+			var pct float64
+			if detail.TotalVotes > 0 {
+				pct = math.Round(float64(opt.VoteCount)*10000/float64(detail.TotalVotes)) / 100
+			}
+			if opt.VoteCount > maxVotes {
+				maxVotes = opt.VoteCount
+			}
+			results = append(results, event.PollOptionTally{
+				OptionID:   opt.ID,
+				Text:       opt.Title,
+				VoteCount:  int(opt.VoteCount),
+				Percentage: pct,
+			})
+		}
+		winners := make([]event.PollOptionTally, 0)
+		if maxVotes > 0 {
+			for _, r := range results {
+				if int64(r.VoteCount) == maxVotes {
+					winners = append(winners, r)
+				}
+			}
+		}
+		closedAt := time.Now().UTC()
+		if response.ClosedAt != nil {
+			closedAt = *response.ClosedAt
+		}
+		closedEv = event.PollClosed{
+			BaseEvent:      event.BaseEvent{At: closedAt},
+			PollID:         poll.ID,
+			GroupID:        groupID,
+			GroupTitle:     group.Title,
+			ClosedByUserID: userID,
+			Question:       detail.Question,
+			TotalVotes:     totalVotes,
+			Results:        results,
+			WinningOptions: winners,
+		}
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
+	if err := event.Publish(ctx, s.eventPub, closedEv); err != nil {
+		log.Printf("[EVENTBUS WARNING] failed to publish PollClosed for poll %d: %v", pollID, err)
+	}
 	return &response, nil
 }
 
 func (s *pollService) Delete(ctx context.Context, userID, groupID, pollID int64) error {
-	return s.withPollAccess(ctx, userID, groupID, pollID, true, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember, poll *entity.Poll) error {
-		if poll.CreatedByMemberID != member.ID {
+	return s.withPollAccess(ctx, userID, groupID, pollID, true, true, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember, poll *entity.Poll) error {
+		if poll.CreatedByMemberID != member.ID && !groupadmin.Allows(trxCtx, userID, groupID, groupadmin.ModeratePoll) {
 			return exception.ErrPollCreatorRequired
 		}
 		return s.pollRepo.DeleteByID(trxCtx, group.ID, poll.ID)
 	})
 }
 
-func (s *pollService) withGroupAccess(ctx context.Context, userID, groupID int64, write bool, fn func(context.Context, *entity.Group, *entity.GroupMember) error) error {
+func (s *pollService) withGroupAccess(ctx context.Context, userID, groupID int64, write, moderate bool, fn func(context.Context, *entity.Group, *entity.GroupMember) error) error {
 	if userID <= 0 || groupID <= 0 {
 		return exception.ErrBadRequest
 	}
@@ -224,6 +304,18 @@ func (s *pollService) withGroupAccess(ctx context.Context, userID, groupID int64
 		if err != nil {
 			return err
 		}
+		if (!write && groupadmin.Allows(trxCtx, userID, groupID, groupadmin.Read)) || (write && moderate && groupadmin.Allows(trxCtx, userID, groupID, groupadmin.ModeratePoll)) {
+			if user.SystemRole != enum.UserRoleAdmin {
+				return exception.ErrForbiddenRole
+			}
+			if write && !group.IsActiveAt(time.Now()) {
+				return exception.ErrPollGroupInactive
+			}
+			return fn(trxCtx, group, &entity.GroupMember{})
+		}
+		if groupadmin.IsScoped(trxCtx) {
+			return exception.ErrForbiddenRole
+		}
 		member, err := s.pollRepo.FindActiveMemberByUserID(trxCtx, groupID, userID)
 		if errors.Is(err, exception.ErrGroupMemberNotFound) {
 			return exception.ErrPollForbidden
@@ -234,18 +326,18 @@ func (s *pollService) withGroupAccess(ctx context.Context, userID, groupID int64
 		if member.Status != enum.GroupMemberStatusActive || member.LeftAt != nil {
 			return exception.ErrPollForbidden
 		}
-		if write && group.Status != enum.GroupStatusActive {
+		if write && !group.IsActiveAt(time.Now()) {
 			return exception.ErrPollGroupInactive
 		}
 		return fn(trxCtx, group, member)
 	})
 }
 
-func (s *pollService) withPollAccess(ctx context.Context, userID, groupID, pollID int64, write bool, fn func(context.Context, *entity.Group, *entity.GroupMember, *entity.Poll) error) error {
+func (s *pollService) withPollAccess(ctx context.Context, userID, groupID, pollID int64, write, moderate bool, fn func(context.Context, *entity.Group, *entity.GroupMember, *entity.Poll) error) error {
 	if pollID <= 0 {
 		return exception.ErrBadRequest
 	}
-	return s.withGroupAccess(ctx, userID, groupID, write, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember) error {
+	return s.withGroupAccess(ctx, userID, groupID, write, moderate, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember) error {
 		poll, err := s.pollRepo.FindByID(trxCtx, group.ID, pollID)
 		if err != nil {
 			return err

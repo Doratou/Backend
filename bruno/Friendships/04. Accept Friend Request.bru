@@ -24,6 +24,7 @@ docs {
   **Method:** `PATCH`
   **Endpoint:** `/api/v1/friendships/requests/:id/accept`
   **Auth:** Required
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
@@ -103,6 +104,7 @@ docs {
   | 404 | `USER_NOT_FOUND` | `user not found` | The authenticated user does not exist or has been soft-deleted. |
   | 404 | `FRIENDSHIP_NOT_FOUND` | `friendship not found` | The relationship ID does not exist or is currently soft-deleted. |
   | 409 | `FRIENDSHIP_INVALID_STATUS` | `friendship status does not allow this operation` | The existing relationship is not PENDING, or its state changes before the write. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | `too many requests, please try again later` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
   | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | Redis blacklist lookup, database access, or a transaction fails. |
 
   **Example: 409 Conflict**

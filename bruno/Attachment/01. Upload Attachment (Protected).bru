@@ -40,7 +40,7 @@ vars:post-response {
 docs {
   ## Settlement receipt access
 
-  SETTLEMENT_RECEIPT is always private. Unbound files are uploader-only. Bound PENDING/CANCELED files are visible only to the active sender/recipient; SUCCESS/REJECT files are visible to all active group members. Former/inactive members have no access. This applies to metadata, streams, batch URLs, ZIP and group lists. No owner/admin override. Direct deletion of any bound payment receipt returns 409 SETTLEMENT_RECEIPT_LOCKED; delete its PENDING payment first. No receipt edits are supported.
+  SETTLEMENT_RECEIPT is always private. Unbound files are uploader-only. Bound PENDING/CANCELED files are visible only to the active sender/recipient; SUCCESS/REJECT files are visible to all active group members. Former/inactive members have no access. These are the member permissions. For moderator access to linked receipts, see 05. Download Attachment Stream. Direct deletion of any bound payment receipt returns 409 SETTLEMENT_RECEIPT_LOCKED; delete its PENDING payment first. No receipt edits are supported.
 
   Upload/confirm omit settlement_id and expense_id; link uploaded IDs through Create Settlement. SETTLING groups allow settlement receipt uploads; CLOSED does not. Presigned confirmation validates actual MIME and size, then creates a separate server-controlled object. Never re-confirm an already registered receipt key. See the Settlements folder for the complete workflow and errors.
 
@@ -49,6 +49,7 @@ docs {
   **Method:** `POST`
   **Endpoint:** `/api/v1/attachments/upload`
   **Auth:** Required (Bearer Token)
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
   
   ## Description
   
@@ -91,7 +92,7 @@ docs {
       "file_size_bytes": 1048576,
       "mime_type": "image/jpeg",
       "sha256_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "is_public": true,
+      "is_public": false,
       "width": 1920,
       "height": 1080,
       "duration_seconds": null,
@@ -108,4 +109,9 @@ docs {
   * `403 Forbidden` — Requester is not a member of the specified group
   * `413 Payload Too Large` — File size exceeds allowed limit for the specified type
   * `415 Unsupported Media Type` — MIME sniffing failed or invalid file format
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
+
+  ## Group gallery rules
+
+  GALLERY_IMAGE uploads accept JPEG/PNG/WebP up to 10 MiB (10,485,760 bytes); GALLERY_VIDEO accepts MP4 up to 50 MiB (52,428,800 bytes). group_id and active membership are required. Gallery files are always private, even if is_public=true is requested. Unpublished uploads are uploader-only. Publish through Gallery / Add Gallery Media; only the album creator/current group owner can modify or delete published content. Use gallery deletion endpoints: direct attachment deletion of bound originals/previews/posters returns 409 GALLERY_USE_MEDIA_ENDPOINT. SETTLING/CLOSED galleries are read-only for members. See 05. Download Attachment Stream for admin access to published files. Generated previews/posters also consume shared group storage; gallery deletion releases quota transactionally and retries physical file removal. See the Gallery folder for the full flow.
 }

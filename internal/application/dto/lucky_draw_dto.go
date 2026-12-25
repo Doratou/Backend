@@ -48,6 +48,7 @@ type LuckyDrawListItem struct {
 	IsFrozen          bool                 `json:"is_frozen"`
 	CanEdit           bool                 `json:"can_edit"`
 	CanRun            bool                 `json:"can_run"`
+	CanDelete         *bool                `json:"can_delete,omitempty"`
 	Result            *LuckyDrawResult     `json:"result"`
 	CompletedAt       *time.Time           `json:"completed_at"`
 	CreatedAt         time.Time            `json:"created_at"`

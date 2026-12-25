@@ -1,0 +1,75 @@
+meta {
+  name: 13. Update Notification Preference
+  type: http
+  seq: 13
+}
+
+put {
+  url: {{baseUrl}}/api/v1/notifications/preferences/:prefPlatform/:prefEvent
+  body: json
+  auth: bearer
+}
+
+params:path {
+  prefPlatform: {{prefPlatform}}
+  prefEvent: {{prefEvent}}
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "enabled": false
+  }
+}
+
+vars:pre-request {
+  prefPlatform: WEBSOCKET
+  prefEvent: poll.created
+}
+
+docs {
+  # Update Notification Preference
+  
+  **Method:** `PUT`
+  **Endpoint:** `/api/v1/notifications/preferences/:platform/:event`
+  **Auth:** Required
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
+  
+  ## Description
+  
+  Creates or updates (upserts) the user's `enabled` setting for a single toggleable `(platform, event)` pair. Rejects mandatory events and platform-unsupported events with `400 Bad Request`.
+  
+  Use the **Vars** tab (`prefPlatform`, `prefEvent`) to change target platform/event.
+  
+  ## Toggleable Events
+  
+  - **`WEBSOCKET` (14):** `friend_request.received`, `friend_request.responded`, `poll.created`, `poll.closed`, `draw.created`, `draw.result`, `checklist.updated`, `admin_report.answered`, `group.member_joined`, `group.member_left`, `group.invite_received`, `group.premium_expiring`, `hamyar.trip_suggestion_ready`, `settlement.dong_reminder`
+  - **`TELEGRAM` (6):** `friend_request.received`, `friend_request.responded`, `poll.created`, `admin_report.answered`, `group.invite_received`, `settlement.dong_reminder`
+  
+  ## Response
+  
+  **`200 OK`**
+  ```json
+  {
+    "success": true,
+    "data": {
+      "id": 2,
+      "platform": "WEBSOCKET",
+      "event": "poll.created",
+      "enabled": false,
+      "toggleable": true,
+      "mandatory": false,
+      "is_default": false,
+      "updated_at": "2026-12-17T16:51:00Z"
+    }
+  }
+  ```
+  
+  ## Errors
+  
+  * `401 Unauthorized` — Missing or invalid token
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
+}

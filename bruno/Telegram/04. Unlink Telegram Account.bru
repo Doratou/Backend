@@ -1,0 +1,51 @@
+meta {
+  name: 04. Unlink Telegram Account
+  type: http
+  seq: 4
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/users/me/telegram
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  # Unlink Telegram Account
+
+  **Method:** `DELETE`
+  **Endpoint:** `/api/v1/users/me/telegram`
+  **Auth:** Required
+  **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
+
+  ## Description
+
+  Clears `telegram_user_id` and `telegram_chat_id` from the authenticated user's account so Telegram notifications stop until re-linked.
+
+  ## Request
+
+  No request body, path parameters, or query parameters required.
+
+  ## Response
+
+  **`200 OK`**
+  ```json
+  {
+    "success": true,
+    "data": {
+      "unlinked": true
+    }
+  }
+  ```
+
+  ## Errors
+
+  * `401 Unauthorized` — Missing or invalid token
+  * `404 Not Found` — User not found
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Rate limit exceeded; wait `Retry-After` seconds before retrying
+  * `500 Internal Server Error` — Failed to unlink Telegram account
+}

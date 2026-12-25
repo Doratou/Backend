@@ -1,0 +1,196 @@
+meta {
+  name: 01. List Groups
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/v1/admin/groups
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+params:query {
+  page: 1
+  limit: 20
+  sort_by: NEWEST
+  ~status: ACTIVE
+  ~is_premium: true
+  ~search: trip
+  ~min_members: 1
+  ~max_members: 5
+  ~year: 1405
+  ~recent_days: 30
+}
+
+docs {
+  # List Groups
+
+  - **Method** `GET`
+
+  - **Endpoint** `/api/v1/admin/groups`
+
+  - **Auth** Bearer access token with system role `ADMIN`.
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
+
+  ## Description
+
+  Returns the admin groups table. Counts reflect all other filters before the selected status tab. Search/filter/sort are applied before pagination, with stable ID tie-breakers. The duration is actual active seconds; divide by 86400 for days. Storage excludes settlement-only storage.
+
+  Every path is explicitly authorized for the administrator. The caller retains their own identity and is not added as a group member. Group-scoped resources must belong to the requested group. Reads remain available in ACTIVE, SETTLING and CLOSED; mutations of group content require ACTIVE and an unexpired premium period.
+
+  ## Enum values
+
+  `ACTIVE`, `SETTLING`, `CLOSED` are group lifecycle states.
+
+  ## Request
+
+  ### Headers
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | Authorization | string | Yes | Bearer access token. |
+
+  ### Path parameters
+
+  None.
+
+  ### Query parameters
+
+  | Field | Type | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `page` | integer | No | Page number, default 1, minimum 1. |
+  | `limit` | integer | No | Page size, default 20, from 1 to 100. |
+  | `sort_by` | string | No | NEWEST, OLDEST, MOST_MEMBERS, MOST_STORAGE, LONGEST_ACTIVE. |
+  | `status` | string | No | ACTIVE, SETTLING, CLOSED. Omit for all. |
+  | `is_premium` | boolean | No | true for premium, false for free. |
+  | `search` | string | No | Case insensitive substring of title/owner name or exact group ID. |
+  | `min_members` | integer | No | Inclusive active-member lower bound. |
+  | `max_members` | integer | No | Inclusive active-member upper bound. Use 6–10 or min_members=11 for the other design filters. |
+  | `year` | integer | No | Jalali 1300–1599, or Gregorian 1900–2200. |
+  | `recent_days` | integer | No | Last 30 days from present. Do not combine with year. |
+
+  ### Body
+
+  No request body.
+
+  ### Example request
+
+  ```http
+  GET /api/v1/admin/groups
+  Authorization: Bearer <access_token>
+  ```
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "items": [
+        {
+          "id": 10,
+          "title": "Northern trip",
+          "description": "Friends trip",
+          "created_by_user_id": 130,
+          "owner_name": "Ali",
+          "owner_avatar_attachment_id": 120,
+          "cover_attachment_id": 201,
+          "status": "ACTIVE",
+          "is_premium": true,
+          "premium_until": "2026-12-23T10:00:00Z",
+          "archived_at": null,
+          "closed_at": null,
+          "created_at": "2026-12-13T10:00:00Z",
+          "updated_at": "2026-12-16T10:00:00Z",
+          "member_count": 6,
+          "storage_used_bytes": 33554432,
+          "active_duration_seconds": 604800,
+          "cover_url": "https://storage.example.com/signed/cover.png",
+          "owner_avatar_url": "https://storage.example.com/signed/avatar.png",
+          "can_edit": true,
+          "can_remove_members": true,
+          "can_moderate_content": true,
+          "can_settle": true,
+          "can_archive": true
+        }
+      ],
+      "counts": {
+        "all": 1,
+        "active": 1,
+        "settling": 0,
+        "closed": 0
+      },
+      "pagination": {
+        "page": 1,
+        "limit": 20,
+        "total": 1
+      }
+    }
+  }
+  ```
+
+  ### Response fields
+
+  All identifiers and amounts in this example are illustrative. Dates use RFC 3339 and displayed currency values are integer toman.
+
+  | Field | Meaning |
+  | --- | --- |
+  | `items` | Page of matching resource objects. Empty array when there are no matches. |
+  | `items[].id` | Resource identifier. Use the ID of this resource in its detail or moderation path. |
+  | `items[].title` | Stored title. |
+  | `items[].description` | Optional description or text; null if unset where nullable. |
+  | `items[].created_by_user_id` | Current owner user ID. |
+  | `items[].owner_name` | Current owner's display name. |
+  | `items[].owner_avatar_attachment_id` | Owner's avatar attachment ID, or null. |
+  | `items[].cover_attachment_id` | Group cover attachment ID, or null (omitted by the existing group mutation response when unset). |
+  | `items[].status` | Current lifecycle/status. Interpret according to the enum values documented above. |
+  | `items[].is_premium` | Whether the group has purchased premium. Remains true in history after expiry. |
+  | `items[].premium_until` | Premium expiry timestamp, or null. |
+  | `items[].archived_at` | Timestamp when the group entered settlement, or null (may be omitted on mutations). |
+  | `items[].closed_at` | Final archive timestamp, or null (may be omitted on mutations). |
+  | `items[].created_at` | Creation timestamp in RFC 3339. |
+  | `items[].updated_at` | Last stored update timestamp in RFC 3339. |
+  | `items[].member_count` | Number of active group members; the moderator is excluded unless independently a member. |
+  | `items[].storage_used_bytes` | Bytes used in ordinary group storage; excludes the separate settlement pool. |
+  | `items[].active_duration_seconds` | Whole seconds from creation to settlement entry or final closure, or current time while open. |
+  | `items[].cover_url` | Signed group cover URL, or null if unavailable. |
+  | `items[].owner_avatar_url` | Signed owner avatar URL, or null if unavailable. |
+  | `items[].can_edit` | Whether this viewer may edit this particular resource. |
+  | `items[].can_remove_members` | True only when the group is writable. |
+  | `items[].can_moderate_content` | True while the group is writable; resource-specific restrictions still apply. |
+  | `items[].can_settle` | Whether the admin can start the settlement stage. |
+  | `items[].can_archive` | Whether the admin can archive the group now. |
+  | `counts` | List group counts or personal receipt counts, depending on endpoint; see example and description. |
+  | `counts.all` | All matching groups, before the status-tab filter. |
+  | `counts.active` | Matching ACTIVE groups. |
+  | `counts.settling` | Matching SETTLING groups. |
+  | `counts.closed` | Matching CLOSED groups. |
+  | `pagination` | Pagination metadata for the matching filtered set. |
+  | `pagination.page` | Current one-based page number. |
+  | `pagination.limit` | Requested page size. |
+  | `pagination.total` | Total matching rows before paging. |
+
+  ## Errors
+
+  Error body uses `success: false`, `code` and `error`. Unauthenticated calls use MISSING_TOKEN.
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 401 | MISSING_TOKEN / TOKEN_EXPIRED | Missing or expired access token. |
+  | 403 | FORBIDDEN_ROLE | Caller has no ADMIN role. |
+  | 400 | BAD_REQUEST | Invalid identifier or request parameters. |
+  | 400 | GROUP_INVALID_YEAR / GROUP_INVALID_STATUS / GROUP_INVALID_IS_PREMIUM | Invalid filter. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
+  | 500 | INTERNAL_SERVER_ERROR | Unexpected persistence or service failure. |
+
+  ```json
+  {"success": false, "code": "FORBIDDEN_ROLE", "error": "you do not have permission to access this resource"}
+  ```
+}

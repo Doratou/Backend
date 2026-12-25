@@ -1,0 +1,88 @@
+meta {
+  name: 06. Unblock User
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/api/v1/admin/users/status/activate/{{adminTargetUserId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  # Unblock User
+
+  - **Method** `POST`
+  - **Endpoint** `/api/v1/admin/users/status/activate/:id`
+  - **Auth** Bearer access token with system role `ADMIN`.
+  - **Rate Limit** Standard Rate Limit (see `Rate Limiter (PoW)`)
+
+  ## Description
+
+  Sets the account back to `ACTIVE` and clears the block timestamp. The user can sign in again and obtain a fresh session.
+
+  ## Request
+
+  | Field | Where | Required | Meaning |
+  | --- | --- | --- | --- |
+  | `Authorization` | Header | Yes | `Bearer <access_token>`. |
+  | `id` | Path | Yes | Positive target user ID from List Users. Set `adminTargetUserId` in Local. |
+
+  This request has no query parameters or body.
+
+  ## Response
+
+  **`200 OK`**
+
+  ```json
+  {
+    "success": true,
+    "data": {
+      "id": 42,
+      "name": "Ali Rezaei",
+      "friend_code": "DR-AB234",
+      "email": "ali@example.com",
+      "phone": "+989121234567",
+      "is_email_verified": true,
+      "is_phone_verified": true,
+      "card_number": "6037997512345670",
+      "card_visibility": "PRIVATE",
+      "avatar_attachment_id": 120,
+      "system_role": "USER",
+      "status": "ACTIVE",
+      "wallet": 125,
+      "telegram_chat_id": 4567,
+      "telegram_user_id": 4567,
+      "created_at": "2026-12-19T07:30:00Z"
+    }
+  }
+  ```
+
+  Refresh the selected user or table after success. The response uses the existing account format. Get User Details returns `blocked_at: null`.
+
+  ## Errors
+
+  | HTTP | Code | When |
+  | --- | --- | --- |
+  | 400 | `BAD_REQUEST` | Invalid ID, query or request body. |
+  | 401 | `MISSING_TOKEN / TOKEN_INVALID / TOKEN_EXPIRED / TOKEN_REVOKED` | Sign in and provide a valid administrator access token. |
+  | 403 | `FORBIDDEN_ROLE` | The caller lacks the ADMIN system role. |
+  | 403 | `USER_INACTIVE` | The caller's account is inactive. |
+  | 404 | `USER_NOT_FOUND` | No account matches the ID. |
+  | 429 | `RATE_LIMIT_EXCEEDED` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
+
+  Example error envelope
+
+  ```json
+  {
+    "success": false,
+    "code": "USER_NOT_FOUND",
+    "error": "user not found"
+  }
+  ```
+}
