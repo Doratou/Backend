@@ -40,6 +40,7 @@ func TestNotificationEvent_IsValid(t *testing.T) {
 		NotificationEventGroupAnnouncement,
 		NotificationEventHamyarTripSuggestionReady,
 		NotificationEventUserAppReviewReminder,
+		NotificationEventBadgeTierUpgraded,
 	}
 	for _, ev := range valid {
 		if !ev.IsValid() {

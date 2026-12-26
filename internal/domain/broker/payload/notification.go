@@ -71,6 +71,9 @@ const (
 
 	// 12. User Retention & App Feedback Events
 	NotificationEventUserAppReviewReminder NotificationEvent = "user.app_review_reminder"
+
+	// 13. Badge & Achievement Events
+	NotificationEventBadgeTierUpgraded NotificationEvent = "badge.tier_upgraded"
 )
 
 func (e NotificationEvent) IsValid() bool {
@@ -94,7 +97,8 @@ func (e NotificationEvent) IsValid() bool {
 		NotificationEventGroupAnnouncement,
 		NotificationEventHamyarTripSuggestionReady,
 		NotificationEventGroupPremiumExpiring,
-		NotificationEventUserAppReviewReminder:
+		NotificationEventUserAppReviewReminder,
+		NotificationEventBadgeTierUpgraded:
 		return true
 	default:
 		return false

@@ -39,3 +39,14 @@ type PollClosed struct {
 }
 
 func (PollClosed) EventType() EventType { return "poll.closed" }
+
+// PollVoted is raised after a member casts or replaces their vote in a poll.
+type PollVoted struct {
+	BaseEvent
+	PollID      int64
+	GroupID     int64
+	VoterUserID int64
+	OptionIDs   []int64
+}
+
+func (PollVoted) EventType() EventType { return "poll.voted" }
