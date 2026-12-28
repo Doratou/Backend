@@ -32,7 +32,7 @@ type settlementService struct {
 }
 
 func NewSettlementService(repo domainDB.SettlementRepository, balances domainDB.FinancialBalanceRepository, users domainDB.UserRepository, trx database.TrxManager, urls adapter.AttachmentURLResolver, plans *GroupPlanService, friends domainDB.FriendshipRepository, eventPub event.Publisher) adapter.SettlementService {
-	event.Register(eventPub, event.SettlementCreated{})
+	event.Register(eventPub, event.SettlementCreated{}, event.SettlementResponded{})
 	return &settlementService{repo: repo, balances: balances, users: users, trx: trx, urls: urls, plans: plans, friends: friends, eventPub: eventPub}
 }
 
@@ -313,6 +313,8 @@ func (s *settlementService) Reject(ctx context.Context, userID, groupID, id int6
 
 func (s *settlementService) respond(ctx context.Context, userID, groupID, id int64, status enum.SettlementStatus) (*dto.SettlementResponse, error) {
 	var res dto.SettlementResponse
+	var respondedEv event.SettlementResponded
+	var closedEv *event.GroupClosed
 	err := s.withPending(ctx, userID, groupID, id, true, func(tx context.Context, group *entity.Group, member *entity.GroupMember, payment *entity.Settlement) error {
 		var legs []finance.Transfer
 		var revision string
@@ -333,8 +335,12 @@ func (s *settlementService) respond(ctx context.Context, userID, groupID, id int
 		if err := s.repo.Respond(tx, groupID, id, status, legs); err != nil {
 			return err
 		}
-		if err := s.plans.closeGroupIfSettled(tx, group); err != nil {
-			return err
+		if s.plans != nil {
+			var closeErr error
+			closedEv, closeErr = s.plans.closeGroupIfSettledWithEvent(tx, group)
+			if closeErr != nil {
+				return closeErr
+			}
 		}
 		stored, err := s.repo.FindByID(tx, groupID, id, false)
 		if err != nil {
@@ -344,21 +350,68 @@ func (s *settlementService) respond(ctx context.Context, userID, groupID, id int
 		if revision != "" {
 			addBalanceWarning(payment, revision, &res)
 		}
+		var fromUserID, toUserID int64
+		if stored.FromMember != nil {
+			fromUserID = stored.FromMember.UserID
+		} else if payment.FromMember != nil {
+			fromUserID = payment.FromMember.UserID
+		}
+		if stored.ToMember != nil {
+			toUserID = stored.ToMember.UserID
+		} else if payment.ToMember != nil {
+			toUserID = payment.ToMember.UserID
+		}
+		occurredAt := time.Now().UTC()
+		if stored.ConfirmedAt != nil {
+			occurredAt = *stored.ConfirmedAt
+		} else if stored.RejectedAt != nil {
+			occurredAt = *stored.RejectedAt
+		}
+		respondedEv = event.SettlementResponded{
+			BaseEvent:    event.BaseEvent{At: occurredAt},
+			SettlementID: stored.ID,
+			GroupID:      stored.GroupID,
+			FromUserID:   fromUserID,
+			ToUserID:     toUserID,
+			Status:       stored.Status,
+			PaidAt:       stored.PaidAt,
+			CreatedAt:    stored.CreatedAt,
+			ConfirmedAt:  stored.ConfirmedAt,
+		}
 		return s.resolveURLs(tx, userID, []*entity.Settlement{stored}, []*dto.SettlementResponse{&res})
 	})
 	if err != nil {
 		return nil, err
 	}
+	if err := event.Publish(ctx, s.eventPub, respondedEv); err != nil {
+		log.Printf("[EVENTBUS WARNING] failed to publish SettlementResponded for settlement %d: %v", respondedEv.SettlementID, err)
+	}
+	if s.plans != nil {
+		s.plans.publishGroupClosed(ctx, closedEv)
+	}
 	return &res, nil
 }
 
 func (s *settlementService) Delete(ctx context.Context, userID, groupID, id int64) error {
-	return s.withPending(ctx, userID, groupID, id, false, func(tx context.Context, group *entity.Group, _ *entity.GroupMember, _ *entity.Settlement) error {
+	var closedEv *event.GroupClosed
+	err := s.withPending(ctx, userID, groupID, id, false, func(tx context.Context, group *entity.Group, _ *entity.GroupMember, _ *entity.Settlement) error {
 		if err := s.repo.DeletePending(tx, groupID, id); err != nil {
 			return err
 		}
-		return s.plans.closeGroupIfSettled(tx, group)
+		if s.plans == nil {
+			return nil
+		}
+		var closeErr error
+		closedEv, closeErr = s.plans.closeGroupIfSettledWithEvent(tx, group)
+		return closeErr
 	})
+	if err != nil {
+		return err
+	}
+	if s.plans != nil {
+		s.plans.publishGroupClosed(ctx, closedEv)
+	}
+	return nil
 }
 
 func (s *settlementService) addBalanceWarnings(ctx context.Context, groupID int64, payments []*entity.Settlement, responses []*dto.SettlementResponse) error {

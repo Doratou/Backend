@@ -390,7 +390,7 @@ func run() error {
 		return errors.New("initialize AI client; see application log")
 	}
 	settlementService := decorator.NewSettlementLoggingDecorator(service.NewSettlementService(settlementRepo, financialReportRepo, userRepo, dbTrxManager, attachmentService, groupPlanService, friendshipRepo, eventBus), appLogger)
-	expenseService := decorator.NewExpenseLoggingDecorator(service.NewExpenseService(expenseRepo, userRepo, dbTrxManager, attachmentService), appLogger)
+	expenseService := decorator.NewExpenseLoggingDecorator(service.NewExpenseService(expenseRepo, userRepo, dbTrxManager, attachmentService, eventBus), appLogger)
 	readTrxManager := database.NewReadSnapshotTrxManager(postgresDB)
 	walletCfg := cfg.Environment.Wallet
 	walletService := decorator.NewWalletLoggingDecorator(service.NewWalletService(walletRepo, userRepo, tokenPriceRepo, pricingRepo, dbTrxManager, readTrxManager, randomInfra.NewCryptoGenerator(), service.WalletServiceConfig{
@@ -403,7 +403,7 @@ func run() error {
 	)
 	financialReportService := service.NewFinancialReportService(financialReportRepo, userRepo, readTrxManager, attachmentService, groupPlanRepo, friendshipRepo, settlementPlanner)
 	checklistService := decorator.NewChecklistLoggingDecorator(service.NewChecklistService(checklistRepo, dbTrxManager, readTrxManager, attachmentService, eventBus), appLogger)
-	galleryService := service.NewGalleryService(galleryRepo, groupPlanRepo, dbTrxManager, readTrxManager, rustfsStorage, attachmentService, mediaInfra.NewGalleryInspector(), cfg.Constant)
+	galleryService := service.NewGalleryService(galleryRepo, groupPlanRepo, dbTrxManager, readTrxManager, rustfsStorage, attachmentService, mediaInfra.NewGalleryInspector(), cfg.Constant, eventBus)
 	friendshipService := service.NewFriendshipService(
 		friendshipRepo,
 		userRepo,

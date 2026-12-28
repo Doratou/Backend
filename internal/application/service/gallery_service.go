@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"math"
 	"strings"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/Doratou/Backend/internal/application/dto"
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
+	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	"github.com/Doratou/Backend/internal/domain/groupadmin"
 	domainlogger "github.com/Doratou/Backend/internal/domain/logger"
@@ -32,12 +34,14 @@ type GalleryService struct {
 	avatars           adapter.AttachmentURLResolver
 	inspector         adapter.GalleryMediaInspector
 	limits            *bootstrap.Constant
+	eventPub          event.Publisher
 }
 
 var _ adapter.GalleryService = (*GalleryService)(nil)
 
-func NewGalleryService(r repo.GalleryRepository, plans repo.GroupPlanRepository, write, read database.TrxManager, files storage.StorageRepository, avatars adapter.AttachmentURLResolver, inspector adapter.GalleryMediaInspector, limits *bootstrap.Constant) *GalleryService {
-	return &GalleryService{repo: r, plans: plans, writeTrx: write, readTrx: read, files: files, avatars: avatars, inspector: inspector, limits: limits}
+func NewGalleryService(r repo.GalleryRepository, plans repo.GroupPlanRepository, write, read database.TrxManager, files storage.StorageRepository, avatars adapter.AttachmentURLResolver, inspector adapter.GalleryMediaInspector, limits *bootstrap.Constant, eventPub event.Publisher) *GalleryService {
+	event.Register(eventPub, event.GalleryMediaAdded{})
+	return &GalleryService{repo: r, plans: plans, writeTrx: write, readTrx: read, files: files, avatars: avatars, inspector: inspector, limits: limits, eventPub: eventPub}
 }
 
 func galleryText(s string, required bool, maxLength int) (string, error) {
@@ -203,14 +207,17 @@ func (s *GalleryService) CreateAlbum(ctx context.Context, userID, groupID int64,
 		return nil, exception.ErrBadRequest
 	}
 	var out *dto.GalleryAlbumResponse
+	var addedMedia []entity.GalleryMedia
 	err = s.change(ctx, userID, groupID, 0, func(tx context.Context, g *entity.Group, m *entity.GroupMember, uploaded *[]string) error {
 		a := &entity.GalleryAlbum{GroupID: groupID, CreatedByMemberID: m.ID, CreatedByMember: m, Title: title, Description: desc}
 		if err := s.repo.CreateAlbum(tx, a); err != nil {
 			return err
 		}
 		if len(q.Items) > 0 {
-			if _, err := s.add(tx, g, m, a, q.Items, uploaded); err != nil {
-				return err
+			var e error
+			addedMedia, e = s.add(tx, g, m, a, q.Items, uploaded)
+			if e != nil {
+				return e
 			}
 		}
 		var e error
@@ -219,6 +226,11 @@ func (s *GalleryService) CreateAlbum(ctx context.Context, userID, groupID int64,
 	})
 	if err == nil {
 		logGalleryChange(ctx, "gallery.album_created", userID, groupID, out.ID, domainlogger.Int("media_count", len(q.Items)))
+		if len(addedMedia) > 0 {
+			if pubErr := event.Publish(ctx, s.eventPub, toGalleryMediaAddedEvent(groupID, out.ID, userID, addedMedia)); pubErr != nil {
+				log.Printf("[EVENTBUS WARNING] failed to publish GalleryMediaAdded for album %d: %v", out.ID, pubErr)
+			}
+		}
 	}
 	return out, err
 }
@@ -342,22 +354,49 @@ func (s *GalleryService) AddMedia(ctx context.Context, userID, groupID, albumID 
 		return nil, exception.ErrBadRequest
 	}
 	var out *dto.GalleryMediaListResponse
+	var addedMedia []entity.GalleryMedia
 	err := s.change(ctx, userID, groupID, 0, func(tx context.Context, g *entity.Group, m *entity.GroupMember, uploaded *[]string) error {
 		a, e := s.repo.FindAlbum(tx, groupID, albumID, true)
 		if e != nil {
 			return e
 		}
-		items, e := s.add(tx, g, m, a, q.Items, uploaded)
+		addedMedia, e = s.add(tx, g, m, a, q.Items, uploaded)
 		if e != nil {
 			return e
 		}
-		out, e = s.mediaListResponse(tx, g, m, a, items)
+		out, e = s.mediaListResponse(tx, g, m, a, addedMedia)
 		return e
 	})
 	if err == nil {
 		logGalleryChange(ctx, "gallery.media_added", userID, groupID, albumID, domainlogger.Int("media_count", len(out.Items)))
+		if len(addedMedia) > 0 {
+			if pubErr := event.Publish(ctx, s.eventPub, toGalleryMediaAddedEvent(groupID, albumID, userID, addedMedia)); pubErr != nil {
+				log.Printf("[EVENTBUS WARNING] failed to publish GalleryMediaAdded for album %d: %v", albumID, pubErr)
+			}
+		}
 	}
 	return out, err
+}
+
+func toGalleryMediaAddedEvent(groupID, albumID, uploaderUserID int64, items []entity.GalleryMedia) event.GalleryMediaAdded {
+	snapshots := make([]event.GalleryMediaItemSnapshot, 0, len(items))
+	for _, item := range items {
+		kind := enum.GalleryMediaImage
+		if (item.Attachment != nil && item.Attachment.Type == enum.AttachmentTypeGalleryVideo) || item.DurationMS != nil {
+			kind = enum.GalleryMediaVideo
+		}
+		snapshots = append(snapshots, event.GalleryMediaItemSnapshot{
+			MediaID: item.ID,
+			Kind:    kind,
+		})
+	}
+	return event.GalleryMediaAdded{
+		BaseEvent:      event.BaseEvent{At: time.Now().UTC()},
+		GroupID:        groupID,
+		AlbumID:        albumID,
+		UploaderUserID: uploaderUserID,
+		Items:          snapshots,
+	}
 }
 
 func (s *GalleryService) add(ctx context.Context, g *entity.Group, member *entity.GroupMember, a *entity.GalleryAlbum, inputs []dto.GalleryMediaInput, uploaded *[]string) ([]entity.GalleryMedia, error) {

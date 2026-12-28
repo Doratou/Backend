@@ -56,6 +56,19 @@ func (m *mockPollRepo) FindVoteSummaries(_ context.Context, _, _ int64, _ []int6
 	return m.summaries, nil
 }
 
+func (m *mockPollRepo) ReplaceVotes(_ context.Context, pollID, memberID int64, optionIDs []int64) ([]*entity.PollVote, error) {
+	votes := make([]*entity.PollVote, 0, len(optionIDs))
+	for i, optionID := range optionIDs {
+		votes = append(votes, &entity.PollVote{
+			BaseEntity: entity.BaseEntity{ID: int64(300 + i)},
+			PollID:     pollID,
+			MemberID:   memberID,
+			OptionID:   optionID,
+		})
+	}
+	return votes, nil
+}
+
 func TestPollService_PublishesCreatedAndClosedPostCommit(t *testing.T) {
 	ctx := context.Background()
 	user := &entity.User{BaseEntity: entity.BaseEntity{ID: 1}, Name: "Nima", Status: enum.UserStatusActive}
@@ -70,6 +83,7 @@ func TestPollService_PublishesCreatedAndClosedPostCommit(t *testing.T) {
 	var captured []capturedPubEvent
 	svc := NewPollService(repo, users, trx, bus)
 	subscribeCaptured[event.PollCreated](t, bus, trx, &captured)
+	subscribeCaptured[event.PollVoted](t, bus, trx, &captured)
 	subscribeCaptured[event.PollClosed](t, bus, trx, &captured)
 	if err := bus.Validate(); err != nil {
 		t.Fatalf("validate failed: %v", err)
@@ -108,14 +122,26 @@ func TestPollService_PublishesCreatedAndClosedPostCommit(t *testing.T) {
 			TotalVoters:  4,
 		},
 	}
+	if _, err := svc.Vote(ctx, 1, 9, 201, dto.VotePollRequest{OptionIDs: []int64{10}}); err != nil {
+		t.Fatalf("unexpected Vote error: %v", err)
+	}
+	if len(captured) != 2 {
+		t.Fatalf("expected 2 events after Vote, got %d", len(captured))
+	}
+	assertPostCommitEvent(t, captured[1])
+	pVoted := captured[1].ev.(event.PollVoted)
+	if pVoted.PollID != 201 || pVoted.VoterUserID != 1 || len(pVoted.OptionIDs) != 1 || pVoted.OptionIDs[0] != 10 {
+		t.Fatalf("unexpected PollVoted: %+v", pVoted)
+	}
+
 	if _, err := svc.Close(ctx, 1, 9, 201); err != nil {
 		t.Fatalf("unexpected Close error: %v", err)
 	}
-	if len(captured) != 2 {
-		t.Fatalf("expected 2 events after Close, got %d", len(captured))
+	if len(captured) != 3 {
+		t.Fatalf("expected 3 events after Close, got %d", len(captured))
 	}
-	assertPostCommitEvent(t, captured[1])
-	pClosed := captured[1].ev.(event.PollClosed)
+	assertPostCommitEvent(t, captured[2])
+	pClosed := captured[2].ev.(event.PollClosed)
 	if pClosed.PollID != 201 || pClosed.TotalVotes != 4 || len(pClosed.WinningOptions) != 1 || pClosed.WinningOptions[0].Text != "Pizza" {
 		t.Fatalf("unexpected PollClosed: %+v", pClosed)
 	}
