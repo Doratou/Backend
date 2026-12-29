@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/Doratou/Backend/internal/domain/exception"
+	domainlogger "github.com/Doratou/Backend/internal/domain/logger"
 	"github.com/Doratou/Backend/internal/domain/repository/cache"
 	"github.com/Doratou/Backend/internal/domain/tokencontext"
 	"github.com/Doratou/Backend/internal/infrastructure/jwt"
@@ -58,7 +59,7 @@ func Auth(tokenMaker jwt.TokenMaker, tokenRepo cache.AuthnTokenRepository, authe
 			return
 		}
 
-		tokencontext.SetClaims(c, claims)
+		setAuthenticatedUser(c, claims)
 		for _, hook := range authenticatedHooks {
 			hook(c)
 			if c.IsAborted() {
@@ -94,10 +95,15 @@ func OptionalAuth(tokenMaker jwt.TokenMaker, tokenRepo cache.AuthnTokenRepositor
 
 		isBlacklisted, err := tokenRepo.IsBlacklisted(c.Request.Context(), claims.ID)
 		if err == nil && !isBlacklisted {
-			tokencontext.SetClaims(c, claims)
+			setAuthenticatedUser(c, claims)
 		}
 		c.Next()
 	}
+}
+
+func setAuthenticatedUser(c *gin.Context, claims *jwt.Claims) {
+	tokencontext.SetClaims(c, claims)
+	c.Request = c.Request.WithContext(domainlogger.ContextWithActorUserID(c.Request.Context(), claims.UserID))
 }
 
 func respondError(c *gin.Context, appErr *exception.AppError) {

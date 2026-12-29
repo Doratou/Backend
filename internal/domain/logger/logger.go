@@ -24,6 +24,7 @@ type Logger interface {
 
 type requestIDKey struct{}
 type loggerKey struct{}
+type actorUserIDKey struct{}
 
 func ContextWithLogger(ctx context.Context, log Logger) context.Context {
 	return context.WithValue(ctx, loggerKey{}, OrNop(log))
@@ -54,6 +55,18 @@ func RequestIDFromContext(ctx context.Context) string {
 		return ""
 	}
 	id, _ := ctx.Value(requestIDKey{}).(string)
+	return id
+}
+
+func ContextWithActorUserID(ctx context.Context, id int64) context.Context {
+	return context.WithValue(ctx, actorUserIDKey{}, id)
+}
+
+func ActorUserIDFromContext(ctx context.Context) int64 {
+	if ctx == nil {
+		return 0
+	}
+	id, _ := ctx.Value(actorUserIDKey{}).(int64)
 	return id
 }
 

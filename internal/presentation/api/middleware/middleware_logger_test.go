@@ -15,6 +15,7 @@ import (
 
 type requestLog struct {
 	domainlogger.Nop
+	actor  int64
 	level  string
 	fields map[string]any
 	count  int
@@ -28,7 +29,8 @@ func (l *requestLog) capture(level string, fields []domainlogger.Field) {
 		l.fields[field.Key] = field.Value
 	}
 }
-func (l *requestLog) Info(_ context.Context, _ string, fields ...domainlogger.Field) {
+func (l *requestLog) Info(ctx context.Context, _ string, fields ...domainlogger.Field) {
+	l.actor = domainlogger.ActorUserIDFromContext(ctx)
 	l.capture("info", fields)
 }
 func (l *requestLog) Warn(_ context.Context, _ string, fields ...domainlogger.Field) {
@@ -50,6 +52,7 @@ func TestRequestLogPreservesResponsesAndPrivateInputs(t *testing.T) {
 		if domainlogger.RequestIDFromContext(c.Request.Context()) != "client-123" {
 			t.Error("request ID not propagated")
 		}
+		c.Request = c.Request.WithContext(domainlogger.ContextWithActorUserID(c.Request.Context(), 42))
 		c.JSON(201, gin.H{"success": true, "data": gin.H{"id": 91}})
 	})
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/groups/7/expenses?token=query-secret", strings.NewReader("private-body"))
@@ -62,6 +65,9 @@ func TestRequestLogPreservesResponsesAndPrivateInputs(t *testing.T) {
 	}
 	if response.Header().Get("X-Request-ID") != "client-123" || log.count != 1 || log.fields["route"] != "/api/v1/groups/:groupID/expenses" {
 		t.Fatal("request log missing")
+	}
+	if log.actor != 42 {
+		t.Fatal("request completion lost the authenticated actor")
 	}
 	for _, value := range log.fields {
 		if text, ok := value.(string); ok && (strings.Contains(text, "secret") || strings.Contains(text, "private-body")) {

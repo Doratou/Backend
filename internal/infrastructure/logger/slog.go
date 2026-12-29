@@ -82,7 +82,7 @@ func (l *SlogLogger) attrs(fields []domainlogger.Field) []slog.Attr {
 	attrs := make([]slog.Attr, 0, len(fields))
 	for _, field := range fields {
 		switch field.Key {
-		case "", "time", "level", "msg", "source", "service", "environment", "request_id", "trace_id", "span_id", "trace_sampled":
+		case "", "time", "level", "msg", "source", "service", "environment", "request_id", "actor_user_id", "trace_id", "span_id", "trace_sampled":
 			continue
 		}
 		attrs = append(attrs, slog.Any(l.sanitizer.text(field.Key), l.sanitizer.value(field.Key, field.Value)))
@@ -103,6 +103,9 @@ func (l *SlogLogger) log(ctx context.Context, level slog.Level, msg string, fiel
 	record.AddAttrs(l.attrs(fields)...)
 	if id := domainlogger.RequestIDFromContext(ctx); id != "" {
 		record.AddAttrs(slog.String("request_id", l.sanitizer.text(id)))
+	}
+	if id := domainlogger.ActorUserIDFromContext(ctx); id > 0 {
+		record.AddAttrs(slog.Int64("actor_user_id", id))
 	}
 	if span := trace.SpanContextFromContext(ctx); span.IsValid() {
 		record.AddAttrs(slog.String("trace_id", span.TraceID().String()), slog.String("span_id", span.SpanID().String()), slog.Bool("trace_sampled", span.IsSampled()))

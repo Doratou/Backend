@@ -42,9 +42,10 @@ func RequestLogger(log domainlogger.Logger) gin.HandlerFunc {
 		c.Header("X-Request-ID", id)
 		var panicFields []domainlogger.Field
 		defer func() {
+			ctx := c.Request.Context()
 			if recovered := recover(); recovered != nil {
 				panicFields = []domainlogger.Field{
-					domainlogger.String("panic", fmt.Sprint(recovered)),
+					domainlogger.String("panic_type", fmt.Sprintf("%T", recovered)),
 					domainlogger.String("stack", string(debug.Stack())),
 				}
 				c.Set(LogErrorCodeKey, exception.ErrInternal.Code)
