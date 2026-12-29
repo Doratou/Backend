@@ -37,8 +37,15 @@ func StartupFailure(service string) {
 	})
 }
 
-// DevelopmentCode preserves console delivery without persisting OTPs in log files.
-func DevelopmentCode(_ context.Context, identifier, code string, ttl time.Duration) {
+// DevelopmentCodeReporter keeps local OTP testing out of persistent logs.
+func DevelopmentCodeReporter(cfg bootstrap.LoggerConfig) func(context.Context, string, string, time.Duration) {
+	if !cfg.ConsoleEnabled || !strings.EqualFold(strings.TrimSpace(cfg.Environment), "development") {
+		return nil
+	}
+	return developmentCode
+}
+
+func developmentCode(_ context.Context, identifier, code string, ttl time.Duration) {
 	_ = json.NewEncoder(os.Stderr).Encode(map[string]any{
 		"time": time.Now().UTC(), "level": "DEBUG", "event": "development_otp",
 		"identifier": identifier, "code": code, "expires_in_seconds": int64(ttl.Seconds()),

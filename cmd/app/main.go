@@ -288,7 +288,7 @@ func run() error {
 			EmailDeliveryEnabled:    cfg.Environment.Email.DeliveryEnabled,
 			EmailDeliveryMode:       cfg.Environment.Email.DeliveryMode,
 			SMSConfigured:           strings.TrimSpace(cfg.Environment.SMS.FerzzAccessToken) != "",
-			DevelopmentCodeReporter: logInfra.DevelopmentCode,
+			DevelopmentCodeReporter: logInfra.DevelopmentCodeReporter(cfg.Environment.Logger),
 		},
 		cfg.Constant,
 	)

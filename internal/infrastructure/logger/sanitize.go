@@ -11,10 +11,12 @@ import (
 var (
 	bearerPattern        = regexp.MustCompile(`(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+`)
 	jwtPattern           = regexp.MustCompile(`\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b`)
-	credentialPattern    = regexp.MustCompile(`(?i)((?:password|passwd|secret|access_token|refresh_token|api_key|authorization)\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)`)
+	credentialPattern    = regexp.MustCompile(`(?i)((?:password|passwd|secret|access_token|refresh_token|api_key|authorization|cookie)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)`)
 	urlCredentialPattern = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.-]*://)[^/@\s]+@`)
 	urlQueryPattern      = regexp.MustCompile(`(https?://[^\s?"<>]+)\?[^\s"<>]+`)
-	codePattern          = regexp.MustCompile(`(?i)((?:otp|passcode|verification[_ ]?code|code)\s*[:=]\s*)["']?[0-9]{4,10}["']?`)
+	codePattern          = regexp.MustCompile(`(?i)((?:otp|passcode|verification[_ ]?code|code)["']?\s*[:=]\s*)["']?[0-9]{4,10}["']?`)
+	emailPattern         = regexp.MustCompile(`(?i)\b[A-Z0-9.!#$%&'*+/=?^_{|}~-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b`)
+	mobilePattern        = regexp.MustCompile(`\b(?:0|98)9[0-9]{9}\b`)
 )
 
 type sanitizer struct {
@@ -33,6 +35,8 @@ func (s sanitizer) text(value string) string {
 	value = urlCredentialPattern.ReplaceAllString(value, "${1}[REDACTED]@")
 	value = urlQueryPattern.ReplaceAllString(value, "${1}?[REDACTED]")
 	value = codePattern.ReplaceAllString(value, "${1}[REDACTED]")
+	value = emailPattern.ReplaceAllString(value, "[REDACTED]")
+	value = mobilePattern.ReplaceAllString(value, "[REDACTED]")
 	if len(value) > 8192 {
 		value = value[:8192] + "[TRUNCATED]"
 	}
@@ -58,7 +62,12 @@ func sensitiveKey(key string) bool {
 			return true
 		}
 	}
-	return key == "sql" || key == "body" || key == "requestbody" || key == "responsebody"
+	switch key {
+	case "sql", "body", "requestbody", "responsebody", "email", "phone", "cardnumber", "prompt", "rawresponse", "objectkey":
+		return true
+	default:
+		return false
+	}
 }
 
 func (s sanitizer) value(key string, value any) any {

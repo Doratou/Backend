@@ -20,7 +20,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-func TestTraceContextAppearsInJSONWithoutChangingRequestID(t *testing.T) {
+func TestTraceAndVerifiedActorAppearInJSON(t *testing.T) {
 	cfg := testConfig(t)
 	logger, err := New(cfg)
 	if err != nil {
@@ -28,11 +28,15 @@ func TestTraceContextAppearsInJSONWithoutChangingRequestID(t *testing.T) {
 	}
 	span := trace.NewSpanContext(trace.SpanContextConfig{TraceID: trace.TraceID{1}, SpanID: trace.SpanID{2}, TraceFlags: trace.FlagsSampled})
 	ctx := trace.ContextWithSpanContext(domainlogger.ContextWithRequestID(context.Background(), "request-123"), span)
-	logger.Info(ctx, "correlated", domainlogger.String("trace_id", "forged"))
+	ctx = domainlogger.ContextWithActorUserID(ctx, 42)
+	logger.Info(ctx, "correlated", domainlogger.String("trace_id", "forged"), domainlogger.Int64("actor_user_id", 99))
 	logger.Close()
 	items, _ := records(t, cfg.Directory)
 	if len(items) != 1 || items[0]["trace_id"] != span.TraceID().String() || items[0]["span_id"] != span.SpanID().String() || items[0]["request_id"] != "request-123" || items[0]["trace_sampled"] != true {
 		t.Fatal("trace context or request ID lost")
+	}
+	if items[0]["actor_user_id"] != float64(42) {
+		t.Fatal("verified actor ID was replaced")
 	}
 }
 
@@ -127,11 +131,11 @@ func TestRedactionAndAccountingFields(t *testing.T) {
 	}
 	logger.Error(context.Background(), "configuration-secret Bearer bearer-value postgres://db:secret@localhost/app https://example.test/a?token=url-secret code: 12345",
 		domainlogger.Any("data", map[string]any{"password": "nested-secret", "access_token": "nested-token", "body": "private-body"}),
-		domainlogger.Error(errors.New("password=error-secret")),
+		domainlogger.Error(errors.New(`password=error-secret provider={"access_token":"json-secret","otp":"56789"} user=actor@example.test mobile=+989112345678`)),
 		domainlogger.Int64("token_amount", 42))
 	logger.Close()
 	items, text := records(t, cfg.Directory)
-	for _, secret := range []string{"configuration-secret", "bearer-value", "db:secret", "url-secret", "12345", "nested-secret", "nested-token", "private-body", "error-secret"} {
+	for _, secret := range []string{"configuration-secret", "bearer-value", "db:secret", "url-secret", "12345", "nested-secret", "nested-token", "private-body", "error-secret", "json-secret", "56789", "actor@example.test", "989112345678"} {
 		if strings.Contains(text, secret) {
 			t.Fatalf("secret persisted: %s", secret)
 		}
@@ -284,5 +288,19 @@ func TestConsoleSettingAndStandardBridge(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestDevelopmentCodeReporterRequiresDevelopmentConsole(t *testing.T) {
+	if DevelopmentCodeReporter(bootstrap.LoggerConfig{Environment: "development", ConsoleEnabled: true}) == nil {
+		t.Fatal("local development OTP reporter was disabled")
+	}
+	for _, cfg := range []bootstrap.LoggerConfig{
+		{Environment: "development", ConsoleEnabled: false},
+		{Environment: "production", ConsoleEnabled: true},
+	} {
+		if DevelopmentCodeReporter(cfg) != nil {
+			t.Fatalf("OTP reporter was enabled for %+v", cfg)
+		}
 	}
 }
