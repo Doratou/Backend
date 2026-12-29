@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"math/big"
 	"time"
 
@@ -13,6 +12,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	"github.com/Doratou/Backend/internal/domain/finance"
+	domainlogger "github.com/Doratou/Backend/internal/domain/logger"
 	domainDB "github.com/Doratou/Backend/internal/domain/repository/DB"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
 )
@@ -143,8 +143,18 @@ func (s *CronNotificationService) runIteration(ctx context.Context, name string,
 	}
 	iterCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	if err := fn(iterCtx); err != nil && ctx.Err() == nil {
-		log.Printf("[CRON NOTIFICATION WARNING] %s sweep error: %v", name, err)
+	started := time.Now()
+	err := fn(iterCtx)
+	if ctx.Err() != nil {
+		return
+	}
+	log := domainlogger.FromContext(ctx)
+	fields := []domainlogger.Field{domainlogger.String("event", "notification.sweep"),
+		domainlogger.String("job", name), domainlogger.Int64("duration_ms", time.Since(started).Milliseconds())}
+	if err != nil {
+		log.Warn(ctx, "notification sweep failed", append(fields, domainlogger.Error(err))...)
+	} else {
+		log.Debug(ctx, "notification sweep completed", fields...)
 	}
 }
 
@@ -166,7 +176,7 @@ func (s *CronNotificationService) ProcessPremiumExpiring(ctx context.Context) er
 				continue
 			}
 			if err := s.processPremiumExpiringGroup(ctx, candidate, now); err != nil && ctx.Err() == nil {
-				log.Printf("[CRON NOTIFICATION WARNING] premium expiring group=%d: %v", candidate.GroupID, err)
+				domainlogger.FromContext(ctx).Warn(ctx, "premium expiry reminder failed", domainlogger.String("event", "notification.premium_expiry_failed"), domainlogger.Int64("group_id", candidate.GroupID), domainlogger.Error(err))
 			}
 		}
 	}
@@ -286,7 +296,7 @@ func (s *CronNotificationService) ProcessAppReviewReminders(ctx context.Context)
 				continue
 			}
 			if err := s.processAppReviewUser(ctx, user, now); err != nil && ctx.Err() == nil {
-				log.Printf("[CRON NOTIFICATION WARNING] app review user=%d: %v", user.ID, err)
+				domainlogger.FromContext(ctx).Warn(ctx, "app review reminder failed", domainlogger.String("event", "notification.app_review_failed"), domainlogger.Int64("user_id", user.ID), domainlogger.Error(err))
 			}
 		}
 	}
@@ -339,7 +349,7 @@ func (s *CronNotificationService) ProcessDongReminders(ctx context.Context) erro
 		for _, id := range ids {
 			cursor = id
 			if err := s.processGroupDongReminders(ctx, id, now); err != nil && ctx.Err() == nil {
-				log.Printf("[CRON NOTIFICATION WARNING] dong reminder group=%d: %v", id, err)
+				domainlogger.FromContext(ctx).Warn(ctx, "debt reminder failed", domainlogger.String("event", "notification.debt_reminder_failed"), domainlogger.Int64("group_id", id), domainlogger.Error(err))
 			}
 		}
 	}
