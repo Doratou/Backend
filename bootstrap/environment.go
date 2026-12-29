@@ -44,6 +44,20 @@ type Environment struct {
 	// Security & Rate Limiting
 	PoW       PoWConfig       `mapstructure:",squash"`
 	RateLimit RateLimitConfig `mapstructure:",squash"`
+
+	// Observability
+	Logger    LoggerConfig    `mapstructure:",squash"`
+	Telemetry TelemetryConfig `mapstructure:",squash"`
+}
+
+type LoggerConfig struct {
+	Level          string `mapstructure:"LOGGER_LEVEL"`
+	Directory      string `mapstructure:"LOGGER_DIRECTORY"`
+	Environment    string `mapstructure:"LOGGER_ENVIRONMENT"`
+	ConsoleEnabled bool   `mapstructure:"LOGGER_CONSOLE_ENABLED"`
+	MaxSizeMB      int    `mapstructure:"LOGGER_MAX_SIZE_MB"`
+	MaxTotalSizeMB int    `mapstructure:"LOGGER_MAX_TOTAL_SIZE_MB"`
+	RetentionDays  int    `mapstructure:"LOGGER_RETENTION_DAYS"`
 }
 
 // NewEnvironment loads configuration from .env and process env vars, applies

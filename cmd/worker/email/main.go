@@ -3,18 +3,18 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"log"
 
 	"github.com/Doratou/Backend/bootstrap"
 	runner "github.com/Doratou/Backend/cmd/worker"
 	domain_broker "github.com/Doratou/Backend/internal/domain/broker"
 	"github.com/Doratou/Backend/internal/domain/broker/payload"
+	domainlogger "github.com/Doratou/Backend/internal/domain/logger"
 	brokerInfra "github.com/Doratou/Backend/internal/infrastructure/broker/rabbitmq"
 	mail "github.com/Doratou/Backend/pkg/wneessen-go-mail"
 )
 
 func main() {
-	runner.Run("EMAIL", func(ctx context.Context, consumer *brokerInfra.Consumer, cfg *bootstrap.Config) error {
+	runner.Run("email-worker", func(ctx context.Context, consumer *brokerInfra.Consumer, cfg *bootstrap.Config) error {
 		emailSender := mail.NewMailer(mail.EmailConfig{
 			From:     cfg.Environment.Email.DoratouEmail,
 			Password: cfg.Environment.Email.DoratouEmailAppPassword,
@@ -25,11 +25,11 @@ func main() {
 		emailHandler := func(ctx context.Context, d domain_broker.Delivery) error {
 			var p payload.EmailPayload
 			if err := json.Unmarshal(d.Message().Body, &p); err != nil {
-				log.Printf("[EMAIL WORKER ERROR] invalid payload format: %v", err)
+				domainlogger.FromContext(ctx).Warn(ctx, "invalid email payload", domainlogger.Error(err))
 				return domain_broker.ErrReject
 			}
 
-			log.Printf("[EMAIL WORKER] delivering email to %v with subject %q", p.To, p.Subject)
+			domainlogger.FromContext(ctx).Debug(ctx, "email delivery started", domainlogger.Int("recipient_count", len(p.To)))
 
 			attachments := make([]mail.InlineAttachment, len(p.InlineAttachments))
 			for i, att := range p.InlineAttachments {
@@ -49,11 +49,11 @@ func main() {
 			}
 
 			if err := emailSender.Send(ctx, sendOpts); err != nil {
-				log.Printf("[EMAIL WORKER ERROR] failed to deliver email: %v", err)
+				domainlogger.FromContext(ctx).Error(ctx, "email delivery failed", domainlogger.Error(err))
 				return err
 			}
 
-			log.Printf("[EMAIL WORKER] email successfully sent to %v", p.To)
+			domainlogger.FromContext(ctx).Info(ctx, "email delivered", domainlogger.Int("recipient_count", len(p.To)))
 			return nil
 		}
 

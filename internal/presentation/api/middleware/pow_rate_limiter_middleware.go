@@ -233,6 +233,7 @@ func (tl *TwoLayerLimiter) verifyPoWHeaders(c *gin.Context) bool {
 // respondWithChallenge aborts the request with the given AppError status/code
 // and attaches a freshly generated PoW challenge to the response body.
 func (tl *TwoLayerLimiter) respondWithChallenge(c *gin.Context, appErr *exception.AppError) {
+	c.Set(LogErrorCodeKey, appErr.Code)
 	challenge := tl.powServer.GenerateChallenge(tl.cfg.Difficulty)
 	c.AbortWithStatusJSON(appErr.HTTPStatus, gin.H{
 		"success":   false,

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"strconv"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/exception"
+	domainlogger "github.com/Doratou/Backend/internal/domain/logger"
 	domain_db "github.com/Doratou/Backend/internal/domain/repository/DB"
 	"github.com/Doratou/Backend/internal/domain/repository/cache"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
@@ -586,24 +588,24 @@ func (s *authService) GoogleLoginURL(ctx context.Context) (*dto.OAuthLoginURLRes
 }
 
 func (s *authService) GoogleCallback(ctx context.Context, req dto.GoogleCallbackRequest) (*dto.AuthResponse, error) {
-	log.Printf("Starting Google OAuth callback processing for state: %s", req.State)
+	domainlogger.FromContext(ctx).Debug(ctx, "Google OAuth callback started")
 
 	if s.googleProvider == nil {
-		log.Println("Error: google oauth provider is not configured")
+		domainlogger.FromContext(ctx).Debug(ctx, "Error: google oauth provider is not configured")
 		return nil, exception.Wrap(exception.ErrInternal, errors.New("google oauth provider is not configured"))
 	}
 
 	req.State = strings.TrimSpace(req.State)
 	req.Code = strings.TrimSpace(req.Code)
 	if req.State == "" || req.Code == "" {
-		log.Println("Error: missing state or code in google callback request")
+		domainlogger.FromContext(ctx).Debug(ctx, "Error: missing state or code in google callback request")
 		return nil, exception.ErrBadRequest
 	}
 
 	// 1. Consume state from Redis (retrieves nonce and atomically deletes state to prevent replay)
 	nonce, err := s.oauthStateRepo.ConsumeState(ctx, req.State)
 	if err != nil {
-		log.Printf("Error: failed to consume oauth state from redis: %v", err)
+		domainlogger.FromContext(ctx).Debug(ctx, fmt.Sprintf("Error: failed to consume oauth state from redis: %v", err))
 		return nil, err
 	}
 
@@ -613,26 +615,26 @@ func (s *authService) GoogleCallback(ctx context.Context, req dto.GoogleCallback
 
 	oauth2Token, err := s.googleProvider.Exchange(exchangeCtx, req.Code)
 	if err != nil {
-		log.Printf("Error: failed to exchange authorization code for token: %v", err)
+		domainlogger.FromContext(ctx).Debug(ctx, fmt.Sprintf("Error: failed to exchange authorization code for token: %v", err))
 		return nil, exception.Wrap(exception.ErrInternal, err)
 	}
 
 	// 3. Verify id_token signature, claims and nonce
 	claims, err := s.googleProvider.VerifyIDToken(exchangeCtx, oauth2Token, nonce)
 	if err != nil {
-		log.Printf("Error: failed to verify id_token signature or claims: %v", err)
+		domainlogger.FromContext(ctx).Debug(ctx, fmt.Sprintf("Error: failed to verify id_token signature or claims: %v", err))
 		return nil, exception.Wrap(exception.ErrInternal, err)
 	}
 
 	// 4. Ensure email is verified by Google
 	if !claims.EmailVerified {
-		log.Printf("Warning: google email is not verified: %s", claims.Email)
+		domainlogger.FromContext(ctx).Debug(ctx, "Google OAuth email is not verified")
 		return nil, exception.ErrOAuthEmailUnverified
 	}
 
 	email := strings.TrimSpace(strings.ToLower(claims.Email))
 	if email == "" {
-		log.Println("Warning: extracted email from claims is empty")
+		domainlogger.FromContext(ctx).Debug(ctx, "Warning: extracted email from claims is empty")
 		return nil, exception.ErrBadRequest
 	}
 
@@ -640,22 +642,22 @@ func (s *authService) GoogleCallback(ctx context.Context, req dto.GoogleCallback
 	var user *entity.User
 	existingUser, err := s.userRepo.FindByEmail(ctx, email)
 	if err != nil && !errors.Is(err, exception.ErrUserNotFound) {
-		log.Printf("Error: failed to lookup user by email %s: %v", email, err)
+		domainlogger.FromContext(ctx).Debug(ctx, fmt.Sprintf("Google OAuth user lookup failed: %v", err))
 		return nil, err
 	}
 
 	if existingUser != nil {
 		user = existingUser
-		log.Printf("Info: existing user found for account linking, user_id: %d, email: %s", user.ID, email)
+		domainlogger.FromContext(ctx).Debug(ctx, fmt.Sprintf("Google OAuth existing user found: user_id=%d", user.ID))
 
 		if user.Status != enum.UserStatusActive {
-			log.Printf("Warning: attempted login for inactive user, user_id: %d", user.ID)
+			domainlogger.FromContext(ctx).Debug(ctx, fmt.Sprintf("Warning: attempted login for inactive user, user_id: %d", user.ID))
 			return nil, exception.ErrUserInactive
 		}
 
 		// Ensure is_email_verified is true since Google verified it
 		if !user.IsEmailVerified {
-			log.Printf("Info: updating email verification status for user_id: %d", user.ID)
+			domainlogger.FromContext(ctx).Debug(ctx, fmt.Sprintf("Info: updating email verification status for user_id: %d", user.ID))
 			user, err = s.verifyIdentifier(ctx, user.ID, email, enum.OTPTypeEmail)
 			if err != nil {
 				return nil, err
@@ -665,24 +667,24 @@ func (s *authService) GoogleCallback(ctx context.Context, req dto.GoogleCallback
 		// Check if OAuth account link already exists for this provider
 		exists, err := s.oauthRepo.ExistsByUserAndProvider(ctx, user.ID, "google")
 		if err != nil {
-			log.Printf("Error: failed to check existing oauth account link for user_id %d: %v", user.ID, err)
+			domainlogger.FromContext(ctx).Debug(ctx, fmt.Sprintf("Error: failed to check existing oauth account link for user_id %d: %v", user.ID, err))
 			return nil, err
 		}
 		if !exists {
-			log.Printf("Info: creating new oauth account link for existing user, user_id: %d", user.ID)
+			domainlogger.FromContext(ctx).Debug(ctx, fmt.Sprintf("Info: creating new oauth account link for existing user, user_id: %d", user.ID))
 			oauthAccount := &entity.UserOAuthAccount{
 				UserID:     user.ID,
 				Provider:   "google",
 				ProviderID: claims.Sub,
 			}
 			if err := s.oauthRepo.Create(ctx, oauthAccount); err != nil {
-				log.Printf("Error: failed to create oauth account link for user_id %d: %v", user.ID, err)
+				domainlogger.FromContext(ctx).Debug(ctx, fmt.Sprintf("Error: failed to create oauth account link for user_id %d: %v", user.ID, err))
 				return nil, err
 			}
 		}
 	} else {
 		// New user registration via Google OAuth
-		log.Printf("Info: registering new user via google oauth, email: %s", email)
+		domainlogger.FromContext(ctx).Debug(ctx, "Registering user through Google OAuth")
 		name := s.initRandomName(strings.TrimSpace(claims.Name))
 
 		registrationMethod := enum.AdminUserRegistrationEmail
@@ -714,20 +716,20 @@ func (s *authService) GoogleCallback(ctx context.Context, req dto.GoogleCallback
 			return s.oauthRepo.Create(trxCtx, oauthAccount)
 		})
 		if err != nil {
-			log.Printf("Error: failed to execute database transaction for new user registration: %v", err)
+			domainlogger.FromContext(ctx).Debug(ctx, fmt.Sprintf("Error: failed to execute database transaction for new user registration: %v", err))
 			return nil, err
 		}
-		log.Printf("Info: new user successfully registered, user_id: %d", user.ID)
+		domainlogger.FromContext(ctx).Debug(ctx, fmt.Sprintf("Info: new user successfully registered, user_id: %d", user.ID))
 	}
 
 	// 6. Issue JWT access and refresh token pair
 	accessToken, accessClaims, refreshToken, refreshClaims, err := s.issueLoginTokenPair(ctx, user)
 	if err != nil {
-		log.Printf("Error: failed to issue jwt token pair for user_id %d: %v", user.ID, err)
+		domainlogger.FromContext(ctx).Debug(ctx, fmt.Sprintf("Error: failed to issue jwt token pair for user_id %d: %v", user.ID, err))
 		return nil, err
 	}
 
-	log.Printf("Info: google oauth login successful for user_id: %d", user.ID)
+	domainlogger.FromContext(ctx).Debug(ctx, fmt.Sprintf("Info: google oauth login successful for user_id: %d", user.ID))
 
 	userResponse := dto.ToUserResponse(user)
 	return &dto.AuthResponse{

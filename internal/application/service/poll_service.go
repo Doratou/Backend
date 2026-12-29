@@ -16,6 +16,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	"github.com/Doratou/Backend/internal/domain/groupadmin"
+	domainlogger "github.com/Doratou/Backend/internal/domain/logger"
 	domain_db "github.com/Doratou/Backend/internal/domain/repository/DB"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
 )
@@ -25,11 +26,17 @@ type pollService struct {
 	userRepo domain_db.UserRepository
 	dbTrx    database.TrxManager
 	eventPub event.Publisher
+	log      domainlogger.Logger
 }
 
-func NewPollService(pollRepo domain_db.PollRepository, userRepo domain_db.UserRepository, dbTrx database.TrxManager, eventPub event.Publisher) adapter.PollService {
+func NewPollService(pollRepo domain_db.PollRepository, userRepo domain_db.UserRepository, dbTrx database.TrxManager, eventPub event.Publisher, logs ...domainlogger.Logger) adapter.PollService {
+	var log domainlogger.Logger
+	if len(logs) > 0 {
+		log = logs[0]
+	}
+	log = domainlogger.OrNop(log).With(domainlogger.String("component", "poll.service"))
 	event.Register(eventPub, event.PollCreated{}, event.PollClosed{})
-	return &pollService{pollRepo: pollRepo, userRepo: userRepo, dbTrx: dbTrx, eventPub: eventPub}
+	return &pollService{pollRepo: pollRepo, userRepo: userRepo, dbTrx: dbTrx, eventPub: eventPub, log: log}
 }
 
 func (s *pollService) Create(ctx context.Context, userID, groupID int64, req dto.CreatePollRequest) (*dto.PollResponse, error) {
@@ -72,6 +79,7 @@ func (s *pollService) Create(ctx context.Context, userID, groupID int64, req dto
 	if err := event.Publish(ctx, s.eventPub, createdEv); err != nil {
 		log.Printf("[EVENTBUS WARNING] failed to publish PollCreated for poll %d: %v", response.ID, err)
 	}
+	s.log.Info(ctx, "poll created", domainlogger.Int64("user_id", userID), domainlogger.Int64("group_id", groupID), domainlogger.Int64("poll_id", response.ID), domainlogger.String("visibility", string(response.Visibility)))
 	return &response, nil
 }
 
@@ -118,6 +126,7 @@ func (s *pollService) List(ctx context.Context, userID, groupID int64, req dto.L
 	if err != nil {
 		return nil, err
 	}
+	s.log.Debug(ctx, "polls listed", domainlogger.Int64("user_id", userID), domainlogger.Int64("group_id", groupID))
 	return &response, nil
 }
 
@@ -131,6 +140,7 @@ func (s *pollService) Get(ctx context.Context, userID, groupID, pollID int64) (*
 	if err != nil {
 		return nil, err
 	}
+	s.log.Debug(ctx, "poll viewed", domainlogger.Int64("user_id", userID), domainlogger.Int64("group_id", groupID), domainlogger.Int64("poll_id", pollID))
 	return response, nil
 }
 
@@ -166,16 +176,21 @@ func (s *pollService) Vote(ctx context.Context, userID, groupID, pollID int64, r
 	if err != nil {
 		return nil, err
 	}
+	s.log.Info(ctx, "poll vote saved", domainlogger.Int64("user_id", userID), domainlogger.Int64("group_id", groupID), domainlogger.Int64("poll_id", pollID))
 	return &response, nil
 }
 
 func (s *pollService) WithdrawVote(ctx context.Context, userID, groupID, pollID int64) error {
-	return s.withPollAccess(ctx, userID, groupID, pollID, true, false, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember, poll *entity.Poll) error {
+	err := s.withPollAccess(ctx, userID, groupID, pollID, true, false, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember, poll *entity.Poll) error {
 		if poll.Status != enum.PollStatusActive {
 			return exception.ErrPollClosed
 		}
 		return s.pollRepo.DeleteVote(trxCtx, poll.ID, member.ID)
 	})
+	if err == nil {
+		s.log.Info(ctx, "poll vote withdrawn", domainlogger.Int64("user_id", userID), domainlogger.Int64("group_id", groupID), domainlogger.Int64("poll_id", pollID))
+	}
+	return err
 }
 
 func (s *pollService) ListVoters(ctx context.Context, userID, groupID, pollID int64, req dto.ListPollVotersRequest) (*dto.PollVoterListResponse, error) {
@@ -204,6 +219,7 @@ func (s *pollService) ListVoters(ctx context.Context, userID, groupID, pollID in
 	if err != nil {
 		return nil, err
 	}
+	s.log.Debug(ctx, "poll voters listed", domainlogger.Int64("user_id", userID), domainlogger.Int64("group_id", groupID), domainlogger.Int64("poll_id", pollID))
 	return &response, nil
 }
 
@@ -276,16 +292,21 @@ func (s *pollService) Close(ctx context.Context, userID, groupID, pollID int64) 
 	if err := event.Publish(ctx, s.eventPub, closedEv); err != nil {
 		log.Printf("[EVENTBUS WARNING] failed to publish PollClosed for poll %d: %v", pollID, err)
 	}
+	s.log.Info(ctx, "poll closed", domainlogger.Int64("user_id", userID), domainlogger.Int64("group_id", groupID), domainlogger.Int64("poll_id", pollID))
 	return &response, nil
 }
 
 func (s *pollService) Delete(ctx context.Context, userID, groupID, pollID int64) error {
-	return s.withPollAccess(ctx, userID, groupID, pollID, true, true, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember, poll *entity.Poll) error {
+	err := s.withPollAccess(ctx, userID, groupID, pollID, true, true, func(trxCtx context.Context, group *entity.Group, member *entity.GroupMember, poll *entity.Poll) error {
 		if poll.CreatedByMemberID != member.ID && !groupadmin.Allows(trxCtx, userID, groupID, groupadmin.ModeratePoll) {
 			return exception.ErrPollCreatorRequired
 		}
 		return s.pollRepo.DeleteByID(trxCtx, group.ID, poll.ID)
 	})
+	if err == nil {
+		s.log.Info(ctx, "poll deleted", domainlogger.Int64("user_id", userID), domainlogger.Int64("group_id", groupID), domainlogger.Int64("poll_id", pollID))
+	}
+	return err
 }
 
 func (s *pollService) withGroupAccess(ctx context.Context, userID, groupID int64, write, moderate bool, fn func(context.Context, *entity.Group, *entity.GroupMember) error) error {

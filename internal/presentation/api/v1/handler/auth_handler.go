@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"log"
 	"net/http"
 	"strings"
 
@@ -282,7 +281,6 @@ func (h *AuthHandler) GoogleCallback(c *gin.Context) {
 		baseUrl := h.oauthCfg.FrontendProtcol + "://" + h.oauthCfg.FrontendDomain + ":" + h.oauthCfg.FrontendPort + h.oauthCfg.FrontendEndpoint
 		targetUrl := baseUrl + "#" + "data=" + encRes
 
-		log.Println("[REDIRCET] url=", targetUrl)
 		c.Redirect(http.StatusFound, targetUrl)
 	} else {
 		success(c, http.StatusOK, res)

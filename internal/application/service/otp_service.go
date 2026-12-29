@@ -23,12 +23,13 @@ import (
 )
 
 type OTPServiceConfig struct {
-	TTL                  time.Duration
-	VerifiedTTL          time.Duration
-	Digits               int
-	EmailDeliveryEnabled bool
-	EmailDeliveryMode    string
-	SMSConfigured        bool
+	TTL                     time.Duration
+	VerifiedTTL             time.Duration
+	Digits                  int
+	EmailDeliveryEnabled    bool
+	EmailDeliveryMode       string
+	SMSConfigured           bool
+	DevelopmentCodeReporter func(context.Context, string, string, time.Duration)
 }
 
 type otpService struct {
@@ -125,7 +126,6 @@ func (s *otpService) SendOTP(ctx context.Context, identifier string, otpType enu
 	if otpType == enum.OTPTypeEmail && s.cfg.EmailDeliveryEnabled {
 		message, err := s.emailRenderer.Render(code)
 		if err != nil {
-			log.Printf("failed to render OTP email: %v", err)
 			return nil, exception.Wrap(exception.ErrInternal, err)
 		}
 		message.To = []string{identifier}
@@ -151,13 +151,11 @@ func (s *otpService) SendOTP(ctx context.Context, identifier string, otpType enu
 				domain_broker.WithTTL(s.cfg.TTL),
 				domain_broker.WithUrgency(domain_broker.UrgencyRealtime),
 			); err != nil {
-				log.Printf("failed to publish OTP email to rabbitmq: %v", err)
 				return nil, exception.Wrap(exception.ErrInternal, err)
 			}
 		} else if s.syncEmailSender != nil {
 			// Synchronous fallback if broker publisher is not configured
 			if err := s.syncEmailSender.Send(ctx, message); err != nil {
-				log.Printf("failed to send OTP email: %v", err)
 				return nil, exception.Wrap(exception.ErrInternal, err)
 			}
 		}
@@ -174,12 +172,13 @@ func (s *otpService) SendOTP(ctx context.Context, identifier string, otpType enu
 				domain_broker.WithTTL(s.cfg.TTL),
 				domain_broker.WithUrgency(domain_broker.UrgencyRealtime),
 			); err != nil {
-				log.Printf("failed to publish OTP sms to rabbitmq: %v", err)
 				return nil, exception.Wrap(exception.ErrInternal, err)
 			}
 		}
 	} else {
-		log.Printf("[OTP DEV LOG] Type: %s | Identifier: %s | Code: %s (Expires in %v)", otpType, identifier, code, s.cfg.TTL)
+		if s.cfg.DevelopmentCodeReporter != nil {
+			s.cfg.DevelopmentCodeReporter(ctx, identifier, code, s.cfg.TTL)
+		}
 	}
 
 	return &dto.SendOTPResponse{
