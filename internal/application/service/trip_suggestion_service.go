@@ -5,9 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 	"unicode"
@@ -21,6 +18,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
+	domainlogger "github.com/Doratou/Backend/internal/domain/logger"
 	domain_repo "github.com/Doratou/Backend/internal/domain/repository/DB"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
 )
@@ -239,6 +237,8 @@ func (s *tripSuggestionService) ProcessTripSuggestion(ctx context.Context, sugge
 		return err
 	}
 
+	started := time.Now()
+	log := domainlogger.FromContext(ctx)
 	cityName := inputStringField(suggestion.Input, "city_name")
 
 	rawInput, err := json.Marshal(suggestion.Input)
@@ -276,15 +276,15 @@ func (s *tripSuggestionService) ProcessTripSuggestion(ctx context.Context, sugge
 			endStr,
 		)
 		if forecastErr != nil {
-			log.Printf("[TRIP WEATHER] forecast request failed: %v", forecastErr)
+			log.Warn(ctx, "forecast request failed", domainlogger.String("event", "hamyar.weather_unavailable"))
 		} else if forecast == nil {
-			log.Printf("[TRIP WEATHER] forecast response is nil")
+			log.Warn(ctx, "forecast response is empty", domainlogger.String("event", "hamyar.weather_unavailable"))
 		} else if !isValidForecastForTrip(forecast) {
-			log.Printf("[TRIP WEATHER] forecast response is incomplete or invalid")
+			log.Warn(ctx, "forecast response is incomplete or invalid", domainlogger.String("event", "hamyar.weather_unavailable"))
 		} else {
 			encoded, snapErr := jsonObject(forecast)
 			if snapErr != nil {
-				log.Printf("[TRIP WEATHER] encode weather snapshot failed: %v", snapErr)
+				log.Warn(ctx, "weather snapshot encoding failed", domainlogger.String("event", "hamyar.weather_unavailable"))
 			} else {
 				weatherSnapshot = encoded
 				weatherPayload = forecast
@@ -302,15 +302,12 @@ func (s *tripSuggestionService) ProcessTripSuggestion(ctx context.Context, sugge
 
 	raw, err := s.llm.Complete(ctx, tripSystemPrompt, userPrompt)
 	if err != nil {
-		log.Printf("[TRIP AI WORKER] llm complete error for suggestion %d: %v", suggestionID, err)
 		s.failSuggestion(ctx, suggestionID, groupID, userID, cityName, "ai service is currently unavailable")
 		return nil
 	}
 
 	out, err := parseAndValidateTripResponse(raw, existingChecklist)
-	// saveTripAIDebug(suggestionID, userPrompt, raw, err)
 	if err != nil {
-		log.Printf("[TRIP AI GUARDRAIL] rejected model output for suggestion %d: %v", suggestionID, err)
 		s.failSuggestion(ctx, suggestionID, groupID, userID, cityName, "ai service returned an invalid response")
 		return nil
 	}
@@ -331,18 +328,22 @@ func (s *tripSuggestionService) ProcessTripSuggestion(ctx context.Context, sugge
 		}
 		return s.repository.CompleteSuggestion(tx, suggestionID, weatherSnapshot, out.Summary, s.model, tripPromptVersion, items)
 	}); err != nil {
-		log.Printf("[TRIP AI WORKER] failed to save completed suggestion %d: %v", suggestionID, err)
 		s.failSuggestion(ctx, suggestionID, groupID, userID, cityName, "failed to save trip suggestion")
 		return nil
 	}
 
+	log.Info(ctx, "trip suggestion completed", domainlogger.String("event", "hamyar.suggestion_completed"),
+		domainlogger.Int("item_count", len(items)), domainlogger.Int64("duration_ms", time.Since(started).Milliseconds()))
 	s.notifyReady(ctx, suggestionID, groupID, userID, cityName, enum.TripSuggestionStatusCompleted, nil)
 	return nil
 }
 
 func (s *tripSuggestionService) failSuggestion(ctx context.Context, suggestionID, groupID, userID int64, cityName, errMsg string) {
+	log := domainlogger.FromContext(ctx)
 	if err := s.repository.UpdateStatus(ctx, suggestionID, enum.TripSuggestionStatusFailed, &errMsg); err != nil {
-		log.Printf("[TRIP AI WORKER] failed to mark suggestion %d as FAILED: %v", suggestionID, err)
+		log.Error(ctx, "failed to persist trip suggestion status", domainlogger.String("event", "hamyar.suggestion_status_failed"), domainlogger.Error(err))
+	} else {
+		log.Warn(ctx, "trip suggestion failed", domainlogger.String("event", "hamyar.suggestion_failed"), domainlogger.String("reason", errMsg))
 	}
 	s.notifyReady(ctx, suggestionID, groupID, userID, cityName, enum.TripSuggestionStatusFailed, &errMsg)
 }
@@ -363,7 +364,8 @@ func (s *tripSuggestionService) notifyReady(
 		Status:       status,
 		ErrorMessage: errMsg,
 	}); err != nil {
-		log.Printf("[TRIP AI WORKER] failed to publish ready event for suggestion %d: %v", suggestionID, err)
+		domainlogger.FromContext(ctx).Warn(ctx, "failed to publish trip suggestion notification",
+			domainlogger.String("event", "hamyar.notification_failed"), domainlogger.String("status", string(status)))
 	}
 }
 
@@ -382,33 +384,6 @@ func parseStoredDate(raw string) (time.Time, string, error) {
 		}
 	}
 	return time.Time{}, "", fmt.Errorf("unsupported date format %q", raw)
-}
-
-func saveTripAIDebug(suggestionID int64, userPrompt, raw string, parseErr error) {
-	if err := os.MkdirAll("notes", 0o755); err != nil {
-		log.Printf("[TRIP AI DEBUG] mkdir notes failed: %v", err)
-		return
-	}
-	f, err := os.OpenFile(filepath.Join("notes", "trip_ai_debug.txt"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
-	if err != nil {
-		log.Printf("[TRIP AI DEBUG] open file failed: %v", err)
-		return
-	}
-	defer f.Close()
-
-	errText := "nil"
-	if parseErr != nil {
-		errText = parseErr.Error()
-	}
-	_, _ = fmt.Fprintf(
-		f,
-		"=== %s | suggestion_id=%d | parse_err=%s ===\n[USER_PROMPT]\n%s\n\n[RAW_AI_RESPONSE]\n%s\n\n",
-		time.Now().Format(time.RFC3339),
-		suggestionID,
-		errText,
-		userPrompt,
-		raw,
-	)
 }
 
 func (s *tripSuggestionService) ListByGroup(
@@ -542,44 +517,6 @@ func jsonObject(value interface{}) (map[string]interface{}, error) {
 	return result, nil
 }
 
-func saveTripPrompt(systemPrompt, userPrompt string) error {
-	const dir = "notes"
-
-	if err := os.MkdirAll(dir, 0755); err != nil {
-		return err
-	}
-
-	tmp, err := os.CreateTemp(dir, ".trip-suggestion-prompt-*")
-	if err != nil {
-		return err
-	}
-
-	tmpName := tmp.Name()
-	defer os.Remove(tmpName)
-
-	if err := tmp.Chmod(0600); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-
-	content := fmt.Sprintf(
-		"SYSTEM PROMPT\n==============\n%s\n\nUSER PROMPT\n===========\n%s\n",
-		systemPrompt,
-		userPrompt,
-	)
-
-	if _, err := tmp.WriteString(content); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-
-	return os.Rename(tmpName, filepath.Join(dir, "trip_suggestion_prompt.txt"))
-}
-
 type existingChecklistItem struct {
 	Title string                 `json:"title"`
 	Type  enum.ChecklistItemType `json:"type"`
@@ -591,7 +528,8 @@ func (s *tripSuggestionService) loadExistingChecklist(ctx context.Context, group
 	}
 	items, err := s.checklist.ListItems(ctx, groupID, 0, enum.ChecklistFilterAll, maxExistingChecklistItems, 0)
 	if err != nil {
-		log.Printf("[TRIP CHECKLIST] failed to load existing checklist for group %d: %v", groupID, err)
+		domainlogger.FromContext(ctx).Warn(ctx, "failed to load existing checklist",
+			domainlogger.String("event", "hamyar.checklist_unavailable"), domainlogger.Error(err))
 		return nil
 	}
 	res := make([]existingChecklistItem, 0, len(items))
