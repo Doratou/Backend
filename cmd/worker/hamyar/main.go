@@ -28,7 +28,7 @@ import (
 )
 
 func main() {
-	runner.Run("HAMYAR", func(ctx context.Context, consumer *brokerInfra.Consumer, cfg *bootstrap.Config) error {
+	runner.Run("hamyar-worker", func(ctx context.Context, consumer *brokerInfra.Consumer, cfg *bootstrap.Config) error {
 		dbEnv := cfg.Environment.DataBase
 		dbCfg := &database.Config{
 			Host:          dbEnv.Host,

@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"log"
 	"math"
 	"time"
 
@@ -14,6 +13,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/exception"
 	"github.com/Doratou/Backend/internal/domain/finance"
 	"github.com/Doratou/Backend/internal/domain/groupadmin"
+	domainlogger "github.com/Doratou/Backend/internal/domain/logger"
 )
 
 func groupTransitionDue(group *entity.Group, now time.Time) bool {
@@ -185,7 +185,7 @@ func (s *GroupPlanService) RunLifecycle(ctx context.Context, uploads adapter.Att
 		case <-lifecycle.C:
 			s.processDueGroups(ctx)
 			if err := uploads.CleanupExpiredUploads(ctx); err != nil && ctx.Err() == nil {
-				log.Printf("clean up expired uploads: %v", err)
+				s.logger().Error(ctx, "expired upload cleanup failed", domainlogger.Error(err))
 			}
 		case <-reminders.C:
 			s.processSettledGroups(ctx)
@@ -198,13 +198,13 @@ func (s *GroupPlanService) processDueGroups(ctx context.Context) {
 	ids, err := s.repo.DueGroups(ctx, 100)
 	if err != nil {
 		if ctx.Err() == nil {
-			log.Printf("list due groups: %v", err)
+			s.logger().Error(ctx, "list due groups failed", domainlogger.Error(err))
 		}
 		return
 	}
 	for _, id := range ids {
 		if err := s.advance(ctx, id, true); err != nil && ctx.Err() == nil {
-			log.Printf("advance lifecycle for group %d: %v", id, err)
+			s.logger().Error(ctx, "group lifecycle failed", domainlogger.Int64("group_id", id), domainlogger.Error(err))
 		}
 	}
 }
@@ -214,7 +214,7 @@ func (s *GroupPlanService) processSettledGroups(ctx context.Context) {
 	for ctx.Err() == nil {
 		ids, err := s.repo.SettlingGroupsWithoutPending(ctx, cursor, 100)
 		if err != nil {
-			log.Printf("list settling groups without pending payments: %v", err)
+			s.logger().Error(ctx, "list settling groups failed", domainlogger.Error(err))
 			return
 		}
 		if len(ids) == 0 {
@@ -232,7 +232,7 @@ func (s *GroupPlanService) processSettledGroups(ctx context.Context) {
 				return s.closeGroupIfSettled(tx, group)
 			})
 			if err != nil && ctx.Err() == nil {
-				log.Printf("close settled group %d: %v", id, err)
+				s.logger().Error(ctx, "close settled group failed", domainlogger.Int64("group_id", id), domainlogger.Error(err))
 			}
 		}
 		cursor = ids[len(ids)-1]
@@ -244,7 +244,7 @@ func (s *GroupPlanService) processReminders(ctx context.Context) {
 	for ctx.Err() == nil {
 		ids, err := s.repo.DebtReminderGroups(ctx, cursor, 100)
 		if err != nil {
-			log.Printf("list groups for debt reminders: %v", err)
+			s.logger().Error(ctx, "list reminder groups failed", domainlogger.Error(err))
 			return
 		}
 		if len(ids) == 0 {
@@ -252,7 +252,7 @@ func (s *GroupPlanService) processReminders(ctx context.Context) {
 		}
 		for _, id := range ids {
 			if err := s.sendGroupReminders(ctx, id); err != nil && ctx.Err() == nil {
-				log.Printf("send debt reminders for group %d: %v", id, err)
+				s.logger().Error(ctx, "send debt reminder failed", domainlogger.Int64("group_id", id), domainlogger.Error(err))
 			}
 		}
 		cursor = ids[len(ids)-1]

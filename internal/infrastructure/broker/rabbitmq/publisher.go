@@ -10,6 +10,8 @@ import (
 	"time"
 
 	domain_broker "github.com/Doratou/Backend/internal/domain/broker"
+	domainlogger "github.com/Doratou/Backend/internal/domain/logger"
+	"github.com/Doratou/Backend/internal/infrastructure/telemetry"
 	"github.com/google/uuid"
 	amqp "github.com/rabbitmq/amqp091-go"
 )
@@ -53,7 +55,9 @@ func (p *Publisher) getChannel() (*amqp.Channel, error) {
 }
 
 // Publish sends a domain Message to the target exchange with the specified routing key.
-func (p *Publisher) Publish(ctx context.Context, exchange, routingKey string, msg domain_broker.Message, opts ...domain_broker.PublishOption) error {
+func (p *Publisher) Publish(ctx context.Context, exchange, routingKey string, msg domain_broker.Message, opts ...domain_broker.PublishOption) (err error) {
+	ctx, finishTrace := telemetry.BeginPublish(ctx, exchange)
+	defer func() { finishTrace(err) }()
 	options := domain_broker.PublishOptions{
 		Persistent: true,
 		Timeout:    10 * time.Second,
@@ -86,6 +90,13 @@ func (p *Publisher) Publish(ctx context.Context, exchange, routingKey string, ms
 		}
 	}
 
+	telemetry.InjectMessage(ctx, map[string]any(headers))
+	if id := domainlogger.RequestIDFromContext(ctx); id != "" {
+		headers["x-request-id"] = id
+		if msg.CorrelationID == "" {
+			msg.CorrelationID = id
+		}
+	}
 	msgID := msg.ID
 	if msgID == "" {
 		msgID = uuid.NewString()
@@ -220,7 +231,9 @@ func (p *Publisher) PublishToDLQ(ctx context.Context, dlx, routingKey string, or
 }
 
 // PublishWithExpiration publishes a message with per-message TTL (expiration).
-func (p *Publisher) PublishWithExpiration(ctx context.Context, exchange, routingKey string, msg domain_broker.Message, expiration time.Duration, opts ...domain_broker.PublishOption) error {
+func (p *Publisher) PublishWithExpiration(ctx context.Context, exchange, routingKey string, msg domain_broker.Message, expiration time.Duration, opts ...domain_broker.PublishOption) (err error) {
+	ctx, finishTrace := telemetry.BeginPublish(ctx, exchange)
+	defer func() { finishTrace(err) }()
 	ch, err := p.getChannel()
 	if err != nil {
 		return err
@@ -238,6 +251,13 @@ func (p *Publisher) PublishWithExpiration(ctx context.Context, exchange, routing
 		}
 	}
 
+	telemetry.InjectMessage(ctx, map[string]any(headers))
+	if id := domainlogger.RequestIDFromContext(ctx); id != "" {
+		headers["x-request-id"] = id
+		if msg.CorrelationID == "" {
+			msg.CorrelationID = id
+		}
+	}
 	msgID := msg.ID
 	if msgID == "" {
 		msgID = uuid.NewString()

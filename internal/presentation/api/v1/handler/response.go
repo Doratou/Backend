@@ -2,11 +2,10 @@ package handler
 
 import (
 	"errors"
-	"log"
 	"strconv"
 
 	"github.com/Doratou/Backend/internal/domain/exception"
-	"github.com/Doratou/Backend/internal/domain/tokencontext"
+	"github.com/Doratou/Backend/internal/presentation/api/middleware"
 	"github.com/gin-gonic/gin"
 )
 
@@ -25,6 +24,8 @@ func fail(c *gin.Context, err error) {
 	if !errors.As(err, &appErr) {
 		appErr = exception.ErrInternal
 	}
+	c.Set(middleware.LogErrorCodeKey, appErr.Code)
+	c.Set(middleware.LogErrorKey, err)
 
 	c.JSON(appErr.HTTPStatus, gin.H{
 		"success": false,
@@ -33,16 +34,8 @@ func fail(c *gin.Context, err error) {
 	})
 }
 
-// failLogged records the underlying error for group and invite endpoints while
-// keeping internal details out of the HTTP response.
+// failLogged is retained for existing handlers; request middleware records the error.
 func failLogged(c *gin.Context, err error) {
-	var appErr *exception.AppError
-	if !errors.As(err, &appErr) {
-		appErr = exception.ErrInternal
-	}
-	userID, _ := tokencontext.GetUserID(c)
-	log.Printf("[API ERROR] method=%s route=%s status=%d code=%s user_id=%d error=%v",
-		c.Request.Method, c.FullPath(), appErr.HTTPStatus, appErr.Code, userID, err)
 	fail(c, err)
 }
 

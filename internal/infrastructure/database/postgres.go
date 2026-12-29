@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	domainlogger "github.com/Doratou/Backend/internal/domain/logger"
+	logInfra "github.com/Doratou/Backend/internal/infrastructure/logger"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
@@ -39,9 +41,13 @@ func (c Config) DSN() string {
 	)
 }
 
-func NewPostgresDatabase(ctx context.Context, cfg *Config) (Database, error) {
+func NewPostgresDatabase(ctx context.Context, cfg *Config, logs ...domainlogger.Logger) (Database, error) {
 	dsn := cfg.DSN()
-	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	gormCfg := &gorm.Config{}
+	if len(logs) > 0 {
+		gormCfg.Logger = logInfra.NewGormLogger(logs[0])
+	}
+	db, err := gorm.Open(postgres.Open(dsn), gormCfg)
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to database: %w", err)
 	}

@@ -2,7 +2,6 @@ package handler
 
 import (
 	"errors"
-	"log"
 	"net/http"
 	"strconv"
 	"time"
@@ -12,6 +11,7 @@ import (
 	"github.com/Doratou/Backend/internal/application/service"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	"github.com/Doratou/Backend/internal/domain/tokencontext"
+	"github.com/Doratou/Backend/internal/presentation/api/middleware"
 	"github.com/gin-gonic/gin"
 )
 
@@ -97,7 +97,7 @@ func (h *HamyarHandler) ListSuggestions(c *gin.Context) {
 	}
 	result, err := h.tripSuggestion.ListByGroup(c.Request.Context(), groupID, page, limit, offset)
 	if err != nil {
-		log.Printf("list trip suggestions error: %v", err)
+		c.Set(middleware.LogErrorKey, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
 		return
 	}
@@ -124,7 +124,7 @@ func (h *HamyarHandler) GetSuggestion(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "trip suggestion not found"})
 			return
 		}
-		log.Printf("get trip suggestion error: %v", err)
+		c.Set(middleware.LogErrorKey, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
 		return
 	}
@@ -158,13 +158,13 @@ func (h *HamyarHandler) Suggest(c *gin.Context) {
 		case errors.Is(err, exception.ErrTripSuggestionInProgress):
 			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 		case errors.Is(err, exception.ErrAIUnavailable):
-			log.Printf("trip suggestion ai error: %v", err)
+			c.Set(middleware.LogErrorKey, err)
 			c.JSON(http.StatusBadGateway, gin.H{"error": "ai service is currently unavailable, please try again"})
 		case errors.Is(err, exception.ErrAIBadResponse):
-			log.Printf("trip suggestion ai bad response: %v", err)
+			c.Set(middleware.LogErrorKey, err)
 			c.JSON(http.StatusBadGateway, gin.H{"error": "ai service returned an invalid response, please try again"})
 		default:
-			log.Printf("trip suggestion error: %v", err)
+			c.Set(middleware.LogErrorKey, err)
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
 		}
 		return
@@ -207,7 +207,7 @@ func (h *HamyarHandler) Forecast(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
-		log.Printf("weather forecast error: %v", err)
+		c.Set(middleware.LogErrorKey, err)
 		c.JSON(http.StatusBadGateway, gin.H{"error": "weather service is currently unavailable"})
 		return
 	}
@@ -225,7 +225,7 @@ func (h *HamyarHandler) CachedForecast(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
-		log.Printf("cached weather forecast error: %v", err)
+		c.Set(middleware.LogErrorKey, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
 		return
 	}

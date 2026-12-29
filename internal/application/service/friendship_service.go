@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"log"
 	"time"
 
 	"github.com/Doratou/Backend/bootstrap"
@@ -13,6 +12,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
+	domainlogger "github.com/Doratou/Backend/internal/domain/logger"
 	domain_db "github.com/Doratou/Backend/internal/domain/repository/DB"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
 )
@@ -29,6 +29,7 @@ type friendshipService struct {
 	attachmentURLs adapter.AttachmentURLResolver
 	cfg            FriendshipServiceConfig
 	eventPub       event.Publisher
+	log            domainlogger.Logger
 }
 
 func NewFriendshipService(
@@ -39,10 +40,16 @@ func NewFriendshipService(
 	cfg FriendshipServiceConfig,
 	consts *bootstrap.Constant,
 	eventPub event.Publisher,
+	logs ...domainlogger.Logger,
 ) adapter.FriendshipService {
+	var configuredLog domainlogger.Logger
+	if len(logs) > 0 {
+		configuredLog = logs[0]
+	}
+	logger := domainlogger.OrNop(configuredLog).With(domainlogger.String("component", "friendship.service"))
 	if cfg.RequestCooldown <= 0 {
 		defaultCooldown := consts.Friendship.DefaultRequestCooldown
-		log.Printf("[CONFIG NOTICE] Friendship RequestCooldown is not configured or non-positive (%v), applying default: %v", cfg.RequestCooldown, defaultCooldown)
+		logger.Warn(context.Background(), "using default friendship request cooldown", domainlogger.String("cooldown", defaultCooldown.String()))
 		cfg.RequestCooldown = defaultCooldown
 	}
 	event.Register(eventPub, event.FriendRequestSent{}, event.FriendRequestResponded{})
@@ -54,6 +61,7 @@ func NewFriendshipService(
 		attachmentURLs: attachmentURLs,
 		cfg:            cfg,
 		eventPub:       eventPub,
+		log:            logger,
 	}
 }
 
@@ -116,9 +124,10 @@ func (s *friendshipService) SendRequest(ctx context.Context, userID int64, req d
 		RequesterUserID: userID,
 		ReceiverUserID:  req.ReceiverUserID,
 	}); err != nil {
-		log.Printf("[EVENTBUS WARNING] failed to publish FriendRequestSent for request %d: %v", friendship.ID, err)
+		s.log.Warn(ctx, "publish friend request sent event failed", domainlogger.Int64("friendship_id", friendship.ID), domainlogger.Error(err))
 	}
 
+	s.log.Info(ctx, "friend request sent", domainlogger.Int64("user_id", userID), domainlogger.Int64("receiver_user_id", req.ReceiverUserID), domainlogger.Int64("friendship_id", friendship.ID))
 	response := dto.ToFriendRequestResponse(friendship)
 	return &response, nil
 }
@@ -165,6 +174,7 @@ func (s *friendshipService) ListRequests(ctx context.Context, userID int64, req 
 		item.Receiver.CardNumber = cardNumbers[item.Receiver.ID]
 		items = append(items, item)
 	}
+	s.log.Debug(ctx, "friend requests listed", domainlogger.Int64("user_id", userID), domainlogger.String("direction", req.Direction), domainlogger.Int64("total", total))
 	return &dto.FriendRequestListResponse{
 		Items: items,
 		Pagination: dto.FriendshipPaginationResponse{
@@ -223,6 +233,7 @@ func (s *friendshipService) ListFriends(ctx context.Context, userID int64, req d
 	for i := range items {
 		items[i].MutualGroupCount = groupCounts[items[i].User.ID]
 	}
+	s.log.Debug(ctx, "friends listed", domainlogger.Int64("user_id", userID), domainlogger.Int64("total", total))
 	return &dto.FriendListResponse{
 		Items: items,
 		Pagination: dto.FriendshipPaginationResponse{
@@ -379,9 +390,10 @@ func (s *friendshipService) respondToRequest(ctx context.Context, userID, reques
 		ResponderUserID: userID,
 		Status:          status,
 	}); err != nil {
-		log.Printf("[EVENTBUS WARNING] failed to publish FriendRequestResponded for request %d: %v", friendship.ID, err)
+		s.log.Warn(ctx, "publish friend request response event failed", domainlogger.Int64("friendship_id", friendship.ID), domainlogger.Error(err))
 	}
 
+	s.log.Info(ctx, "friend request answered", domainlogger.Int64("user_id", userID), domainlogger.Int64("friendship_id", requestID), domainlogger.String("status", string(status)))
 	response := dto.ToFriendRequestStatusResponse(friendship)
 	return &response, nil
 }
@@ -394,7 +406,7 @@ func (s *friendshipService) deleteFriendship(ctx context.Context, userID, friend
 		return err
 	}
 
-	return s.dbTrx.WithTransaction(ctx, func(trxCtx context.Context) error {
+	err := s.dbTrx.WithTransaction(ctx, func(trxCtx context.Context) error {
 		friendship, err := s.friendshipRepo.FindByID(trxCtx, friendshipID, true)
 		if err != nil {
 			return err
@@ -411,6 +423,14 @@ func (s *friendshipService) deleteFriendship(ctx context.Context, userID, friend
 		}
 		return s.friendshipRepo.DeleteByID(trxCtx, friendshipID, expectedStatus)
 	})
+	if err == nil {
+		event := "friend removed"
+		if expectedStatus == enum.FriendshipStatusPending {
+			event = "friend request canceled"
+		}
+		s.log.Info(ctx, event, domainlogger.Int64("user_id", userID), domainlogger.Int64("friendship_id", friendshipID))
+	}
+	return err
 }
 
 func (s *friendshipService) ensureActiveUser(ctx context.Context, userID int64) error {

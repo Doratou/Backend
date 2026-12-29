@@ -63,7 +63,7 @@ func (s *captchaService) Generate(ctx context.Context) (*dto.CaptchaResponse, er
 		return nil, err
 	}
 
-	log.Printf("[CAPTCHA DEV LOG] Type: %s | Identifier: %s | answer: %s (Expires in %v)", "string", cid, answer, s.cfg.TTL)
+	log.Printf("Captcha created: id=%s ttl=%v", cid, s.cfg.TTL)
 
 	return &dto.CaptchaResponse{
 		CaptchaID: cid,

@@ -49,6 +49,7 @@ func Auth(tokenMaker jwt.TokenMaker, tokenRepo cache.AuthnTokenRepository, authe
 
 		isBlacklisted, err := tokenRepo.IsBlacklisted(c.Request.Context(), claims.ID)
 		if err != nil {
+			c.Set(LogErrorKey, err)
 			respondError(c, exception.ErrInternal)
 			return
 		}
@@ -100,6 +101,7 @@ func OptionalAuth(tokenMaker jwt.TokenMaker, tokenRepo cache.AuthnTokenRepositor
 }
 
 func respondError(c *gin.Context, appErr *exception.AppError) {
+	c.Set(LogErrorCodeKey, appErr.Code)
 	c.AbortWithStatusJSON(appErr.HTTPStatus, gin.H{
 		"success": false,
 		"code":    appErr.Code,

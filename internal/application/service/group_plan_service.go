@@ -15,6 +15,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	"github.com/Doratou/Backend/internal/domain/groupadmin"
+	domainlogger "github.com/Doratou/Backend/internal/domain/logger"
 	domainDB "github.com/Doratou/Backend/internal/domain/repository/DB"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
 	"github.com/google/uuid"
@@ -37,14 +38,19 @@ type GroupPlanService struct {
 	balances domainDB.FinancialReportRepository
 	trx      database.TrxManager
 	eventPub event.Publisher
+	log      domainlogger.Logger
 }
 
-func NewGroupPlanService(repo domainDB.GroupPlanRepository, groups domainDB.GroupRepository, users domainDB.UserRepository, wallet domainDB.WalletRepository, prices domainDB.TokenPriceRepository, pricing domainDB.PricingRepository, expenses domainDB.ExpenseRepository, balances domainDB.FinancialReportRepository, trx database.TrxManager, eventPub event.Publisher) *GroupPlanService {
+func NewGroupPlanService(repo domainDB.GroupPlanRepository, groups domainDB.GroupRepository, users domainDB.UserRepository, wallet domainDB.WalletRepository, prices domainDB.TokenPriceRepository, pricing domainDB.PricingRepository, expenses domainDB.ExpenseRepository, balances domainDB.FinancialReportRepository, trx database.TrxManager, eventPub event.Publisher, logs ...domainlogger.Logger) *GroupPlanService {
+	var log domainlogger.Logger
+	if len(logs) > 0 {
+		log = logs[0]
+	}
 	event.Register(eventPub,
 		event.SettlementDebtReminderDue{},
 		event.SettlementReviewReminderDue{},
 	)
-	return &GroupPlanService{repo: repo, groups: groups, users: users, wallet: wallet, prices: prices, pricing: pricing, expenses: expenses, balances: balances, trx: trx, eventPub: eventPub}
+	return &GroupPlanService{repo: repo, groups: groups, users: users, wallet: wallet, prices: prices, pricing: pricing, expenses: expenses, balances: balances, trx: trx, eventPub: eventPub, log: domainlogger.OrNop(log)}
 }
 
 func (s *GroupPlanService) authorizedGroup(ctx context.Context, userID, groupID int64, ownerOnly, lock bool) (*entity.Group, error) {
@@ -459,6 +465,9 @@ func (s *GroupPlanService) Purchase(ctx context.Context, userID, groupID int64, 
 		created = true
 		return nil
 	})
+	if err == nil && created {
+		s.logger().Info(ctx, "premium purchase completed", domainlogger.String("event", "premium.purchase"), domainlogger.Int64("group_id", groupID), domainlogger.Int64("user_id", userID), domainlogger.Int64("wallet_transaction_id", response.WalletTransaction.ID), domainlogger.Int64("token_amount", response.WalletTransaction.TokenAmount))
+	}
 	return &response, created, err
 }
 
@@ -485,3 +494,5 @@ func (s *GroupPlanService) CheckHamyar(ctx context.Context, userID, groupID int6
 	}
 	return nil
 }
+
+func (s *GroupPlanService) logger() domainlogger.Logger { return domainlogger.OrNop(s.log) }

@@ -7,6 +7,21 @@ import (
 )
 
 var defaultEnvValues = map[string]any{
+	// Observability
+	"OTEL_SDK_DISABLED":           true,
+	"OTEL_TRACES_EXPORTER":        "otlp",
+	"OTEL_EXPORTER_OTLP_PROTOCOL": "http/protobuf",
+	"OTEL_EXPORTER_OTLP_TIMEOUT":  10000,
+	"OTEL_TRACES_SAMPLER":         "parentbased_traceidratio",
+	"OTEL_TRACES_SAMPLER_ARG":     "1",
+	"LOGGER_LEVEL":                "info",
+	"LOGGER_DIRECTORY":            "logs",
+	"LOGGER_ENVIRONMENT":          "development",
+	"LOGGER_CONSOLE_ENABLED":      true,
+	"LOGGER_MAX_SIZE_MB":          20,
+	"LOGGER_MAX_TOTAL_SIZE_MB":    200,
+	"LOGGER_RETENTION_DAYS":       14,
+
 	// Wallet
 	"WALLET_MOCK_RANDOM_ENABLED":  true,
 	"WALLET_MOCK_SUCCESS_PERCENT": 75,

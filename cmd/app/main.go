@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -16,14 +17,17 @@ import (
 	"github.com/Doratou/Backend/bootstrap"
 	"github.com/Doratou/Backend/internal/application/adapter"
 	"github.com/Doratou/Backend/internal/application/service"
+	"github.com/Doratou/Backend/internal/application/service/decorator"
 	"github.com/Doratou/Backend/internal/application/subscriber"
 	domain_broker "github.com/Doratou/Backend/internal/domain/broker"
+	domainlogger "github.com/Doratou/Backend/internal/domain/logger"
 	"github.com/Doratou/Backend/internal/infrastructure/ai"
 	brokerInfra "github.com/Doratou/Backend/internal/infrastructure/broker/rabbitmq"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
 	emailInfra "github.com/Doratou/Backend/internal/infrastructure/email"
 	inmemoryEventBus "github.com/Doratou/Backend/internal/infrastructure/eventbus/inmemory"
 	"github.com/Doratou/Backend/internal/infrastructure/jwt"
+	logInfra "github.com/Doratou/Backend/internal/infrastructure/logger"
 	mediaInfra "github.com/Doratou/Backend/internal/infrastructure/media"
 	oauthInfra "github.com/Doratou/Backend/internal/infrastructure/oauth"
 	randomInfra "github.com/Doratou/Backend/internal/infrastructure/random"
@@ -32,6 +36,7 @@ import (
 	redisRepo "github.com/Doratou/Backend/internal/infrastructure/repository/redis"
 	"github.com/Doratou/Backend/internal/infrastructure/seed"
 	"github.com/Doratou/Backend/internal/infrastructure/storage"
+	"github.com/Doratou/Backend/internal/infrastructure/telemetry"
 	weatherInfra "github.com/Doratou/Backend/internal/infrastructure/weather"
 	wsInfra "github.com/Doratou/Backend/internal/infrastructure/websocket"
 	"github.com/Doratou/Backend/internal/presentation/api/middleware"
@@ -41,13 +46,38 @@ import (
 	"github.com/Doratou/Backend/pkg/hasher"
 	"github.com/Doratou/Backend/pkg/pow"
 	mail "github.com/Doratou/Backend/pkg/wneessen-go-mail"
+	"github.com/gin-gonic/gin"
 )
 
 func main() {
+	if err := run(); err != nil {
+		logInfra.StartupFailure("api")
+		os.Exit(1)
+	}
+}
+
+func run() error {
 	cfg, err := bootstrap.Run()
 	if err != nil {
-		log.Fatalf("bootstrap error: %v", err)
+		return fmt.Errorf("bootstrap error: %w", err)
 	}
+
+	appLogger, err := logInfra.NewApplication(cfg.Environment, "api")
+	if err != nil {
+		return fmt.Errorf("initialize logger: %w", err)
+	}
+	defer func() {
+		if err := appLogger.Close(); err != nil {
+			logInfra.StartupFailure("api")
+		}
+	}()
+	defer logInfra.RedirectStandard(appLogger.With(domainlogger.String("component", "legacy")))()
+	gin.DefaultWriter = logInfra.Writer(appLogger.With(domainlogger.String("component", "gin")))
+	gin.DefaultErrorWriter = gin.DefaultWriter
+	ctx := domainlogger.ContextWithLogger(context.Background(), appLogger)
+	tracing, stopTracing := telemetry.Start(ctx, cfg.Environment.Telemetry, "api", cfg.Environment.Logger.Environment, appLogger)
+	defer stopTracing()
+	appLogger.Info(ctx, "application starting")
 
 	// 1. PostgreSQL connection with GORM & connection pool
 	dbEnv := cfg.Environment.DataBase
@@ -63,22 +93,24 @@ func main() {
 		MaxDbLifeTime: cfg.Constant.Database.MaxDbLifeTime,
 	}
 	dbConnCtx, cancelDb := context.WithTimeout(context.Background(), 10*time.Second)
-	postgresDB, err := database.NewPostgresDatabase(dbConnCtx, dbCfg)
+	postgresDB, err := database.NewPostgresDatabase(dbConnCtx, dbCfg, appLogger)
 	cancelDb()
 	if err != nil {
-		log.Fatalf("failed to connect to PostgreSQL: %v", err)
+		appLogger.Error(ctx, "failed to connect to PostgreSQL", domainlogger.Error(err))
+		return errors.New("failed to connect to PostgreSQL; see application log")
 	}
 	sqlDB, err := postgresDB.GetGormDB().DB()
 	if err == nil {
 		defer sqlDB.Close()
 	}
-	log.Print("PostgreSQL connected (GORM)")
+	appLogger.Info(ctx, "PostgreSQL connected")
 
 	// 2. Redis connection
 	redisEnv := cfg.Environment.Redis
 	redisDBNum, err := strconv.Atoi(redisEnv.RDBNumber)
 	if err != nil || redisDBNum < 0 {
-		log.Fatal("RDB_DB_NUMBER must be a non-negative integer")
+		appLogger.Error(ctx, "RDB_DB_NUMBER must be a non-negative integer")
+		return errors.New("RDB_DB_NUMBER must be a non-negative integer")
 	}
 	redisCfg := &redisInfra.Config{
 		Host:      redisEnv.Host,
@@ -90,10 +122,11 @@ func main() {
 	redisCache, err := redisInfra.NewRedisDatabase(redisConnCtx, redisCfg)
 	cancelRedis()
 	if err != nil {
-		log.Fatalf("failed to connect to Redis: %v", err)
+		appLogger.Error(ctx, "failed to connect to Redis", domainlogger.Error(err))
+		return errors.New("failed to connect to Redis; see application log")
 	}
 	defer redisCache.GetClient().Close()
-	log.Print("Redis connected")
+	appLogger.Info(ctx, "Redis connected")
 
 	// 3. RustFS / MinIO S3 Object Storage connection
 	rustfsEnv := cfg.Environment.RustFS
@@ -111,7 +144,8 @@ func main() {
 	rustfsStorage, err := storage.NewRustFSRepository(rustfsConnCtx, rustfsCfg)
 	cancelRustFS()
 	if err != nil {
-		log.Fatalf("failed to connect to RustFS storage: %v", err)
+		appLogger.Error(ctx, "failed to connect to RustFS storage", domainlogger.Error(err))
+		return errors.New("failed to connect to RustFS storage; see application log")
 	}
 	log.Print("RustFS storage connected and bucket verified")
 
@@ -193,13 +227,14 @@ func main() {
 	captchaMan := captcha.NewDigitCaptcha(nil)
 	jwtMaker, err := jwt.NewJWTMaker(cfg.Environment.JWT.SecretKey, userRepo)
 	if err != nil {
-		log.Fatalf("failed to initialize JWT maker: %v", err)
+		appLogger.Error(ctx, "failed to initialize JWT maker", domainlogger.Error(err))
+		return errors.New("failed to initialize JWT maker; see application log")
 	}
 
 	// 6.1 Database Seeder (idempotent: seeds regular user & admin user if not present)
 	seedCtx, cancelSeed := context.WithTimeout(context.Background(), 15*time.Second)
 	if err := seed.Run(seedCtx, userRepo, postgresDB, groupRepo, inviteRepo, passwordHasher, cfg.Environment.Seed); err != nil {
-		log.Printf("[SEED WARNING] database seeder finished with notice/error: %v", err)
+		appLogger.Warn(ctx, "database seeder finished with notice", domainlogger.Error(err))
 	}
 	cancelSeed()
 
@@ -232,11 +267,13 @@ func main() {
 	})
 	emailRenderer, err := emailInfra.NewOTPEmailRenderer(cfg.Environment.Email.FontBaseURL)
 	if err != nil {
-		log.Fatalf("failed to initialize OTP email template: %v", err)
+		appLogger.Error(ctx, "failed to initialize OTP email template", domainlogger.Error(err))
+		return errors.New("failed to initialize OTP email template; see application log")
 	}
 	emailFontFiles, err := emailInfra.OTPEmailFontFiles()
 	if err != nil {
-		log.Fatalf("failed to initialize OTP email fonts: %v", err)
+		appLogger.Error(ctx, "failed to initialize OTP email fonts", domainlogger.Error(err))
+		return errors.New("failed to initialize OTP email fonts; see application log")
 	}
 	otpService := service.NewOTPService(
 		otpRepo,
@@ -245,17 +282,18 @@ func main() {
 		emailRenderer,
 		rmqPublisher,
 		service.OTPServiceConfig{
-			TTL:                  cfg.Environment.OTP.TTL,
-			VerifiedTTL:          cfg.Environment.OTP.VerifiedTTL,
-			Digits:               cfg.Environment.OTP.Digits,
-			EmailDeliveryEnabled: cfg.Environment.Email.DeliveryEnabled,
-			EmailDeliveryMode:    cfg.Environment.Email.DeliveryMode,
-			SMSConfigured:        strings.TrimSpace(cfg.Environment.SMS.FerzzAccessToken) != "",
+			TTL:                     cfg.Environment.OTP.TTL,
+			VerifiedTTL:             cfg.Environment.OTP.VerifiedTTL,
+			Digits:                  cfg.Environment.OTP.Digits,
+			EmailDeliveryEnabled:    cfg.Environment.Email.DeliveryEnabled,
+			EmailDeliveryMode:       cfg.Environment.Email.DeliveryMode,
+			SMSConfigured:           strings.TrimSpace(cfg.Environment.SMS.FerzzAccessToken) != "",
+			DevelopmentCodeReporter: logInfra.DevelopmentCode,
 		},
 		cfg.Constant,
 	)
 
-	authService := service.NewAuthService(
+	authService := decorator.NewAuthLoggingDecorator(service.NewAuthService(
 		userRepo,
 		oauthRepo,
 		attachmentRepo,
@@ -272,7 +310,7 @@ func main() {
 			RefreshTokenTTL: cfg.Environment.JWT.RefreshTokenTTL,
 		},
 		cfg.Constant,
-	)
+	), appLogger)
 
 	captchaService := service.NewCaptchaService(
 		captchaRepo,
@@ -292,7 +330,7 @@ func main() {
 		ShutdownTimeout: ebCfg.ShutdownTimeout,
 	})
 
-	groupPlanService := service.NewGroupPlanService(groupPlanRepo, groupRepo, userRepo, walletRepo, tokenPriceRepo, pricingRepo, expenseRepo, financialReportRepo, dbTrxManager, eventBus)
+	groupPlanService := service.NewGroupPlanService(groupPlanRepo, groupRepo, userRepo, walletRepo, tokenPriceRepo, pricingRepo, expenseRepo, financialReportRepo, dbTrxManager, eventBus, appLogger)
 	appReviewURL := strings.TrimSpace(cfg.Environment.Telegram.AppReviewURL)
 	if appReviewURL == "" {
 		appReviewURL = strings.TrimSpace(cfg.Environment.Telegram.MaramURL)
@@ -315,7 +353,7 @@ func main() {
 			DongReminderMinToman:    cfg.Environment.Cron.DongReminderMinAmountToman,
 		},
 	)
-	attachmentService := service.NewAttachmentService(
+	attachmentService := decorator.NewAttachmentLoggingDecorator(service.NewAttachmentService(
 		attachmentRepo,
 		groupRepo,
 		expenseRepo,
@@ -330,40 +368,41 @@ func main() {
 		},
 		cfg.Constant,
 		groupPlanRepo,
-	)
-	var groupService adapter.GroupService = service.NewGroupService(groupRepo, attachmentRepo, attachmentService, groupPlanService, friendshipRepo, eventBus)
-	var inviteService adapter.InviteService = service.NewInviteService(groupRepo, inviteRepo, friendshipRepo, userRepo, passwordHasher, cfg.Environment.Invite.SecretKey, cfg.Environment.Invite.DirectInviteRejectCooldown, eventBus)
-	pollService := service.NewPollService(pollRepo, userRepo, dbTrxManager, eventBus)
-	luckyDrawService := service.NewLuckyDrawService(luckyDrawRepo, userRepo, dbTrxManager, randomInfra.NewCryptoGenerator(), eventBus)
+	), appLogger)
+	var groupService adapter.GroupService = decorator.NewGroupLoggingDecorator(service.NewGroupService(groupRepo, attachmentRepo, attachmentService, groupPlanService, friendshipRepo, eventBus), appLogger)
+	var inviteService adapter.InviteService = decorator.NewInviteLoggingDecorator(service.NewInviteService(groupRepo, inviteRepo, friendshipRepo, userRepo, passwordHasher, cfg.Environment.Invite.SecretKey, cfg.Environment.Invite.DirectInviteRejectCooldown, eventBus), appLogger)
+	pollService := service.NewPollService(pollRepo, userRepo, dbTrxManager, eventBus, appLogger)
+	luckyDrawService := decorator.NewLuckyDrawLoggingDecorator(service.NewLuckyDrawService(luckyDrawRepo, userRepo, dbTrxManager, randomInfra.NewCryptoGenerator(), eventBus), appLogger)
 
-	adminReportService := service.NewAdminReportService(
+	adminReportService := decorator.NewAdminReportLoggingDecorator(service.NewAdminReportService(
 		adminReportRepo,
 		userRepo,
 		groupRepo,
 		friendshipRepo,
 		attachmentService,
 		eventBus,
-	)
-	tokenPriceService := service.NewTokenPriceService(tokenPriceRepo, eventBus)
+	), appLogger)
+	tokenPriceService := decorator.NewTokenPriceLoggingDecorator(service.NewTokenPriceService(tokenPriceRepo, eventBus), appLogger)
 	weatherService := service.NewWeatherService(redisRepo.NewCachedWeatherProvider(weatherInfra.NewOpenMeteoClient(), redisCache))
 	llmClient, aiModel, err := ai.NewClientFromEnv(cfg.Environment.AI, cfg.Environment.AvalAI, cfg.Environment.TokenRouter)
 	if err != nil {
-		log.Fatalf("initialize AI client: %v", err)
+		appLogger.Error(ctx, "initialize AI client", domainlogger.Error(err))
+		return errors.New("initialize AI client; see application log")
 	}
-	settlementService := service.NewSettlementService(settlementRepo, financialReportRepo, userRepo, dbTrxManager, attachmentService, groupPlanService, friendshipRepo, eventBus)
-	expenseService := service.NewExpenseService(expenseRepo, userRepo, dbTrxManager, attachmentService)
+	settlementService := decorator.NewSettlementLoggingDecorator(service.NewSettlementService(settlementRepo, financialReportRepo, userRepo, dbTrxManager, attachmentService, groupPlanService, friendshipRepo, eventBus), appLogger)
+	expenseService := decorator.NewExpenseLoggingDecorator(service.NewExpenseService(expenseRepo, userRepo, dbTrxManager, attachmentService), appLogger)
 	readTrxManager := database.NewReadSnapshotTrxManager(postgresDB)
 	walletCfg := cfg.Environment.Wallet
-	walletService := service.NewWalletService(walletRepo, userRepo, tokenPriceRepo, pricingRepo, dbTrxManager, readTrxManager, randomInfra.NewCryptoGenerator(), service.WalletServiceConfig{
+	walletService := decorator.NewWalletLoggingDecorator(service.NewWalletService(walletRepo, userRepo, tokenPriceRepo, pricingRepo, dbTrxManager, readTrxManager, randomInfra.NewCryptoGenerator(), service.WalletServiceConfig{
 		MockRandomEnabled: walletCfg.MockRandomEnabled, MockSuccessPercent: walletCfg.MockSuccessPercent,
-	})
+	}), appLogger)
 	settlementPlanner := redisRepo.NewCachedSettlementPlanner(
 		service.NewDirectSettlementPlanner(),
 		cacheAsideStore,
 		cfg.Constant.Cache.SettlementPlanTTL,
 	)
 	financialReportService := service.NewFinancialReportService(financialReportRepo, userRepo, readTrxManager, attachmentService, groupPlanRepo, friendshipRepo, settlementPlanner)
-	checklistService := service.NewChecklistService(checklistRepo, dbTrxManager, readTrxManager, attachmentService, eventBus)
+	checklistService := decorator.NewChecklistLoggingDecorator(service.NewChecklistService(checklistRepo, dbTrxManager, readTrxManager, attachmentService, eventBus), appLogger)
 	galleryService := service.NewGalleryService(galleryRepo, groupPlanRepo, dbTrxManager, readTrxManager, rustfsStorage, attachmentService, mediaInfra.NewGalleryInspector(), cfg.Constant)
 	friendshipService := service.NewFriendshipService(
 		friendshipRepo,
@@ -376,9 +415,10 @@ func main() {
 		},
 		cfg.Constant,
 		eventBus,
+		appLogger,
 	)
 
-	userService := service.NewUserService(
+	userService := decorator.NewUserLoggingDecorator(service.NewUserService(
 		userRepo,
 		friendshipRepo,
 		attachmentService,
@@ -386,7 +426,7 @@ func main() {
 		tokenRepo,
 		jwtMaker,
 		redisTrxManager,
-	)
+	), appLogger)
 
 	var wsRuntime *wsInfra.Runtime
 	if wsCfg := cfg.ResolveWS(); wsCfg.Enabled {
@@ -409,7 +449,7 @@ func main() {
 	notificationPreferenceRepo := postgresRepo.NewNotificationPreferenceRepository(postgresDB)
 	telegramNotificationPublisher := service.NewTelegramNotificationPublisher(rmqPublisher, userRepo, notificationPreferenceRepo)
 
-	notificationService := service.NewNotificationService(
+	notificationService := decorator.NewNotificationLoggingDecorator(service.NewNotificationService(
 		notificationRepo,
 		groupRepo,
 		dbTrxManager,
@@ -421,11 +461,11 @@ func main() {
 			EventPublisher: eventBus,
 			PreferenceRepo: notificationPreferenceRepo,
 		},
-	)
+	), appLogger)
 
-	tripSuggestionService := service.NewTripSuggestionService(
+	tripSuggestionService := decorator.NewTripSuggestionLoggingDecorator(service.NewTripSuggestionService(
 		llmClient, weatherService, tripSuggestionRepo, checklistRepo, aiModel, groupPlanService, dbTrxManager, rmqPublisher, eventBus,
-	)
+	), appLogger)
 
 	if _, err := subscriber.RegisterNotificationSubscribers(eventBus, notificationService, groupRepo, userRepo); err != nil {
 		panic(err)
@@ -437,7 +477,7 @@ func main() {
 		panic(err)
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	eventBus.Start(ctx)
@@ -476,9 +516,9 @@ func main() {
 	adminReportHandler := handler.NewAdminReportHandler(adminReportService)
 	hamyarHandler := handler.NewHamyarHandler(tripSuggestionService, weatherService, groupService)
 
-	friendshipHandler := handler.NewFriendshipHandler(friendshipService)
+	friendshipHandler := handler.NewFriendshipHandler(friendshipService, appLogger.With(domainlogger.String("component", "friendship.handler")))
 	groupHandler := handler.NewGroupHandler(groupService)
-	pollHandler := handler.NewPollHandler(pollService)
+	pollHandler := handler.NewPollHandler(pollService, appLogger.With(domainlogger.String("component", "poll.handler")))
 	checklistHandler := handler.NewChecklistHandler(checklistService)
 	expenseHandler := handler.NewExpenseHandler(expenseService)
 	settlementHandler := handler.NewSettlementHandler(settlementService)
@@ -568,6 +608,8 @@ func main() {
 		TokenMaker:                 jwtMaker,
 		TokenRepo:                  tokenRepo,
 		EmailFontFiles:             emailFontFiles,
+		Logger:                     appLogger,
+		Telemetry:                  tracing,
 		RateLimiters:               routeLimiters,
 	})
 
@@ -583,23 +625,32 @@ func main() {
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
+	serverErrors := make(chan error, 1)
 	go func() {
-		log.Printf("HTTP server listening on %s", server.Addr)
+		appLogger.Info(ctx, "HTTP server listening", domainlogger.String("address", server.Addr))
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Fatalf("HTTP server error: %v", err)
+			serverErrors <- err
 		}
 	}()
 
-	<-ctx.Done()
-	log.Print("Shutdown signal received, shutting down gracefully...")
+	select {
+	case <-ctx.Done():
+	case err := <-serverErrors:
+		appLogger.Error(ctx, "HTTP server failed", domainlogger.Error(err))
+		return errors.New("HTTP server failed; see application log")
+	}
+	appLogger.Info(ctx, "application shutting down")
 	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancelShutdown()
 	if err := server.Shutdown(shutdownCtx); err != nil {
-		log.Printf("error during HTTP server shutdown: %v", err)
+		appLogger.Error(ctx, "HTTP server shutdown failed", domainlogger.Error(err))
+		_ = server.Close()
+		return errors.New("HTTP server shutdown failed; see application log")
 	}
 	if err := eventBus.Shutdown(shutdownCtx); err != nil {
 		log.Printf("error during EventBus shutdown: %v", err)
 	}
 	wsRuntime.Shutdown()
-	log.Print("Server stopped")
+	appLogger.Info(ctx, "application stopped")
+	return nil
 }
