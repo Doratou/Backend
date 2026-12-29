@@ -76,6 +76,9 @@ func registerAdminGroupRoutes(v1 *gin.RouterGroup, d Dependencies, auth gin.Hand
 	if h := d.GroupPlanHandler; h != nil {
 		groups.GET("/plan", read, h.Get)
 	}
+	if h := d.BadgeHandler; h != nil {
+		groups.GET("/awards", read, h.GetGroupAwards)
+	}
 }
 func adminGroupScope(action groupadmin.Action) gin.HandlerFunc {
 	return func(c *gin.Context) {

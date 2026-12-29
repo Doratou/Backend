@@ -200,6 +200,7 @@ func run() error {
 	financialReportRepo := postgresRepo.NewFinancialReportRepository(postgresDB)
 	luckyDrawRepo := postgresRepo.NewLuckyDrawRepository(postgresDB)
 	notificationRepo := postgresRepo.NewNotificationRepository(postgresDB)
+	badgeRepo := postgresRepo.NewBadgeRepository(postgresDB)
 	cacheAsideStore := redisRepo.NewCacheAsideStore(redisCache)
 	tokenPriceRepo := redisRepo.NewCachedTokenPriceRepository(
 		postgresRepo.NewTokenPriceRepository(postgresDB),
@@ -467,10 +468,17 @@ func run() error {
 		llmClient, weatherService, tripSuggestionRepo, checklistRepo, aiModel, groupPlanService, dbTrxManager, rmqPublisher, eventBus,
 	), appLogger)
 
+	badgeService := decorator.NewBadgeLoggingDecorator(service.NewBadgeService(
+		badgeRepo, userRepo, groupRepo, dbTrxManager, attachmentService, eventBus, appLogger,
+	), appLogger)
+
 	if _, err := subscriber.RegisterNotificationSubscribers(eventBus, notificationService, groupRepo, userRepo); err != nil {
 		panic(err)
 	}
 	if _, err := subscriber.RegisterTelegramSubscribers(eventBus, telegramNotificationPublisher, groupRepo, userRepo); err != nil {
+		panic(err)
+	}
+	if _, err := subscriber.RegisterBadgeSubscribers(eventBus, badgeService); err != nil {
 		panic(err)
 	}
 	if err := eventBus.Validate(); err != nil {
@@ -526,6 +534,7 @@ func run() error {
 	luckyDrawHandler := handler.NewLuckyDrawHandler(luckyDrawService)
 	inviteHandler := handler.NewInviteHandler(inviteService)
 	notificationHandler := handler.NewNotificationHandler(notificationService)
+	badgeHandler := handler.NewBadgeHandler(badgeService)
 	tokenPriceHandler := handler.NewTokenPriceHandler(tokenPriceService)
 	walletHandler := handler.NewWalletHandler(walletService)
 	tgResolved, _ := cfg.ResolveTelegram()
@@ -587,6 +596,7 @@ func run() error {
 		AttachmentHandler:          attachmentHandler,
 		AdminReportHandler:         adminReportHandler,
 		NotificationHandler:        notificationHandler,
+		BadgeHandler:               badgeHandler,
 		TokenPriceHandler:          tokenPriceHandler,
 		WalletHandler:              walletHandler,
 		WSHandler:                  wsHandler,
