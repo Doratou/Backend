@@ -60,6 +60,7 @@ func TestPublishers_AllRegistrationsValidateWithNotificationSubscribers(t *testi
 	_ = NewCronNotificationService(nil, nil, nil, nil, nil, appBus, CronNotificationConfig{})
 	_ = NewTripSuggestionService(nil, nil, nil, nil, "model", nil, nil, nil, appBus)
 	_ = NewNotificationService(nil, nil, nil, nil, NotificationServiceConfig{EventPublisher: appBus})
+	badgeSvc := NewBadgeService(nil, nil, nil, nil, nil, appBus, nil)
 
 	notifStub := &noopNotifService{}
 	if _, err := subscriber.RegisterNotificationSubscribers(appBus, notifStub, nil, nil); err != nil {
@@ -67,6 +68,9 @@ func TestPublishers_AllRegistrationsValidateWithNotificationSubscribers(t *testi
 	}
 	if _, err := subscriber.RegisterTelegramSubscribers(appBus, &noopTelegramNotifService{}, nil, nil); err != nil {
 		t.Fatalf("RegisterTelegramSubscribers failed: %v", err)
+	}
+	if _, err := subscriber.RegisterBadgeSubscribers(appBus, badgeSvc); err != nil {
+		t.Fatalf("RegisterBadgeSubscribers failed: %v", err)
 	}
 	if err := appBus.Validate(); err != nil {
 		t.Fatalf("app EventBus Validate() failed: %v", err)

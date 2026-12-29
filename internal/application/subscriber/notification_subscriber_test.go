@@ -116,6 +116,7 @@ func setupNotificationBus(t *testing.T, notif adapter.NotificationService, group
 		event.FriendRequestSent{},
 		event.FriendRequestResponded{},
 		event.SettlementCreated{},
+		event.BadgeTierUpgraded{},
 	)
 	subs, err := subscriber.RegisterNotificationSubscribers(bus, notif, groups, users)
 	if err != nil {
@@ -688,5 +689,35 @@ func TestNotificationSubscriber_CronNotificationEvents(t *testing.T) {
 	d2 := c2.data.(payload.SettlementDongReminderData)
 	if c2.recipientID != 21 || c2.event != payload.NotificationEventSettlementDongReminder || d2.CreditorName != "Sara" || d2.AmountToman != 85000 || d2.GroupName != "North Trip" {
 		t.Errorf("unexpected SettlementDongReminder dispatch: %+v data=%+v", c2, d2)
+	}
+}
+
+func TestNotificationSubscriber_BadgeTierUpgraded(t *testing.T) {
+	ctx := context.Background()
+	notif := &mockNotifService{}
+	bus := setupNotificationBus(t, notif, nil, nil)
+
+	now := time.Now().UTC()
+	if err := bus.Publish(ctx, event.BadgeTierUpgraded{
+		BaseEvent:     event.BaseEvent{At: now},
+		UserID:        42,
+		BadgeKey:      enum.BadgeKeyGroupRegular,
+		OldTier:       enum.BadgeTierNone,
+		NewTier:       enum.BadgeTierBronze,
+		ProgressCount: 3,
+	}); err != nil {
+		t.Fatalf("unexpected publish error: %v", err)
+	}
+
+	if len(notif.calls) != 1 {
+		t.Fatalf("expected 1 badge dispatch, got %d", len(notif.calls))
+	}
+	c := notif.calls[0]
+	d := c.data.(payload.BadgeTierUpgradedData)
+	if c.kind != "user" || c.recipientID != 42 || c.groupID != nil || c.actorID != nil || c.event != payload.NotificationEventBadgeTierUpgraded {
+		t.Fatalf("unexpected badge notification call: %+v", c)
+	}
+	if d.BadgeKey != "GROUP_REGULAR" || d.BadgeTitleFA != "پایه‌ثابت" || d.OldTier != "NONE" || d.NewTier != "BRONZE" || d.ProgressCount != 3 {
+		t.Fatalf("unexpected badge notification payload: %+v", d)
 	}
 }
