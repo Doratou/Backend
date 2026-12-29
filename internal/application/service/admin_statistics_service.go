@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Doratou/Backend/internal/domain/exception"
+	domainlogger "github.com/Doratou/Backend/internal/domain/logger"
 	domainDB "github.com/Doratou/Backend/internal/domain/repository/DB"
 	"github.com/Doratou/Backend/internal/domain/repository/cache"
 	"github.com/google/uuid"
@@ -97,6 +98,8 @@ func (s *AdminStatisticsService) snapshot(ctx context.Context, key string, load 
 		cached = nil
 	}
 	if cached != nil && time.Since(previous.CalculatedAt) < statisticsFreshFor {
+		domainlogger.FromContext(ctx).Debug(ctx, "admin statistics served from cache",
+			domainlogger.String("event", "admin.statistics.cache_hit"), domainlogger.String("snapshot", key))
 		return cached, nil
 	}
 
@@ -115,9 +118,17 @@ func (s *AdminStatisticsService) snapshot(ctx context.Context, key string, load 
 
 func (s *AdminStatisticsService) refreshSnapshot(ctx context.Context, key string, cached []byte, load func(context.Context, time.Time) (any, error)) (json.RawMessage, error) {
 	var previous adminStatisticsSnapshot
+	log := domainlogger.FromContext(ctx).With(domainlogger.String("snapshot", key))
 	owner := uuid.NewString()
 	acquired, err := s.cache.Acquire(ctx, key, owner, statisticsLockTTL)
 	if err != nil || !acquired {
+		if err != nil {
+			log.Warn(ctx, "admin statistics refresh lease unavailable", domainlogger.String("event", "admin.statistics.lock_failed"),
+				domainlogger.Bool("using_stale_cache", cached != nil), domainlogger.Error(err))
+		} else {
+			log.Debug(ctx, "admin statistics refresh already in progress", domainlogger.String("event", "admin.statistics.refresh_busy"),
+				domainlogger.Bool("using_stale_cache", cached != nil))
+		}
 		if cached != nil {
 			return cached, nil
 		}
@@ -135,6 +146,8 @@ func (s *AdminStatisticsService) refreshSnapshot(ctx context.Context, key string
 
 	// A concurrent request may have finished refreshing between Get and Acquire.
 	if latest, err := s.cache.Get(ctx, key); err != nil {
+		log.Warn(ctx, "admin statistics cache read failed", domainlogger.String("event", "admin.statistics.cache_read_failed"),
+			domainlogger.Bool("using_stale_cache", cached != nil), domainlogger.Error(err))
 		if cached != nil {
 			return cached, nil
 		}
@@ -158,10 +171,14 @@ func (s *AdminStatisticsService) refreshSnapshot(ctx context.Context, key string
 			err = s.cache.Set(queryCtx, key, data, statisticsRetainFor)
 		}
 		if err == nil {
+			log.Info(ctx, "admin statistics snapshot refreshed", domainlogger.String("event", "admin.statistics.refreshed"),
+				domainlogger.Int64("duration_ms", time.Since(now).Milliseconds()))
 			return data, nil
 		}
 	}
 	refreshFailed = true
+	log.Warn(ctx, "admin statistics refresh failed", domainlogger.String("event", "admin.statistics.refresh_failed"),
+		domainlogger.Bool("using_stale_cache", cached != nil), domainlogger.Error(err))
 	if cached != nil {
 		return cached, nil
 	}

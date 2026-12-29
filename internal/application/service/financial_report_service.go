@@ -14,6 +14,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/exception"
 	"github.com/Doratou/Backend/internal/domain/finance"
 	"github.com/Doratou/Backend/internal/domain/groupadmin"
+	domainlogger "github.com/Doratou/Backend/internal/domain/logger"
 	domainDB "github.com/Doratou/Backend/internal/domain/repository/DB"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
 )
@@ -205,6 +206,9 @@ func (s *financialReportService) ExpenseGraph(ctx context.Context, userID, group
 	for _, member := range members {
 		report.Nodes = append(report.Nodes, profiles[member.ID])
 	}
+	domainlogger.FromContext(ctx).Debug(ctx, "raw expense graph loaded",
+		domainlogger.String("event", "finance.expense_graph"), domainlogger.Int64("group_id", groupID),
+		domainlogger.Int("expense_edges", len(report.Edges)), domainlogger.Int("settlement_edges", len(report.SettlementEdges)))
 	return &report, nil
 }
 
@@ -352,14 +356,27 @@ func (s *financialReportService) settlementPlan(ctx context.Context, userID, gro
 	if err != nil {
 		return report, nil, nil, nil, err
 	}
+	log := domainlogger.FromContext(ctx)
+	fields := []domainlogger.Field{domainlogger.Int64("group_id", groupID), domainlogger.Int("position_count", len(positions))}
 	if snapshot != nil {
+		log.Debug(ctx, "archived settlement plan loaded", append(fields,
+			domainlogger.String("event", "finance.settlement_snapshot_loaded"), domainlogger.Int("edge_count", len(snapshot.Edges)))...)
 		return report, positions, snapshot.Edges, members, nil
 	}
+	started := time.Now()
 	edges, optimal, err := s.planner.Plan(ctx, groupID, report.BalanceRevision, positions)
 	if err != nil {
 		return report, nil, nil, nil, financialCalculationError(err)
 	}
 	report.IsOptimal = optimal
+	fields = append(fields, domainlogger.String("event", "finance.settlement_plan_ready"),
+		domainlogger.Int("edge_count", len(edges)), domainlogger.Bool("is_optimal", optimal),
+		domainlogger.Int64("duration_ms", time.Since(started).Milliseconds()))
+	if optimal {
+		log.Debug(ctx, "settlement plan ready", fields...)
+	} else {
+		log.Info(ctx, "settlement plan ready without optimality guarantee", fields...)
+	}
 	return report, positions, edges, members, nil
 }
 
