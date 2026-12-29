@@ -2,6 +2,7 @@ package decorator
 
 import (
 	"context"
+	"mime/multipart"
 	"time"
 
 	"github.com/Doratou/Backend/internal/application/adapter"
@@ -75,15 +76,13 @@ func (s *userLogging) RegenerateFriendCode(ctx context.Context, userID int64) (r
 	return
 }
 
-func (s *userLogging) ActivateUserStatus(ctx context.Context, userID int64) (result0 *dto.UserResponse, err error) {
-	fields := []domainlogger.Field{domainlogger.Any("user_id", userID)}
-	started := time.Now()
-	result0, err = s.UserService.ActivateUserStatus(ctx, userID)
+func (s *userLogging) ActivateUserStatus(ctx context.Context, userID int64) (*dto.UserResponse, error) {
+	result, err := s.UserService.ActivateUserStatus(ctx, userID)
 	if err == nil {
-		fields = append(fields, operationFields(result0)...)
-		s.log.Info(ctx, "operation completed", append(fields, domainlogger.String("event", "user.activate_user_status"), domainlogger.Int64("duration_ms", time.Since(started).Milliseconds()))...)
+		s.log.Info(ctx, "account activated", domainlogger.String("event", "admin.user.activated"),
+			domainlogger.Int64("target_user_id", userID))
 	}
-	return
+	return result, err
 }
 
 func (s *userLogging) AdminListUsers(ctx context.Context, adminID int64, filter dto.AdminUserFilterRequest, page, limit, offset int) (result0 *dto.PaginatedResponse[dto.AdminUserResponse], err error) {
@@ -119,4 +118,31 @@ func (s *userLogging) AdminUpdateUserRole(ctx context.Context, adminUserID, targ
 		s.log.Info(ctx, "operation completed", append(fields, domainlogger.String("event", "user.admin_update_user_role"), domainlogger.Int64("duration_ms", time.Since(started).Milliseconds()))...)
 	}
 	return
+}
+
+func (s *userLogging) BlockAccount(ctx context.Context, adminID, targetID int64) (*dto.BlockAccountResponse, error) {
+	result, err := s.UserService.BlockAccount(ctx, adminID, targetID)
+	if err == nil {
+		s.log.Info(ctx, "account blocked", domainlogger.String("event", "admin.user.blocked"),
+			domainlogger.Int64("admin_id", adminID), domainlogger.Int64("target_user_id", targetID))
+	}
+	return result, err
+}
+
+func (s *userLogging) AdminUpdateProfile(ctx context.Context, adminID, targetID int64, req dto.AdminUpdateProfileRequest) (*dto.AdminUserResponse, error) {
+	result, err := s.UserService.AdminUpdateProfile(ctx, adminID, targetID, req)
+	if err == nil {
+		s.log.Info(ctx, "admin updated user profile", domainlogger.String("event", "admin.user.profile_updated"),
+			domainlogger.Int64("admin_id", adminID), domainlogger.Int64("target_user_id", targetID))
+	}
+	return result, err
+}
+
+func (s *userLogging) AdminUploadAvatar(ctx context.Context, targetUserID int64, file *multipart.FileHeader) (*dto.AttachmentResponse, error) {
+	result, err := s.UserService.AdminUploadAvatar(ctx, targetUserID, file)
+	if err == nil && result != nil {
+		s.log.Info(ctx, "admin replaced user avatar", domainlogger.String("event", "admin.user.avatar_updated"),
+			domainlogger.Int64("target_user_id", targetUserID), domainlogger.Int64("attachment_id", result.ID))
+	}
+	return result, err
 }

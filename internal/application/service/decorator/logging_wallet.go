@@ -29,3 +29,15 @@ func (s *walletLogging) Purchase(ctx context.Context, userID int64, idempotencyK
 	}
 	return
 }
+
+func (s *walletLogging) AdminAdjust(ctx context.Context, adminID, targetID int64, key string, req dto.AdminWalletAdjustmentRequest) (*dto.AdminWalletTransactionResponse, bool, error) {
+	result, created, err := s.WalletService.AdminAdjust(ctx, adminID, targetID, key, req)
+	if err == nil && created && result != nil {
+		s.log.Info(ctx, "admin balance adjustment applied",
+			domainlogger.String("event", "admin.wallet.adjustment_applied"),
+			domainlogger.Int64("admin_id", adminID), domainlogger.Int64("target_user_id", targetID),
+			domainlogger.Int64("transaction_id", result.ID), domainlogger.Int64("token_amount", req.TokenAmount),
+			domainlogger.String("direction", string(req.Direction)), domainlogger.String("reason", string(req.Reason)))
+	}
+	return result, created, err
+}
