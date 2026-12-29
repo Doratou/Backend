@@ -17,6 +17,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	"github.com/Doratou/Backend/internal/domain/groupadmin"
+	domainlogger "github.com/Doratou/Backend/internal/domain/logger"
 	repo "github.com/Doratou/Backend/internal/domain/repository/DB"
 	storage "github.com/Doratou/Backend/internal/domain/repository/storage"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
@@ -110,8 +111,16 @@ func (s *GalleryService) change(ctx context.Context, userID, groupID int64, acti
 	if err != nil && len(uploaded) > 0 {
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
-		if e := s.files.DeleteFilesBatch(cleanup, uploaded); e != nil {
-			_ = s.repo.EnqueueDeletions(cleanup, uploaded)
+		if deleteErr := s.files.DeleteFilesBatch(cleanup, uploaded); deleteErr != nil {
+			log := domainlogger.FromContext(ctx)
+			fields := []domainlogger.Field{domainlogger.Int64("group_id", groupID), domainlogger.Int("object_count", len(uploaded))}
+			if queueErr := s.repo.EnqueueDeletions(cleanup, uploaded); queueErr != nil {
+				log.Error(cleanup, "gallery rollback cleanup could not be queued", append(fields,
+					domainlogger.String("event", "gallery.rollback_cleanup_failed"), domainlogger.Error(queueErr))...)
+			} else {
+				log.Warn(cleanup, "gallery rollback cleanup queued for retry", append(fields,
+					domainlogger.String("event", "gallery.rollback_cleanup_queued"), domainlogger.Error(deleteErr))...)
+			}
 		}
 	}
 	return err
@@ -208,6 +217,9 @@ func (s *GalleryService) CreateAlbum(ctx context.Context, userID, groupID int64,
 		out, e = s.albumResponse(tx, g, m, a)
 		return e
 	})
+	if err == nil {
+		logGalleryChange(ctx, "gallery.album_created", userID, groupID, out.ID, domainlogger.Int("media_count", len(q.Items)))
+	}
 	return out, err
 }
 
@@ -274,6 +286,9 @@ func (s *GalleryService) UpdateAlbum(ctx context.Context, userID, groupID, album
 		out, e = s.albumResponse(tx, g, m, a)
 		return e
 	})
+	if err == nil {
+		logGalleryChange(ctx, "gallery.album_updated", userID, groupID, albumID)
+	}
 	return out, err
 }
 
@@ -281,7 +296,7 @@ func (s *GalleryService) DeleteAlbum(ctx context.Context, userID, groupID, album
 	if albumID <= 0 {
 		return exception.ErrBadRequest
 	}
-	return s.change(ctx, userID, groupID, groupadmin.DeleteGalleryAlbum, func(tx context.Context, g *entity.Group, m *entity.GroupMember, _ *[]string) error {
+	err := s.change(ctx, userID, groupID, groupadmin.DeleteGalleryAlbum, func(tx context.Context, g *entity.Group, m *entity.GroupMember, _ *[]string) error {
 		a, e := s.repo.FindAlbum(tx, groupID, albumID, true)
 		if e != nil {
 			return e
@@ -291,6 +306,10 @@ func (s *GalleryService) DeleteAlbum(ctx context.Context, userID, groupID, album
 		}
 		return s.repo.DeleteAlbum(tx, a)
 	})
+	if err == nil {
+		logGalleryChange(ctx, "gallery.album_deleted", userID, groupID, albumID)
+	}
+	return err
 }
 
 func (s *GalleryService) ListMedia(ctx context.Context, userID, groupID, albumID int64, q dto.GalleryListRequest) (*dto.GalleryMediaListResponse, error) {
@@ -335,6 +354,9 @@ func (s *GalleryService) AddMedia(ctx context.Context, userID, groupID, albumID 
 		out, e = s.mediaListResponse(tx, g, m, a, items)
 		return e
 	})
+	if err == nil {
+		logGalleryChange(ctx, "gallery.media_added", userID, groupID, albumID, domainlogger.Int("media_count", len(out.Items)))
+	}
 	return out, err
 }
 
@@ -535,6 +557,9 @@ func (s *GalleryService) UpdateMedia(ctx context.Context, userID, groupID, album
 		}
 		return e
 	})
+	if err == nil {
+		logGalleryChange(ctx, "gallery.media_updated", userID, groupID, albumID, domainlogger.Int64("media_id", mediaID))
+	}
 	return out, err
 }
 
@@ -542,7 +567,7 @@ func (s *GalleryService) DeleteMedia(ctx context.Context, userID, groupID, album
 	if albumID <= 0 || mediaID <= 0 {
 		return exception.ErrBadRequest
 	}
-	return s.change(ctx, userID, groupID, groupadmin.DeleteGalleryMedia, func(tx context.Context, g *entity.Group, m *entity.GroupMember, _ *[]string) error {
+	err := s.change(ctx, userID, groupID, groupadmin.DeleteGalleryMedia, func(tx context.Context, g *entity.Group, m *entity.GroupMember, _ *[]string) error {
 		a, e := s.repo.FindAlbum(tx, groupID, albumID, true)
 		if e != nil {
 			return e
@@ -562,6 +587,19 @@ func (s *GalleryService) DeleteMedia(ctx context.Context, userID, groupID, album
 		}
 		return s.repo.UpdateAlbum(tx, a)
 	})
+	if err == nil {
+		logGalleryChange(ctx, "gallery.media_deleted", userID, groupID, albumID, domainlogger.Int64("media_id", mediaID))
+	}
+	return err
+}
+
+func logGalleryChange(ctx context.Context, event string, userID, groupID, albumID int64, details ...domainlogger.Field) {
+	fields := []domainlogger.Field{
+		domainlogger.String("event", event), domainlogger.Int64("user_id", userID),
+		domainlogger.Int64("group_id", groupID), domainlogger.Int64("album_id", albumID),
+		domainlogger.Bool("admin_moderation", groupadmin.IsScoped(ctx)),
+	}
+	domainlogger.FromContext(ctx).Info(ctx, "gallery change applied", append(fields, details...)...)
 }
 
 func (s *GalleryService) avatarURLs(ctx context.Context, userID int64, people []*entity.GroupMember) (map[int64]string, error) {
@@ -747,7 +785,10 @@ func (s *GalleryService) RunCleanup(ctx context.Context) {
 	defer ticker.Stop()
 	for {
 		cleanup, cancel := context.WithTimeout(ctx, 20*time.Second)
-		_ = s.Cleanup(cleanup)
+		if err := s.Cleanup(cleanup); err != nil && ctx.Err() == nil {
+			domainlogger.FromContext(cleanup).Warn(cleanup, "gallery cleanup will retry",
+				domainlogger.String("event", "gallery.cleanup_failed"), domainlogger.Error(err))
+		}
 		cancel()
 		select {
 		case <-ctx.Done():
@@ -765,5 +806,10 @@ func (s *GalleryService) Cleanup(ctx context.Context) error {
 	if err = s.files.DeleteFilesBatch(ctx, keys); err != nil {
 		return exception.Wrap(exception.ErrStorageUnavailable, err)
 	}
-	return s.repo.CompleteDeletions(ctx, keys)
+	if err := s.repo.CompleteDeletions(ctx, keys); err != nil {
+		return err
+	}
+	domainlogger.FromContext(ctx).Info(ctx, "gallery objects cleaned up",
+		domainlogger.String("event", "gallery.cleanup_completed"), domainlogger.Int("object_count", len(keys)))
+	return nil
 }
