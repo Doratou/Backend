@@ -1,0 +1,61 @@
+meta {
+  name: 02. Get My Badges
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/v1/users/me/badges
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  # Get My Badges
+
+  **Method:** `GET`
+  **Endpoint:** `/api/v1/users/me/badges`
+  **Auth:** Required
+  **Rate Limit:** Standard Read (`rl.Read`)
+
+  ## Description
+
+  Returns all 9 permanent profile badges for the authenticated user, including cumulative progress count, current tier, next tier/threshold, remaining progress needed, and percentage toward the next milestone.
+
+  ## Response
+
+  **`200 OK`**
+  ```json
+  {
+    "success": true,
+    "data": {
+      "user_id": 1,
+      "earned_count": 1,
+      "total_count": 9,
+      "badges": [
+        {
+          "badge_key": "GROUP_REGULAR",
+          "title_fa": "پایه‌ثابت",
+          "criteria_fa": "اکیپ‌های به‌پایان‌رسیده (CLOSED) که کاربر عضوش بوده",
+          "current_tier": "BRONZE",
+          "progress_count": 6,
+          "thresholds": {
+            "bronze": 3,
+            "silver": 10,
+            "gold": 25,
+            "diamond": 60
+          },
+          "next_tier": "SILVER",
+          "next_threshold": 10,
+          "remaining_to_next": 4,
+          "progress_percent": 60
+        }
+      ]
+    }
+  }
+  ```
+}

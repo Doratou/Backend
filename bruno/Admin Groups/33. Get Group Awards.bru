@@ -1,0 +1,28 @@
+meta {
+  name: 33. Get Group Awards
+  type: http
+  seq: 33
+}
+
+get {
+  url: {{baseUrl}}/api/v1/admin/groups/{{adminGroupId}}/awards
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  # Admin Get Group Awards
+
+  - **Method:** `GET`
+  - **Endpoint:** `/api/v1/admin/groups/:groupID/awards`
+  - **Auth:** Bearer access token with system role `ADMIN` (`groupadmin.Read` scoped).
+  - **Rate Limit:** Admin rate limit (`rl.Admin`).
+
+  ## Description
+
+  Read the per-group closing award winners for a `CLOSED` group from the admin moderation dashboard without joining the group. Returns `409 Conflict` (`GROUP_NOT_CLOSED`) if the group has not yet transitioned to `CLOSED`.
+}

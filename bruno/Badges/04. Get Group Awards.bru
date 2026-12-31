@@ -1,0 +1,68 @@
+meta {
+  name: 04. Get Group Awards
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/api/v1/groups/:groupID/awards
+  body: none
+  auth: bearer
+}
+
+params:path {
+  groupID: 1
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  # Get Group Awards
+
+  **Method:** `GET`
+  **Endpoint:** `/api/v1/groups/:groupID/awards`
+  **Auth:** Required (active group member)
+  **Rate Limit:** Standard Read (`rl.Read`)
+
+  ## Description
+
+  Returns the single-winner closing award scorecard for a group in `CLOSED` status. Awards are only issued after the group reaches `CLOSED`.
+
+  ## Response
+
+  **`200 OK`**
+  ```json
+  {
+    "success": true,
+    "data": {
+      "group_id": 1,
+      "group_title": "North Trip",
+      "closed_at": "2027-01-02T12:00:00Z",
+      "awards": [
+        {
+          "award_key": "GROUP_SPONSOR",
+          "title_fa": "مادرخرجِ اکیپ",
+          "criteria_fa": "بیشترین مجموع مبلغ پرداخت‌شده به عنوان پرداخت‌کننده هزینه",
+          "member_id": 10,
+          "user_id": 1,
+          "name": "Ali",
+          "avatar_attachment_id": null,
+          "avatar_url": null,
+          "metric_value": 500000,
+          "awarded_at": "2027-01-02T12:00:01Z"
+        }
+      ]
+    }
+  }
+  ```
+
+  ## Errors
+
+  * `400 Bad Request` — Invalid `:groupID`
+  * `401 Unauthorized` — Missing or invalid token
+  * `403 Forbidden` — Caller is not an active member of the group (`GROUP_FORBIDDEN`)
+  * `404 Not Found` — Group not found (`GROUP_NOT_FOUND`)
+  * `409 Conflict` — Group is not closed yet (`GROUP_NOT_CLOSED`)
+}

@@ -1,0 +1,39 @@
+meta {
+  name: 03. Get User Badges
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/v1/users/:id/badges
+  body: none
+  auth: bearer
+}
+
+params:path {
+  id: 1
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  # Get User Badges
+
+  **Method:** `GET`
+  **Endpoint:** `/api/v1/users/:id/badges`
+  **Auth:** Required
+  **Rate Limit:** Proof-of-Work (PoW) + Lookup Limit (`rl.LookupPoW`)
+
+  ## Description
+
+  Retrieves all 9 permanent profile badges and progress for an active user identified by `:id`. Inactive or deleted target users return `404 Not Found` (`USER_NOT_FOUND`).
+
+  ## Errors
+
+  * `400 Bad Request` — Invalid `:id` parameter
+  * `401 Unauthorized` — Missing or invalid token
+  * `404 Not Found` — Target user not found or inactive
+  * `422 / 423 / 429` — PoW challenge or lookup rate limit responses
+}

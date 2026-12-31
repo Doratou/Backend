@@ -1,0 +1,60 @@
+meta {
+  name: 01. Get Badge Catalog
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/v1/badges/catalog
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+docs {
+  # Get Badge Catalog
+
+  **Method:** `GET`
+  **Endpoint:** `/api/v1/badges/catalog`
+  **Auth:** Required
+  **Rate Limit:** Standard Read (`rl.Read`)
+
+  ## Description
+
+  Returns the static domain catalog containing all 9 permanent profile badge definitions (with their `bronze`, `silver`, `gold`, and `diamond` thresholds) and all 8 per-group closing award definitions.
+
+  ## Response
+
+  **`200 OK`**
+  ```json
+  {
+    "success": true,
+    "data": {
+      "badges": [
+        {
+          "key": "GROUP_REGULAR",
+          "title_fa": "پایه‌ثابت",
+          "criteria_fa": "اکیپ‌های به‌پایان‌رسیده (CLOSED) که کاربر عضوش بوده",
+          "thresholds": {
+            "bronze": 3,
+            "silver": 10,
+            "gold": 25,
+            "diamond": 60
+          }
+        }
+      ],
+      "group_awards": [
+        {
+          "key": "GROUP_SPONSOR",
+          "title_fa": "مادرخرجِ اکیپ",
+          "criteria_fa": "بیشترین مجموع مبلغ پرداخت‌شده به عنوان پرداخت‌کننده هزینه",
+          "minimum_eligibility_fa": "حداقل ۲ هزینه در اکیپ ثبت شده باشه"
+        }
+      ]
+    }
+  }
+  ```
+}
