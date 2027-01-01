@@ -275,3 +275,18 @@ type UserAppReviewReminderData struct {
 	ReviewURL      string    `json:"review_url,omitempty"`
 	SentAt         time.Time `json:"sent_at"`
 }
+
+// ============================================================================
+// 13. Badge & Achievement Payloads
+// ============================================================================
+
+// BadgeTierUpgradedData is the data contract for NotificationEventBadgeTierUpgraded.
+// Dispatched to a user when permanent badge progress crosses a tier threshold.
+type BadgeTierUpgradedData struct {
+	BadgeKey      string    `json:"badge_key"`
+	BadgeTitleFA  string    `json:"badge_title_fa"`
+	OldTier       string    `json:"old_tier"`
+	NewTier       string    `json:"new_tier"`
+	ProgressCount int64     `json:"progress_count"`
+	UpgradedAt    time.Time `json:"upgraded_at"`
+}

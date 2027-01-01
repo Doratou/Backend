@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"math"
 	"strings"
 	"time"
@@ -15,8 +16,10 @@ import (
 	"github.com/Doratou/Backend/internal/application/dto"
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
+	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	"github.com/Doratou/Backend/internal/domain/groupadmin"
+	domainlogger "github.com/Doratou/Backend/internal/domain/logger"
 	repo "github.com/Doratou/Backend/internal/domain/repository/DB"
 	storage "github.com/Doratou/Backend/internal/domain/repository/storage"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
@@ -31,12 +34,14 @@ type GalleryService struct {
 	avatars           adapter.AttachmentURLResolver
 	inspector         adapter.GalleryMediaInspector
 	limits            *bootstrap.Constant
+	eventPub          event.Publisher
 }
 
 var _ adapter.GalleryService = (*GalleryService)(nil)
 
-func NewGalleryService(r repo.GalleryRepository, plans repo.GroupPlanRepository, write, read database.TrxManager, files storage.StorageRepository, avatars adapter.AttachmentURLResolver, inspector adapter.GalleryMediaInspector, limits *bootstrap.Constant) *GalleryService {
-	return &GalleryService{repo: r, plans: plans, writeTrx: write, readTrx: read, files: files, avatars: avatars, inspector: inspector, limits: limits}
+func NewGalleryService(r repo.GalleryRepository, plans repo.GroupPlanRepository, write, read database.TrxManager, files storage.StorageRepository, avatars adapter.AttachmentURLResolver, inspector adapter.GalleryMediaInspector, limits *bootstrap.Constant, eventPub event.Publisher) *GalleryService {
+	event.Register(eventPub, event.GalleryMediaAdded{})
+	return &GalleryService{repo: r, plans: plans, writeTrx: write, readTrx: read, files: files, avatars: avatars, inspector: inspector, limits: limits, eventPub: eventPub}
 }
 
 func galleryText(s string, required bool, maxLength int) (string, error) {
@@ -110,8 +115,16 @@ func (s *GalleryService) change(ctx context.Context, userID, groupID int64, acti
 	if err != nil && len(uploaded) > 0 {
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
-		if e := s.files.DeleteFilesBatch(cleanup, uploaded); e != nil {
-			_ = s.repo.EnqueueDeletions(cleanup, uploaded)
+		if deleteErr := s.files.DeleteFilesBatch(cleanup, uploaded); deleteErr != nil {
+			log := domainlogger.FromContext(ctx)
+			fields := []domainlogger.Field{domainlogger.Int64("group_id", groupID), domainlogger.Int("object_count", len(uploaded))}
+			if queueErr := s.repo.EnqueueDeletions(cleanup, uploaded); queueErr != nil {
+				log.Error(cleanup, "gallery rollback cleanup could not be queued", append(fields,
+					domainlogger.String("event", "gallery.rollback_cleanup_failed"), domainlogger.Error(queueErr))...)
+			} else {
+				log.Warn(cleanup, "gallery rollback cleanup queued for retry", append(fields,
+					domainlogger.String("event", "gallery.rollback_cleanup_queued"), domainlogger.Error(deleteErr))...)
+			}
 		}
 	}
 	return err
@@ -194,20 +207,31 @@ func (s *GalleryService) CreateAlbum(ctx context.Context, userID, groupID int64,
 		return nil, exception.ErrBadRequest
 	}
 	var out *dto.GalleryAlbumResponse
+	var addedMedia []entity.GalleryMedia
 	err = s.change(ctx, userID, groupID, 0, func(tx context.Context, g *entity.Group, m *entity.GroupMember, uploaded *[]string) error {
 		a := &entity.GalleryAlbum{GroupID: groupID, CreatedByMemberID: m.ID, CreatedByMember: m, Title: title, Description: desc}
 		if err := s.repo.CreateAlbum(tx, a); err != nil {
 			return err
 		}
 		if len(q.Items) > 0 {
-			if _, err := s.add(tx, g, m, a, q.Items, uploaded); err != nil {
-				return err
+			var e error
+			addedMedia, e = s.add(tx, g, m, a, q.Items, uploaded)
+			if e != nil {
+				return e
 			}
 		}
 		var e error
 		out, e = s.albumResponse(tx, g, m, a)
 		return e
 	})
+	if err == nil {
+		logGalleryChange(ctx, "gallery.album_created", userID, groupID, out.ID, domainlogger.Int("media_count", len(q.Items)))
+		if len(addedMedia) > 0 {
+			if pubErr := event.Publish(ctx, s.eventPub, toGalleryMediaAddedEvent(groupID, out.ID, userID, addedMedia)); pubErr != nil {
+				log.Printf("[EVENTBUS WARNING] failed to publish GalleryMediaAdded for album %d: %v", out.ID, pubErr)
+			}
+		}
+	}
 	return out, err
 }
 
@@ -274,6 +298,9 @@ func (s *GalleryService) UpdateAlbum(ctx context.Context, userID, groupID, album
 		out, e = s.albumResponse(tx, g, m, a)
 		return e
 	})
+	if err == nil {
+		logGalleryChange(ctx, "gallery.album_updated", userID, groupID, albumID)
+	}
 	return out, err
 }
 
@@ -281,7 +308,7 @@ func (s *GalleryService) DeleteAlbum(ctx context.Context, userID, groupID, album
 	if albumID <= 0 {
 		return exception.ErrBadRequest
 	}
-	return s.change(ctx, userID, groupID, groupadmin.DeleteGalleryAlbum, func(tx context.Context, g *entity.Group, m *entity.GroupMember, _ *[]string) error {
+	err := s.change(ctx, userID, groupID, groupadmin.DeleteGalleryAlbum, func(tx context.Context, g *entity.Group, m *entity.GroupMember, _ *[]string) error {
 		a, e := s.repo.FindAlbum(tx, groupID, albumID, true)
 		if e != nil {
 			return e
@@ -291,6 +318,10 @@ func (s *GalleryService) DeleteAlbum(ctx context.Context, userID, groupID, album
 		}
 		return s.repo.DeleteAlbum(tx, a)
 	})
+	if err == nil {
+		logGalleryChange(ctx, "gallery.album_deleted", userID, groupID, albumID)
+	}
+	return err
 }
 
 func (s *GalleryService) ListMedia(ctx context.Context, userID, groupID, albumID int64, q dto.GalleryListRequest) (*dto.GalleryMediaListResponse, error) {
@@ -323,19 +354,49 @@ func (s *GalleryService) AddMedia(ctx context.Context, userID, groupID, albumID 
 		return nil, exception.ErrBadRequest
 	}
 	var out *dto.GalleryMediaListResponse
+	var addedMedia []entity.GalleryMedia
 	err := s.change(ctx, userID, groupID, 0, func(tx context.Context, g *entity.Group, m *entity.GroupMember, uploaded *[]string) error {
 		a, e := s.repo.FindAlbum(tx, groupID, albumID, true)
 		if e != nil {
 			return e
 		}
-		items, e := s.add(tx, g, m, a, q.Items, uploaded)
+		addedMedia, e = s.add(tx, g, m, a, q.Items, uploaded)
 		if e != nil {
 			return e
 		}
-		out, e = s.mediaListResponse(tx, g, m, a, items)
+		out, e = s.mediaListResponse(tx, g, m, a, addedMedia)
 		return e
 	})
+	if err == nil {
+		logGalleryChange(ctx, "gallery.media_added", userID, groupID, albumID, domainlogger.Int("media_count", len(out.Items)))
+		if len(addedMedia) > 0 {
+			if pubErr := event.Publish(ctx, s.eventPub, toGalleryMediaAddedEvent(groupID, albumID, userID, addedMedia)); pubErr != nil {
+				log.Printf("[EVENTBUS WARNING] failed to publish GalleryMediaAdded for album %d: %v", albumID, pubErr)
+			}
+		}
+	}
 	return out, err
+}
+
+func toGalleryMediaAddedEvent(groupID, albumID, uploaderUserID int64, items []entity.GalleryMedia) event.GalleryMediaAdded {
+	snapshots := make([]event.GalleryMediaItemSnapshot, 0, len(items))
+	for _, item := range items {
+		kind := enum.GalleryMediaImage
+		if (item.Attachment != nil && item.Attachment.Type == enum.AttachmentTypeGalleryVideo) || item.DurationMS != nil {
+			kind = enum.GalleryMediaVideo
+		}
+		snapshots = append(snapshots, event.GalleryMediaItemSnapshot{
+			MediaID: item.ID,
+			Kind:    kind,
+		})
+	}
+	return event.GalleryMediaAdded{
+		BaseEvent:      event.BaseEvent{At: time.Now().UTC()},
+		GroupID:        groupID,
+		AlbumID:        albumID,
+		UploaderUserID: uploaderUserID,
+		Items:          snapshots,
+	}
 }
 
 func (s *GalleryService) add(ctx context.Context, g *entity.Group, member *entity.GroupMember, a *entity.GalleryAlbum, inputs []dto.GalleryMediaInput, uploaded *[]string) ([]entity.GalleryMedia, error) {
@@ -535,6 +596,9 @@ func (s *GalleryService) UpdateMedia(ctx context.Context, userID, groupID, album
 		}
 		return e
 	})
+	if err == nil {
+		logGalleryChange(ctx, "gallery.media_updated", userID, groupID, albumID, domainlogger.Int64("media_id", mediaID))
+	}
 	return out, err
 }
 
@@ -542,7 +606,7 @@ func (s *GalleryService) DeleteMedia(ctx context.Context, userID, groupID, album
 	if albumID <= 0 || mediaID <= 0 {
 		return exception.ErrBadRequest
 	}
-	return s.change(ctx, userID, groupID, groupadmin.DeleteGalleryMedia, func(tx context.Context, g *entity.Group, m *entity.GroupMember, _ *[]string) error {
+	err := s.change(ctx, userID, groupID, groupadmin.DeleteGalleryMedia, func(tx context.Context, g *entity.Group, m *entity.GroupMember, _ *[]string) error {
 		a, e := s.repo.FindAlbum(tx, groupID, albumID, true)
 		if e != nil {
 			return e
@@ -562,6 +626,19 @@ func (s *GalleryService) DeleteMedia(ctx context.Context, userID, groupID, album
 		}
 		return s.repo.UpdateAlbum(tx, a)
 	})
+	if err == nil {
+		logGalleryChange(ctx, "gallery.media_deleted", userID, groupID, albumID, domainlogger.Int64("media_id", mediaID))
+	}
+	return err
+}
+
+func logGalleryChange(ctx context.Context, event string, userID, groupID, albumID int64, details ...domainlogger.Field) {
+	fields := []domainlogger.Field{
+		domainlogger.String("event", event), domainlogger.Int64("user_id", userID),
+		domainlogger.Int64("group_id", groupID), domainlogger.Int64("album_id", albumID),
+		domainlogger.Bool("admin_moderation", groupadmin.IsScoped(ctx)),
+	}
+	domainlogger.FromContext(ctx).Info(ctx, "gallery change applied", append(fields, details...)...)
 }
 
 func (s *GalleryService) avatarURLs(ctx context.Context, userID int64, people []*entity.GroupMember) (map[int64]string, error) {
@@ -747,7 +824,10 @@ func (s *GalleryService) RunCleanup(ctx context.Context) {
 	defer ticker.Stop()
 	for {
 		cleanup, cancel := context.WithTimeout(ctx, 20*time.Second)
-		_ = s.Cleanup(cleanup)
+		if err := s.Cleanup(cleanup); err != nil && ctx.Err() == nil {
+			domainlogger.FromContext(cleanup).Warn(cleanup, "gallery cleanup will retry",
+				domainlogger.String("event", "gallery.cleanup_failed"), domainlogger.Error(err))
+		}
 		cancel()
 		select {
 		case <-ctx.Done():
@@ -765,5 +845,10 @@ func (s *GalleryService) Cleanup(ctx context.Context) error {
 	if err = s.files.DeleteFilesBatch(ctx, keys); err != nil {
 		return exception.Wrap(exception.ErrStorageUnavailable, err)
 	}
-	return s.repo.CompleteDeletions(ctx, keys)
+	if err := s.repo.CompleteDeletions(ctx, keys); err != nil {
+		return err
+	}
+	domainlogger.FromContext(ctx).Info(ctx, "gallery objects cleaned up",
+		domainlogger.String("event", "gallery.cleanup_completed"), domainlogger.Int("object_count", len(keys)))
+	return nil
 }

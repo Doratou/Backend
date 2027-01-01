@@ -183,7 +183,7 @@ func seedUser(
 			return err
 		}
 		if exists {
-			log.Printf("[SEED NOTICE] %s already exists with email %s, skipping creation", role, email)
+			log.Printf("[SEED NOTICE] %s already exists by email, skipping creation", role)
 			return nil
 		}
 	}
@@ -195,7 +195,7 @@ func seedUser(
 			return err
 		}
 		if exists {
-			log.Printf("[SEED NOTICE] %s already exists with phone %s, skipping creation", role, phone)
+			log.Printf("[SEED NOTICE] %s already exists by phone, skipping creation", role)
 			return nil
 		}
 	}
@@ -236,6 +236,6 @@ func seedUser(
 		return fmt.Errorf("create %s (%s): %w", role, name, err)
 	}
 
-	log.Printf("[SEED SUCCESS] Created %s: name=%s, email=%s, phone=%s, id=%d", role, name, email, phone, user.ID)
+	log.Printf("[SEED SUCCESS] Created %s: id=%d", role, user.ID)
 	return nil
 }

@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log"
+	"fmt"
 	"strconv"
 	"time"
 
@@ -15,6 +15,7 @@ import (
 	domain_broker "github.com/Doratou/Backend/internal/domain/broker"
 	"github.com/Doratou/Backend/internal/domain/broker/payload"
 	"github.com/Doratou/Backend/internal/domain/exception"
+	domainlogger "github.com/Doratou/Backend/internal/domain/logger"
 	domain_ws "github.com/Doratou/Backend/internal/domain/websocket"
 	"github.com/Doratou/Backend/internal/infrastructure/ai"
 	brokerInfra "github.com/Doratou/Backend/internal/infrastructure/broker/rabbitmq"
@@ -28,7 +29,8 @@ import (
 )
 
 func main() {
-	runner.Run("HAMYAR", func(ctx context.Context, consumer *brokerInfra.Consumer, cfg *bootstrap.Config) error {
+	runner.Run("hamyar-worker", func(ctx context.Context, consumer *brokerInfra.Consumer, cfg *bootstrap.Config) error {
+		log := domainlogger.FromContext(ctx)
 		dbEnv := cfg.Environment.DataBase
 		dbCfg := &database.Config{
 			Host:          dbEnv.Host,
@@ -41,11 +43,11 @@ func main() {
 			MaxIdleDbConn: cfg.Constant.Database.MaxIdleDbConn,
 			MaxDbLifeTime: cfg.Constant.Database.MaxDbLifeTime,
 		}
-		dbConnCtx, cancelDb := context.WithTimeout(context.Background(), 10*time.Second)
-		postgresDB, err := database.NewPostgresDatabase(dbConnCtx, dbCfg)
+		dbConnCtx, cancelDb := context.WithTimeout(ctx, 10*time.Second)
+		postgresDB, err := database.NewPostgresDatabase(dbConnCtx, dbCfg, log)
 		cancelDb()
 		if err != nil {
-			log.Fatalf("[HAMYAR WORKER] failed to connect to PostgreSQL: %v", err)
+			return fmt.Errorf("connect hamyar PostgreSQL: %w", err)
 		}
 		if sqlDB, err := postgresDB.GetGormDB().DB(); err == nil {
 			defer sqlDB.Close()
@@ -54,7 +56,7 @@ func main() {
 		redisEnv := cfg.Environment.Redis
 		redisDBNum, err := strconv.Atoi(redisEnv.RDBNumber)
 		if err != nil || redisDBNum < 0 {
-			log.Fatal("[HAMYAR WORKER] RDB_DB_NUMBER must be a non-negative integer")
+			return errors.New("RDB_DB_NUMBER must be a non-negative integer")
 		}
 		redisCfg := &redisInfra.Config{
 			Host:      redisEnv.Host,
@@ -62,11 +64,11 @@ func main() {
 			Password:  redisEnv.Password,
 			RDBNumber: redisDBNum,
 		}
-		redisConnCtx, cancelRedis := context.WithTimeout(context.Background(), 10*time.Second)
+		redisConnCtx, cancelRedis := context.WithTimeout(ctx, 10*time.Second)
 		redisCache, err := redisInfra.NewRedisDatabase(redisConnCtx, redisCfg)
 		cancelRedis()
 		if err != nil {
-			log.Fatalf("[HAMYAR WORKER] failed to connect to Redis: %v", err)
+			return fmt.Errorf("connect hamyar Redis: %w", err)
 		}
 		defer redisCache.GetClient().Close()
 
@@ -93,11 +95,11 @@ func main() {
 			ShutdownTimeout: ebCfg.ShutdownTimeout,
 		})
 
-		groupPlanService := service.NewGroupPlanService(groupPlanRepo, groupRepo, userRepo, walletRepo, tokenPriceRepo, pricingRepo, expenseRepo, financialReportRepo, dbTrxManager, eventBus)
+		groupPlanService := service.NewGroupPlanService(groupPlanRepo, groupRepo, userRepo, walletRepo, tokenPriceRepo, pricingRepo, expenseRepo, financialReportRepo, dbTrxManager, eventBus, log)
 		weatherService := service.NewWeatherService(redisRepo.NewCachedWeatherProvider(weatherInfra.NewOpenMeteoClient(), redisCache))
 		llmClient, aiModel, err := ai.NewClientFromEnv(cfg.Environment.AI, cfg.Environment.AvalAI, cfg.Environment.TokenRouter)
 		if err != nil {
-			log.Fatalf("[HAMYAR WORKER] initialize AI client: %v", err)
+			return fmt.Errorf("initialize hamyar AI client: %w", err)
 		}
 
 		var wsPub domain_ws.Publisher
@@ -131,37 +133,40 @@ func main() {
 		)
 
 		if _, err := subscriber.RegisterHamyarNotificationSubscribers(eventBus, notificationService); err != nil {
-			panic(err)
+			return fmt.Errorf("register hamyar notification subscribers: %w", err)
 		}
 		if err := eventBus.Validate(); err != nil {
-			panic(err)
+			return fmt.Errorf("validate hamyar event bus: %w", err)
 		}
 		eventBus.Start(ctx)
 		defer func() {
 			if err := eventBus.Shutdown(context.Background()); err != nil {
-				log.Printf("[HAMYAR WORKER] error during EventBus shutdown: %v", err)
+				log.Warn(ctx, "hamyar event bus shutdown failed", domainlogger.Error(err))
 			}
 		}()
 
 		hamyarHandler := func(msgCtx context.Context, d domain_broker.Delivery) error {
+			log := domainlogger.FromContext(msgCtx)
 			var p payload.HamyarTripSuggestionPayload
 			if err := json.Unmarshal(d.Message().Body, &p); err != nil {
-				log.Printf("[HAMYAR WORKER ERROR] invalid payload format: %v", err)
+				log.Warn(msgCtx, "invalid hamyar message payload", domainlogger.String("event", "hamyar.message_invalid"))
 				return domain_broker.ErrReject
 			}
 
-			log.Printf("[HAMYAR WORKER] processing trip suggestion %d (group=%d user=%d)", p.SuggestionID, p.GroupID, p.UserID)
+			log = log.With(domainlogger.Int64("suggestion_id", p.SuggestionID), domainlogger.Int64("group_id", p.GroupID), domainlogger.Int64("user_id", p.UserID))
+			msgCtx = domainlogger.ContextWithLogger(msgCtx, log)
+			log.Debug(msgCtx, "trip suggestion message received", domainlogger.String("event", "hamyar.message_received"))
 
 			if err := tripSuggestionService.ProcessTripSuggestion(msgCtx, p.SuggestionID, p.GroupID, p.UserID); err != nil {
 				if errors.Is(err, exception.ErrTripSuggestionNotFound) {
-					log.Printf("[HAMYAR WORKER] suggestion %d not found, rejecting message", p.SuggestionID)
+					log.Warn(msgCtx, "trip suggestion not found", domainlogger.String("event", "hamyar.message_rejected"))
 					return domain_broker.ErrReject
 				}
-				log.Printf("[HAMYAR WORKER ERROR] processing suggestion %d failed: %v", p.SuggestionID, err)
+				log.Error(msgCtx, "trip suggestion message processing failed", domainlogger.String("event", "hamyar.message_failed"), domainlogger.Error(err))
 				return err
 			}
 
-			log.Printf("[HAMYAR WORKER] finished trip suggestion %d", p.SuggestionID)
+			log.Debug(msgCtx, "trip suggestion message handled", domainlogger.String("event", "hamyar.message_handled"))
 			return nil
 		}
 

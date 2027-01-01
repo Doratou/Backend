@@ -3,14 +3,15 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"flag"
-	"fmt"
-	"log"
 	"net"
 	"net/url"
 	"os"
 
 	"github.com/Doratou/Backend/bootstrap"
+	domainlogger "github.com/Doratou/Backend/internal/domain/logger"
+	logInfra "github.com/Doratou/Backend/internal/infrastructure/logger"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 )
@@ -19,18 +20,31 @@ const migrationsDir = "migrations"
 
 func main() {
 	flag.Parse()
-	args := flag.Args()
-
-	if len(args) < 1 {
-		log.Fatal("Usage: go run ./cmd/migrate [up|down|status|reset]")
+	if err := run(flag.Args()); err != nil {
+		os.Exit(1)
 	}
-	command := args[0]
+}
 
+func run(args []string) error {
 	cfg, err := bootstrap.Run()
 	if err != nil {
-		log.Fatalf("failed to load configuration: %v", err)
+		logInfra.StartupFailure("migrate")
+		return err
 	}
-
+	log, err := logInfra.NewApplication(cfg.Environment, "migrate")
+	if err != nil {
+		logInfra.StartupFailure("migrate")
+		return err
+	}
+	defer log.Close()
+	defer logInfra.RedirectStandard(log)()
+	ctx := domainlogger.ContextWithLogger(context.Background(), log)
+	if len(args) < 1 {
+		err = errors.New("usage: go run ./cmd/migrate [up|down|status|reset]")
+		log.Error(ctx, "missing migration command", domainlogger.Error(err))
+		return err
+	}
+	command := args[0]
 	dbCfg := cfg.Environment.DataBase
 	dsn := &url.URL{
 		Scheme:   "postgres",
@@ -48,37 +62,30 @@ func main() {
 
 	db, err := sql.Open("pgx", dsn.String())
 	if err != nil {
-		log.Fatalf("failed to open database connection: %v", err)
+		log.Error(ctx, "open migration database failed", domainlogger.Error(err))
+		return err
 	}
 	defer db.Close()
-
-	if err := goose.SetDialect("postgres"); err != nil {
-		log.Fatalf("failed to set goose dialect: %v", err)
+	if err = goose.SetDialect("postgres"); err != nil {
+		log.Error(ctx, "set migration dialect failed", domainlogger.Error(err))
+		return err
 	}
-
-	ctx := context.Background()
 	switch command {
 	case "up":
-		if err := goose.UpContext(ctx, db, migrationsDir); err != nil {
-			log.Fatalf("goose up failed: %v", err)
-		}
-		fmt.Println("migrations applied successfully")
+		err = goose.UpContext(ctx, db, migrationsDir)
 	case "down":
-		if err := goose.DownContext(ctx, db, migrationsDir); err != nil {
-			log.Fatalf("goose down failed: %v", err)
-		}
-		fmt.Println("migration rolled back successfully")
+		err = goose.DownContext(ctx, db, migrationsDir)
 	case "status":
-		if err := goose.StatusContext(ctx, db, migrationsDir); err != nil {
-			log.Fatalf("goose status failed: %v", err)
-		}
+		err = goose.StatusContext(ctx, db, migrationsDir)
 	case "reset":
-		if err := goose.ResetContext(ctx, db, migrationsDir); err != nil {
-			log.Fatalf("goose reset failed: %v", err)
-		}
-		fmt.Println("migrations reset successfully")
+		err = goose.ResetContext(ctx, db, migrationsDir)
 	default:
-		log.Fatalf("unknown migration command %q", command)
+		err = errors.New("unknown migration command")
 	}
-	os.Exit(0)
+	if err != nil {
+		log.Error(ctx, "migration command failed", domainlogger.String("command", command), domainlogger.Error(err))
+		return err
+	}
+	log.Info(ctx, "migration command completed", domainlogger.String("command", command))
+	return nil
 }

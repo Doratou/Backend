@@ -158,6 +158,7 @@ func run() error {
 	inviteRepo := postgresRepo.NewInviteRepository(postgresDB)
 	notificationRepo := postgresRepo.NewNotificationRepository(postgresDB)
 	prefRepo := postgresRepo.NewNotificationPreferenceRepository(postgresDB)
+	badgeRepo := postgresRepo.NewBadgeRepository(postgresDB)
 	deliveryRepo := redisRepo.NewTelegramDeliveryRepository(redisCache)
 	linkRepo := redisRepo.NewTelegramLinkRepository(redisCache)
 
@@ -193,8 +194,12 @@ func run() error {
 		},
 	)
 	tgNotificationPub := service.NewTelegramNotificationPublisher(rmqPublisher, userRepo, prefRepo)
+	badgeService := service.NewBadgeService(badgeRepo, userRepo, groupRepo, dbTrxManager, nil, eventBus, nil)
 	if _, err := subscriber.RegisterTelegramBotActionSubscribers(eventBus, notificationService, tgNotificationPub, groupRepo, userRepo); err != nil {
 		return fmt.Errorf("register telegram bot action subscribers: %w", err)
+	}
+	if _, err := subscriber.RegisterTelegramBadgeSubscribers(eventBus, badgeService); err != nil {
+		return fmt.Errorf("register telegram badge subscribers: %w", err)
 	}
 
 	friendshipService := service.NewFriendshipService(
@@ -219,6 +224,9 @@ func run() error {
 		cfg.Environment.Invite.DirectInviteRejectCooldown,
 		eventBus,
 	)
+	if err := eventBus.Validate(); err != nil {
+		return fmt.Errorf("validate telegram event bus: %w", err)
+	}
 
 	dbPing := func(pingCtx context.Context) error {
 		if sqlDB == nil {

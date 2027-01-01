@@ -128,8 +128,11 @@ func (r *financialReportRepository) ListExpenseShares(ctx context.Context, group
 }
 
 func (r *financialReportRepository) LoadBalanceData(ctx context.Context, groupID int64) (finance.BalanceData, error) {
+	return loadGroupBalanceData(r.getDB(ctx), groupID)
+}
+
+func loadGroupBalanceData(db *gorm.DB, groupID int64) (finance.BalanceData, error) {
 	var data finance.BalanceData
-	db := r.getDB(ctx)
 	err := db.Model(&entity.GroupMember{}).Where("group_id = ? AND status = ? AND left_at IS NULL",
 		groupID, enum.GroupMemberStatusActive).Pluck("id", &data.ActiveMembers).Error
 	if err != nil {

@@ -5,8 +5,10 @@ import (
 	"net/http"
 
 	"github.com/Doratou/Backend/internal/application/adapter"
+	domainlogger "github.com/Doratou/Backend/internal/domain/logger"
 	"github.com/Doratou/Backend/internal/domain/repository/cache"
 	"github.com/Doratou/Backend/internal/infrastructure/jwt"
+	"github.com/Doratou/Backend/internal/infrastructure/telemetry"
 	"github.com/Doratou/Backend/internal/presentation/api/middleware"
 	"github.com/Doratou/Backend/internal/presentation/api/v1/handler"
 	"github.com/gin-gonic/gin"
@@ -34,6 +36,7 @@ type Dependencies struct {
 	HamyarHandler              *handler.HamyarHandler
 	InviteHandler              *handler.InviteHandler
 	NotificationHandler        *handler.NotificationHandler
+	BadgeHandler               *handler.BadgeHandler
 	TokenPriceHandler          *handler.TokenPriceHandler
 	WalletHandler              *handler.WalletHandler
 	WSHandler                  *handler.WSHandler
@@ -44,12 +47,20 @@ type Dependencies struct {
 	TokenRepo                  cache.AuthnTokenRepository
 	EmailFontFiles             fs.FS
 	RateLimiters               RouteLimiters
+	Logger                     domainlogger.Logger
+	Telemetry                  *telemetry.Runtime
+	DevGinLogger               bool
 }
 
 // New builds the fully configured Gin engine with global middlewares and versioned routes.
 func New(deps Dependencies) *gin.Engine {
 	engine := gin.New()
-	engine.Use(gin.Logger(), gin.Recovery(), middleware.CORS())
+	middlewares := []gin.HandlerFunc{middleware.Tracing(deps.Telemetry)}
+	if deps.DevGinLogger {
+		middlewares = append(middlewares, gin.Logger())
+	}
+	middlewares = append(middlewares, middleware.RequestLogger(deps.Logger), middleware.CORS())
+	engine.Use(middlewares...)
 	if deps.EmailFontFiles != nil {
 		RegisterEmailFontRoutes(engine, deps.EmailFontFiles)
 	}
@@ -144,6 +155,9 @@ func New(deps Dependencies) *gin.Engine {
 	}
 	if deps.NotificationHandler != nil {
 		RegisterNotificationRoutes(v1, deps.NotificationHandler, authMiddleware, deps.RateLimiters)
+	}
+	if deps.BadgeHandler != nil {
+		RegisterBadgeRoutes(v1, deps.BadgeHandler, authMiddleware, deps.RateLimiters)
 	}
 	if deps.TokenPriceHandler != nil {
 		RegisterTokenPriceRoutes(v1, deps.TokenPriceHandler, authMiddleware, deps.RateLimiters)

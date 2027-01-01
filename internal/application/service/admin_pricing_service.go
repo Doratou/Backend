@@ -9,6 +9,7 @@ import (
 	"github.com/Doratou/Backend/internal/application/dto"
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/exception"
+	domainlogger "github.com/Doratou/Backend/internal/domain/logger"
 	domainDB "github.com/Doratou/Backend/internal/domain/repository/DB"
 	"github.com/Doratou/Backend/internal/infrastructure/database"
 	"github.com/google/uuid"
@@ -114,7 +115,7 @@ func (s *AdminPricingService) SavePremium(ctx context.Context, req dto.SavePremi
 	if err != nil {
 		return nil, err
 	}
-	return s.save(ctx, func(tx context.Context) error {
+	return s.save(ctx, "admin.pricing.premium_saved", func(tx context.Context) error {
 		return s.repo.UpdatePremium(tx, tariff)
 	})
 }
@@ -128,7 +129,7 @@ func (s *AdminPricingService) SaveAllowances(ctx context.Context, req dto.SavePr
 		ProfileRewardTokens: *req.ProfileRewardTokens, FreeStorageMiB: *req.FreeStorageMiB,
 		InitialHamyarUses: *req.InitialHamyarUses,
 	}
-	return s.save(ctx, func(tx context.Context) error {
+	return s.save(ctx, "admin.pricing.allowances_saved", func(tx context.Context) error {
 		return s.repo.UpdateAllowances(tx, allowances)
 	})
 }
@@ -208,12 +209,12 @@ func (s *AdminPricingService) SavePackages(ctx context.Context, req dto.SaveToke
 	if err != nil {
 		return nil, err
 	}
-	return s.save(ctx, func(tx context.Context) error {
+	return s.save(ctx, "admin.pricing.packages_saved", func(tx context.Context) error {
 		return s.repo.ReplacePackages(tx, req.PackagesVersion, packages)
 	})
 }
 
-func (s *AdminPricingService) save(ctx context.Context, update func(context.Context) error) (*dto.AdminPricingResponse, error) {
+func (s *AdminPricingService) save(ctx context.Context, event string, update func(context.Context) error) (*dto.AdminPricingResponse, error) {
 	var response dto.AdminPricingResponse
 	err := s.write.WithTransaction(ctx, func(tx context.Context) error {
 		if err := update(tx); err != nil {
@@ -226,6 +227,11 @@ func (s *AdminPricingService) save(ctx context.Context, update func(context.Cont
 		response = pricingResponse(settings, price, packages)
 		return nil
 	})
+	if err == nil {
+		domainlogger.FromContext(ctx).Info(ctx, "admin pricing settings saved",
+			domainlogger.String("event", event), domainlogger.Int("package_count", len(response.Packages)),
+			domainlogger.Any("packages_version", response.PackagesVersion), domainlogger.Any("settings_updated_at", response.SettingsUpdatedAt))
+	}
 	return &response, err
 }
 

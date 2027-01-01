@@ -20,6 +20,8 @@ WORKDIR /app
 COPY --from=builder --chown=app:app /out/app ./app
 COPY --chown=app:app .env.example ./.env
 
+RUN mkdir -p /app/logs && chown -R app:app /app/logs
+
 USER app
 EXPOSE 8080
 

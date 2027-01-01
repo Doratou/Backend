@@ -9,6 +9,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/exception"
+	domainlogger "github.com/Doratou/Backend/internal/domain/logger"
 	domainDB "github.com/Doratou/Backend/internal/domain/repository/DB"
 )
 
@@ -164,6 +165,9 @@ func (s *GroupPlanService) SharePremiumPayments(ctx context.Context, userID, gro
 		response, err = s.premiumPayments(tx, group, userID, 1, 20, 0)
 		return err
 	})
+	if err == nil {
+		s.logger().Info(ctx, "premium expenses shared", domainlogger.String("event", "premium.share"), domainlogger.Int64("group_id", groupID), domainlogger.Int64("user_id", userID))
+	}
 	return response, err
 }
 

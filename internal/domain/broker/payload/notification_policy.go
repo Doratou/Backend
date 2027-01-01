@@ -36,6 +36,7 @@ var websocketEventOrder = []NotificationEvent{
 	NotificationEventGroupAnnouncement,
 	NotificationEventTokenPriceUpdated,
 	NotificationEventUserAppReviewReminder,
+	NotificationEventBadgeTierUpgraded,
 }
 
 var telegramEventOrder = []NotificationEvent{
@@ -68,6 +69,7 @@ var platformEventPolicies = map[enum.NotificationPlatform]map[NotificationEvent]
 		NotificationEventGroupPremiumExpiring:      {Supported: true, Toggleable: true},
 		NotificationEventHamyarTripSuggestionReady: {Supported: true, Toggleable: true},
 		NotificationEventSettlementDongReminder:    {Supported: true, Toggleable: true},
+		NotificationEventBadgeTierUpgraded:         {Supported: true, Toggleable: true},
 		NotificationEventSettlementPaid:            {Supported: true, Toggleable: false},
 		NotificationEventSettlementDebtReminder:    {Supported: true, Toggleable: false},
 		NotificationEventSettlementReviewReminder:  {Supported: true, Toggleable: false},

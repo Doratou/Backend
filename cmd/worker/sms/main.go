@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"strconv"
 	"time"
 
@@ -16,6 +15,7 @@ import (
 	"github.com/Doratou/Backend/internal/domain/broker/payload"
 	"github.com/Doratou/Backend/internal/domain/enum"
 	"github.com/Doratou/Backend/internal/domain/exception"
+	domainlogger "github.com/Doratou/Backend/internal/domain/logger"
 	"github.com/Doratou/Backend/internal/domain/repository/cache"
 	brokerInfra "github.com/Doratou/Backend/internal/infrastructure/broker/rabbitmq"
 	redisInfra "github.com/Doratou/Backend/internal/infrastructure/redis"
@@ -24,7 +24,7 @@ import (
 )
 
 func main() {
-	runner.Run("SMS", func(ctx context.Context, consumer *brokerInfra.Consumer, cfg *bootstrap.Config) error {
+	runner.Run("sms-worker", func(ctx context.Context, consumer *brokerInfra.Consumer, cfg *bootstrap.Config) error {
 		smsSender, err := smsInfra.NewFerzzSender(smsInfra.FerzzConfig{
 			AccessToken: cfg.Environment.SMS.FerzzAccessToken,
 			Timeout:     cfg.Environment.SMS.RequestTimeout,
@@ -101,7 +101,7 @@ func newSMSHandler(sender adapter.SMSSender, otpRepo cache.OTPRepository) domain
 			}
 			return err
 		}
-		log.Print("[SMS WORKER] verification SMS accepted by Ferzz")
+		domainlogger.FromContext(ctx).Info(ctx, "verification SMS accepted by Ferzz")
 		return nil
 	}
 }

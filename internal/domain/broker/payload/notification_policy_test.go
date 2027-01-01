@@ -8,8 +8,8 @@ import (
 
 func TestNotificationEventPolicyMatrix(t *testing.T) {
 	wsSpecs := SupportedEventsForPlatform(enum.NotificationPlatformWebSocket)
-	if len(wsSpecs) != 20 {
-		t.Fatalf("expected 20 websocket events, got %d", len(wsSpecs))
+	if len(wsSpecs) != 21 {
+		t.Fatalf("expected 21 websocket events, got %d", len(wsSpecs))
 	}
 
 	tgSpecs := SupportedEventsForPlatform(enum.NotificationPlatformTelegram)
@@ -25,7 +25,7 @@ func TestNotificationEventPolicyMatrix(t *testing.T) {
 			wsMandatory++
 		}
 	}
-	if wsToggleable != 14 || wsMandatory != 6 {
+	if wsToggleable != 15 || wsMandatory != 6 {
 		t.Fatalf("unexpected websocket policy counts: toggleable=%d mandatory=%d", wsToggleable, wsMandatory)
 	}
 
@@ -78,5 +78,11 @@ func TestNotificationEventPolicyMatrix(t *testing.T) {
 	if !IsEventSupportedOnPlatform(enum.NotificationPlatformTelegram, NotificationEventUserAppReviewReminder) ||
 		IsEventToggleableOnPlatform(enum.NotificationPlatformTelegram, NotificationEventUserAppReviewReminder) {
 		t.Fatal("expected user.app_review_reminder to be mandatory on telegram")
+	}
+	if !IsEventToggleableOnPlatform(enum.NotificationPlatformWebSocket, NotificationEventBadgeTierUpgraded) {
+		t.Fatal("expected badge.tier_upgraded to be toggleable on websocket")
+	}
+	if IsEventSupportedOnPlatform(enum.NotificationPlatformTelegram, NotificationEventBadgeTierUpgraded) {
+		t.Fatal("expected badge.tier_upgraded to be unsupported on telegram")
 	}
 }

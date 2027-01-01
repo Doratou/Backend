@@ -10,6 +10,8 @@ import (
 	"time"
 
 	domain_broker "github.com/Doratou/Backend/internal/domain/broker"
+	domainlogger "github.com/Doratou/Backend/internal/domain/logger"
+	"github.com/Doratou/Backend/internal/infrastructure/telemetry"
 	"github.com/google/uuid"
 	amqp "github.com/rabbitmq/amqp091-go"
 )
@@ -171,7 +173,15 @@ func (c *Consumer) workerLoop(ctx context.Context, queue string, handler domain_
 		delivery := NewDelivery(d)
 
 		// Process delivery
-		err := handler(ctx, delivery)
+		messageCtx := ctx
+		if id, ok := delivery.Message().Headers["x-request-id"].(string); ok {
+			messageCtx = domainlogger.ContextWithRequestID(ctx, id)
+		}
+		messageLog := domainlogger.FromContext(ctx).With(domainlogger.String("queue", queue), domainlogger.String("message_id", d.MessageId))
+		messageCtx = domainlogger.ContextWithLogger(messageCtx, messageLog)
+		messageCtx, finishTrace := telemetry.BeginProcess(messageCtx, queue, map[string]any(delivery.Message().Headers))
+		err := invokeHandler(messageCtx, handler, delivery)
+		finishTrace(err)
 
 		if opts.AutoAck {
 			continue
@@ -185,7 +195,7 @@ func (c *Consumer) workerLoop(ctx context.Context, queue string, handler domain_
 		}
 
 		// Handle failed execution
-		c.handleFailure(ctx, queue, delivery, err, opts.RetryPolicy)
+		c.handleFailure(messageCtx, queue, delivery, err, opts.RetryPolicy)
 	}
 }
 
@@ -276,4 +286,14 @@ func (c *Consumer) calculateBackoffDelay(policy *domain_broker.RetryPolicy, retr
 	}
 
 	return calculated
+}
+
+func invokeHandler(ctx context.Context, handler domain_broker.HandlerFunc, delivery domain_broker.Delivery) (err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = fmt.Errorf("message handler panic: %v", recovered)
+			domainlogger.FromContext(ctx).Error(ctx, "message handler panicked", domainlogger.Error(err))
+		}
+	}()
+	return handler(ctx, delivery)
 }
