@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.4.0](https://github.com/Doratou/Backend/compare/v0.3.0...v0.4.0) (2027-01-01)
+
+
+### Features
+
+* **badges:** add badge and tier-upgrade notification subscribers ([8d025f4](https://github.com/Doratou/Backend/commit/8d025f4d9a549614603c32f9fd81f17d8ccaabe8))
+* **badges:** add badge service, DTOs, logging decorator, and unit tests ([90cb5b7](https://github.com/Doratou/Backend/commit/90cb5b7268281f2fea9e3687c5e2bc4cb77b6e60))
+* **badges:** add badge tier upgrade notification and missing domain events ([f6552a5](https://github.com/Doratou/Backend/commit/f6552a5a0e465a3bf5a118af8ffed7e00cdee756))
+* **badges:** add HTTP API handlers, routes, and compose badge wiring ([53d733f](https://github.com/Doratou/Backend/commit/53d733f88f239b646c79210c6cb6d1d2d82b8da0))
+* **badges:** add permanent profile badges, per-group closing awards, and tier-upgrade notifications ([9027b71](https://github.com/Doratou/Backend/commit/9027b71b5e7376f94c710426c26643c2d2c57b0c))
+* **badges:** define domain enums, badge rules, entities, and repository contract ([7750ceb](https://github.com/Doratou/Backend/commit/7750ceba4302058de5f1bc29f237a956f7159ba0))
+* **badges:** implement postgres badge repository and group award calculation ([990eb41](https://github.com/Doratou/Backend/commit/990eb41290c6822fdba46813f6536738a031d1eb))
+* **badges:** tighten badge thresholds with steeper exponential progression ([a392b47](https://github.com/Doratou/Backend/commit/a392b47d0dbadfd08e083acd8c5ecce313bff7f1))
+* **events:** publish missing domain events across group and activity services ([7300ed7](https://github.com/Doratou/Backend/commit/7300ed712f2a2cddac0d6b5f88adc206f9b271c6))
+* **logging:** restore native Gin console logs in development ([59dab12](https://github.com/Doratou/Backend/commit/59dab120fc3a3e1452e9a8d4a68369d1213cfbf0))
+
 ## [0.3.0](https://github.com/Doratou/Backend/compare/v0.2.0...v0.3.0) (2026-12-25)
 
 
