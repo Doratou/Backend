@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"math/big"
 	"sort"
 	"strconv"
@@ -16,6 +17,7 @@ import (
 	"github.com/Doratou/Backend/internal/application/dto"
 	"github.com/Doratou/Backend/internal/domain/entity"
 	"github.com/Doratou/Backend/internal/domain/enum"
+	"github.com/Doratou/Backend/internal/domain/event"
 	"github.com/Doratou/Backend/internal/domain/exception"
 	"github.com/Doratou/Backend/internal/domain/groupadmin"
 	domain_db "github.com/Doratou/Backend/internal/domain/repository/DB"
@@ -27,10 +29,12 @@ type expenseService struct {
 	userRepo       domain_db.UserRepository
 	dbTrx          database.TrxManager
 	attachmentURLs adapter.AttachmentURLResolver
+	eventPub       event.Publisher
 }
 
-func NewExpenseService(expenseRepo domain_db.ExpenseRepository, userRepo domain_db.UserRepository, dbTrx database.TrxManager, attachmentURLs adapter.AttachmentURLResolver) adapter.ExpenseService {
-	return &expenseService{expenseRepo: expenseRepo, userRepo: userRepo, dbTrx: dbTrx, attachmentURLs: attachmentURLs}
+func NewExpenseService(expenseRepo domain_db.ExpenseRepository, userRepo domain_db.UserRepository, dbTrx database.TrxManager, attachmentURLs adapter.AttachmentURLResolver, eventPub event.Publisher) adapter.ExpenseService {
+	event.Register(eventPub, event.ExpenseCreated{})
+	return &expenseService{expenseRepo: expenseRepo, userRepo: userRepo, dbTrx: dbTrx, attachmentURLs: attachmentURLs, eventPub: eventPub}
 }
 
 func (s *expenseService) Create(ctx context.Context, userID, groupID int64, req dto.SaveExpenseRequest) (*dto.ExpenseResponse, error) {
@@ -39,6 +43,7 @@ func (s *expenseService) Create(ctx context.Context, userID, groupID int64, req 
 		return nil, err
 	}
 	var response dto.ExpenseResponse
+	var createdEv event.ExpenseCreated
 	err = s.withGroupAccess(ctx, userID, groupID, true, func(txCtx context.Context, group *entity.Group, member *entity.GroupMember) error {
 		if err := s.validateParticipants(txCtx, group.ID, expense.Shares); err != nil {
 			return err
@@ -60,10 +65,21 @@ func (s *expenseService) Create(ctx context.Context, userID, groupID int64, req 
 			return err
 		}
 		response = dto.ToExpenseResponse(stored, group, member)
+		createdEv = event.ExpenseCreated{
+			BaseEvent:        event.BaseEvent{At: stored.CreatedAt},
+			ExpenseID:        stored.ID,
+			GroupID:          group.ID,
+			CreatorUserID:    userID,
+			CreatorMemberID:  member.ID,
+			TotalAmountToman: stored.TotalAmountToman,
+		}
 		return s.resolveExpenseURLs(txCtx, userID, []*dto.ExpenseResponse{&response})
 	})
 	if err != nil {
 		return nil, err
+	}
+	if err := event.Publish(ctx, s.eventPub, createdEv); err != nil {
+		log.Printf("[EVENTBUS WARNING] failed to publish ExpenseCreated for expense %d: %v", createdEv.ExpenseID, err)
 	}
 	return &response, nil
 }

@@ -49,6 +49,7 @@ func NewGroupPlanService(repo domainDB.GroupPlanRepository, groups domainDB.Grou
 	event.Register(eventPub,
 		event.SettlementDebtReminderDue{},
 		event.SettlementReviewReminderDue{},
+		event.GroupClosed{},
 	)
 	return &GroupPlanService{repo: repo, groups: groups, users: users, wallet: wallet, prices: prices, pricing: pricing, expenses: expenses, balances: balances, trx: trx, eventPub: eventPub, log: domainlogger.OrNop(log)}
 }

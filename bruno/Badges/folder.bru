@@ -1,0 +1,36 @@
+meta {
+  name: Badges
+  seq: 32
+}
+
+auth {
+  mode: none
+}
+
+docs {
+  # Badges & Group Awards
+
+  Event-driven achievement and trip-scorecard system for Doratou.
+
+  ## Endpoints
+
+  | Method | Path | Auth & Access | Purpose |
+  | --- | --- | --- | --- |
+  | `GET` | `/api/v1/badges/catalog` | Bearer (`ACTIVE` user) | Domain catalog for all 9 permanent badges and 8 closing awards |
+  | `GET` | `/api/v1/users/me/badges` | Bearer (`ACTIVE` user) | Authenticated user's progress and tier across all 9 badges |
+  | `GET` | `/api/v1/users/:id/badges` | Bearer (`ACTIVE` user) + PoW Lookup | Public badge profile for an active target user (`:id`) |
+  | `GET` | `/api/v1/groups/:groupID/awards` | Bearer (Active group member) | Single-winner closing award scorecard for a `CLOSED` group |
+  | `GET` | `/api/v1/admin/groups/:groupID/awards` | Bearer (`ADMIN` role) | Admin read-only access to closed group awards |
+
+  ## Permanent Badges (`user_badges`) & Tiers
+
+  - **`badge_tier` enum:** `NONE` < `BRONZE` < `SILVER` < `GOLD` < `DIAMOND`
+  - **9 categories (`badge_key`):** `GROUP_REGULAR`, `GROUP_MANAGER`, `FAST_SETTLER`, `EXPENSE_LOGGER`, `CHECKLIST_HELPER`, `GALLERY_PHOTOGRAPHER`, `POLL_PARTICIPANT`, `SOCIAL_CONNECTOR`, `LUCKY_WINNER`
+  - When a user crosses a tier threshold (`NONE` -> `BRONZE`, `BRONZE` -> `SILVER`, etc.), the backend emits a toggleable In-App / WebSocket notification (`badge.tier_upgraded`). Telegram delivery is not used for badge notifications.
+
+  ## Per-Group Closing Awards (`group_awards`)
+
+  - Computed idempotently once when a group transitions to `CLOSED`.
+  - Requests for `ACTIVE` or `SETTLING` groups return `409 Conflict` (`GROUP_NOT_CLOSED`).
+  - **8 categories (`group_award_key`):** `GROUP_SPONSOR`, `GROUP_FAST_SETTLER`, `GROUP_ACCOUNTANT`, `GROUP_ALL_ROUNDER`, `GROUP_PHOTOGRAPHER`, `GROUP_DEMOCRAT`, `GROUP_LUCKY_ONE`, `GROUP_SPECIAL_GUEST`.
+}

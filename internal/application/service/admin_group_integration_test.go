@@ -42,10 +42,10 @@ func TestAdminGroupManagementIntegration(t *testing.T) {
 	polls := NewPollService(pg.NewPollRepository(d), users, trx, nil)
 	draws := NewLuckyDrawService(pg.NewLuckyDrawRepository(d), users, trx, mockRandomGen{}, nil)
 	checklist := NewChecklistService(pg.NewChecklistRepository(d), trx, read, urls, nil)
-	expenses := NewExpenseService(expenseRepo, users, trx, urls)
+	expenses := NewExpenseService(expenseRepo, users, trx, urls, nil)
 	payments := NewSettlementService(settlementRepo, ledger, users, trx, urls, planService, nil, nil)
 	reports := NewFinancialReportService(ledger, users, read, urls, plans, nil)
-	gallery := NewGalleryService(galleryRepo, plans, trx, read, files, urls, nil, bootstrap.NewConstant())
+	gallery := NewGalleryService(galleryRepo, plans, trx, read, files, urls, nil, bootstrap.NewConstant(), nil)
 	must := func(err error) {
 		t.Helper()
 		if err != nil {

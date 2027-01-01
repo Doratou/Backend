@@ -26,6 +26,7 @@ func TestAdminGroupRoutesRequireAdminAndRestrictOperations(t *testing.T) {
 		ChecklistHandler: &handler.ChecklistHandler{}, GalleryHandler: &handler.GalleryHandler{},
 		ExpenseHandler: &handler.ExpenseHandler{}, SettlementHandler: &handler.SettlementHandler{},
 		FinancialReportHandler: &handler.FinancialReportHandler{}, GroupPlanHandler: &handler.GroupPlanHandler{},
+		BadgeHandler: &handler.BadgeHandler{},
 	}, auth)
 	count := 0
 	for _, route := range engine.Routes() {
@@ -47,8 +48,8 @@ func TestAdminGroupRoutesRequireAdminAndRestrictOperations(t *testing.T) {
 			}
 		}
 	}
-	if count != 32 {
-		t.Fatalf("expected 32 admin group routes, got %d", count)
+	if count != 33 {
+		t.Fatalf("expected 33 admin group routes, got %d", count)
 	}
 	// The admin-mode URL space contains only the approved operations.
 	for _, op := range []struct{ method, path string }{

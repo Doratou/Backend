@@ -48,6 +48,7 @@ func RegisterNotificationSubscribers(
 		batch.add(event.Subscribe(sub, h.OnAdminReportReviewed)),
 		batch.add(event.Subscribe(sub, h.OnTokenPriceUpdated)),
 		batch.add(event.Subscribe(sub, h.OnUserAppReviewReminderDue)),
+		batch.add(event.Subscribe(sub, h.OnBadgeTierUpgraded)),
 	}
 	for _, err := range steps {
 		if err != nil {
@@ -99,6 +100,9 @@ func RegisterTelegramBotActionSubscribers(
 			return nil, err
 		}
 		if err := batch.add(event.Subscribe(sub, h.OnGroupMemberJoined)); err != nil {
+			return nil, err
+		}
+		if err := batch.add(event.Subscribe(sub, h.OnBadgeTierUpgraded)); err != nil {
 			return nil, err
 		}
 	}

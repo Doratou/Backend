@@ -36,6 +36,7 @@ type Dependencies struct {
 	HamyarHandler              *handler.HamyarHandler
 	InviteHandler              *handler.InviteHandler
 	NotificationHandler        *handler.NotificationHandler
+	BadgeHandler               *handler.BadgeHandler
 	TokenPriceHandler          *handler.TokenPriceHandler
 	WalletHandler              *handler.WalletHandler
 	WSHandler                  *handler.WSHandler
@@ -48,12 +49,18 @@ type Dependencies struct {
 	RateLimiters               RouteLimiters
 	Logger                     domainlogger.Logger
 	Telemetry                  *telemetry.Runtime
+	DevGinLogger               bool
 }
 
 // New builds the fully configured Gin engine with global middlewares and versioned routes.
 func New(deps Dependencies) *gin.Engine {
 	engine := gin.New()
-	engine.Use(middleware.Tracing(deps.Telemetry), middleware.RequestLogger(deps.Logger), middleware.CORS())
+	middlewares := []gin.HandlerFunc{middleware.Tracing(deps.Telemetry)}
+	if deps.DevGinLogger {
+		middlewares = append(middlewares, gin.Logger())
+	}
+	middlewares = append(middlewares, middleware.RequestLogger(deps.Logger), middleware.CORS())
+	engine.Use(middlewares...)
 	if deps.EmailFontFiles != nil {
 		RegisterEmailFontRoutes(engine, deps.EmailFontFiles)
 	}
@@ -148,6 +155,9 @@ func New(deps Dependencies) *gin.Engine {
 	}
 	if deps.NotificationHandler != nil {
 		RegisterNotificationRoutes(v1, deps.NotificationHandler, authMiddleware, deps.RateLimiters)
+	}
+	if deps.BadgeHandler != nil {
+		RegisterBadgeRoutes(v1, deps.BadgeHandler, authMiddleware, deps.RateLimiters)
 	}
 	if deps.TokenPriceHandler != nil {
 		RegisterTokenPriceRoutes(v1, deps.TokenPriceHandler, authMiddleware, deps.RateLimiters)

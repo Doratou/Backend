@@ -13,7 +13,7 @@ get {
 docs {
   # WebSocket Real-Time Event Catalog & Payload Contracts
 
-  This document specifies all **18 real-time domain events** pushed by the backend to authenticated WebSocket clients inside the standard `Envelope` (`event`, optional `channel`, `data`, `timestamp`).
+  This document specifies **19 real-time domain events** pushed by the backend to authenticated WebSocket clients inside the standard `Envelope` (`event`, optional `channel`, `data`, `timestamp`).
 
   > **Type Note:** Across domain payloads in `data`, user identifiers (`sender_id`, `responder_id`, `debtor_id`, `creditor_id`, `creator_id`, `updated_by_id`, `user_id`, `winner_id`) are serialized as **JSON strings** (e.g. `"42"`), while resource IDs (`request_id`, `group_id`, `poll_id`, `draw_id`, `invite_id`, `report_id`, `settlement_id`, `*_avatar_id`) and Toman amounts are **JSON integers**.
 
@@ -41,6 +41,7 @@ docs {
   | 16 | `group.premium_expiring` | All active group members | `group:<group_id>` | Cron (`CRON_PREMIUM_EXPIRING_INTERVAL`, remaining `<= 20%`) |
   | 17 | `user.app_review_reminder` | Active users (`>= 30d` registered) | *(omitted)* | Cron (`CRON_APP_REVIEW_INTERVAL`, once per user, mandatory) |
   | 18 | `settlement.dong_reminder` | Debtor user in active group | `group:<group_id>` | Cron (`CRON_DONG_REMINDER_INTERVAL`, 72h grace + backoff) |
+  | 19 | `badge.tier_upgraded` | User who earned a higher tier | *(omitted)* | Automatic on badge tier promotion (expense, settlement, checklist, gallery, poll, friendship, lucky draw, group close) |
 
   ---
 
@@ -634,4 +635,36 @@ docs {
     "timestamp": "2026-12-23T10:00:00Z"
   }
   ```
+
+  ---
+
+  ## 12. Badge & Achievement Events
+
+  ### `badge.tier_upgraded`
+  **Trigger:** Automatic post-commit domain event when any permanent badge crosses a higher threshold (`NONE` -> `BRONZE`, `BRONZE` -> `SILVER`, `SILVER` -> `GOLD`, `GOLD` -> `DIAMOND`; toggleable on `WEBSOCKET`; persisted in `notifications`)
+  **Recipient:** Target user (`user_id`, personal notification; `channel` is omitted)
+
+  ```json
+  {
+    "event": "badge.tier_upgraded",
+    "data": {
+      "badge_key": "GROUP_REGULAR",
+      "badge_title_fa": "پایه‌ثابت",
+      "old_tier": "NONE",
+      "new_tier": "BRONZE",
+      "progress_count": 3,
+      "upgraded_at": "2027-01-02T12:00:00Z"
+    },
+    "timestamp": "2027-01-02T12:00:00Z"
+  }
+  ```
+
+  | Field | Type | Required | Description |
+  | --- | --- | --- | --- |
+  | `badge_key` | `string` | Yes | Uppercase `badge_key` enum value (e.g. `GROUP_REGULAR`, `FAST_SETTLER`, `EXPENSE_LOGGER`) |
+  | `badge_title_fa` | `string` | Yes | Persian display title of the badge |
+  | `old_tier` | `string` | Yes | Previous `badge_tier` (`NONE`, `BRONZE`, `SILVER`, `GOLD`) |
+  | `new_tier` | `string` | Yes | Newly achieved `badge_tier` (`BRONZE`, `SILVER`, `GOLD`, `DIAMOND`) |
+  | `progress_count` | `int64` | Yes | Cumulative progress count at the time of promotion |
+  | `upgraded_at` | `RFC3339` | Yes | Promotion timestamp |
 }

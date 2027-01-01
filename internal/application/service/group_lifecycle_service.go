@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"log"
 	"math"
 	"time"
 
@@ -39,7 +40,8 @@ func (s *GroupPlanService) advance(ctx context.Context, groupID int64, includePr
 	if err != nil || !(groupTransitionDue(group, time.Now()) || includePreviouslyClosed && group.Status == enum.GroupStatusClosed) {
 		return err
 	}
-	return s.trx.WithTransaction(ctx, func(tx context.Context) error {
+	var closedEv *event.GroupClosed
+	err = s.trx.WithTransaction(ctx, func(tx context.Context) error {
 		group, err := s.repo.FindGroup(tx, groupID, true)
 		if errors.Is(err, exception.ErrGroupNotFound) {
 			return nil
@@ -64,15 +66,23 @@ func (s *GroupPlanService) advance(ctx context.Context, groupID int64, includePr
 			}
 			group.Status = enum.GroupStatusSettling
 			if group.PremiumUntil.Add(groupSettlementDuration).After(now) {
-				return s.closeGroupIfSettled(tx, group)
+				closedEv, err = s.closeGroupIfSettledWithEvent(tx, group)
+				return err
 			}
 		}
-		return s.closeGroup(tx, groupID)
+		closedEv, err = s.closeGroupWithEvent(tx, group, groupID)
+		return err
 	})
+	if err != nil {
+		return err
+	}
+	s.publishGroupClosed(ctx, closedEv)
+	return nil
 }
 
 func (s *GroupPlanService) changeStatus(ctx context.Context, userID, groupID int64, role enum.UserRole, status enum.GroupStatus, closeIfSettled bool) error {
-	return s.trx.WithTransaction(ctx, func(tx context.Context) error {
+	var closedEv *event.GroupClosed
+	err := s.trx.WithTransaction(ctx, func(tx context.Context) error {
 		group, err := s.repo.FindGroup(tx, groupID, true)
 		if err != nil {
 			return err
@@ -90,7 +100,8 @@ func (s *GroupPlanService) changeStatus(ctx context.Context, userID, groupID int
 						return err
 					}
 				}
-				return s.closeGroup(tx, groupID)
+				closedEv, err = s.closeGroupWithEvent(tx, group, groupID)
+				return err
 			}
 			if err := s.groups.SetStatus(tx, groupID, status); err != nil {
 				return err
@@ -98,52 +109,124 @@ func (s *GroupPlanService) changeStatus(ctx context.Context, userID, groupID int
 			group.Status = status
 		}
 		if closeIfSettled {
-			return s.closeGroupIfSettled(tx, group)
+			closedEv, err = s.closeGroupIfSettledWithEvent(tx, group)
+			return err
 		}
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	s.publishGroupClosed(ctx, closedEv)
+	return nil
 }
 
 func (s *GroupPlanService) closeGroupIfSettled(ctx context.Context, group *entity.Group) error {
+	_, err := s.closeGroupIfSettledWithEvent(ctx, group)
+	return err
+}
+
+func (s *GroupPlanService) closeGroupIfSettledWithEvent(ctx context.Context, group *entity.Group) (*event.GroupClosed, error) {
 	if group.Status != enum.GroupStatusSettling {
-		return nil
+		return nil, nil
 	}
 	groupID := group.ID
 	pending, err := s.repo.HasPendingSettlements(ctx, groupID)
 	if err != nil || pending {
-		return err
+		return nil, err
 	}
 	ledger, err := loadFinancialLedger(ctx, s.balances, groupID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	positions, err := ledger.Positions()
 	if err != nil {
-		return financialCalculationError(err)
+		return nil, financialCalculationError(err)
 	}
 	for _, position := range positions {
 		if position.NetToman != 0 {
-			return nil
+			return nil, nil
 		}
 	}
 	if err := s.groups.SetStatus(ctx, groupID, enum.GroupStatusClosed); err != nil {
-		return err
+		return nil, err
 	}
 	if err := s.saveSettlementPositions(ctx, groupID, ledger, positions); err != nil {
-		return err
+		return nil, err
 	}
 	group.Status = enum.GroupStatusClosed
-	return nil
+	return s.buildGroupClosedEvent(ctx, group, groupID)
 }
 
 func (s *GroupPlanService) closeGroup(ctx context.Context, groupID int64) error {
+	_, err := s.closeGroupWithEvent(ctx, nil, groupID)
+	return err
+}
+
+func (s *GroupPlanService) closeGroupWithEvent(ctx context.Context, group *entity.Group, groupID int64) (*event.GroupClosed, error) {
 	if err := s.repo.CancelPendingSettlements(ctx, groupID, time.Now().UTC()); err != nil {
-		return err
+		return nil, err
 	}
 	if err := s.groups.SetStatus(ctx, groupID, enum.GroupStatusClosed); err != nil {
-		return err
+		return nil, err
 	}
-	return s.saveSettlementSnapshot(ctx, groupID)
+	if err := s.saveSettlementSnapshot(ctx, groupID); err != nil {
+		return nil, err
+	}
+	return s.buildGroupClosedEvent(ctx, group, groupID)
+}
+
+func (s *GroupPlanService) buildGroupClosedEvent(ctx context.Context, group *entity.Group, groupID int64) (*event.GroupClosed, error) {
+	var title string
+	var ownerUserID int64
+	if group != nil {
+		title = group.Title
+		ownerUserID = group.CreatedByUserID
+	} else if s.repo != nil {
+		loaded, err := s.repo.FindGroup(ctx, groupID, false)
+		if err != nil {
+			return nil, err
+		}
+		title = loaded.Title
+		ownerUserID = loaded.CreatedByUserID
+	}
+
+	var memberUserIDs []int64
+	if s.groups != nil {
+		members, err := s.groups.ListActiveMembers(ctx, groupID)
+		if err != nil {
+			return nil, err
+		}
+		seen := make(map[int64]struct{}, len(members))
+		memberUserIDs = make([]int64, 0, len(members))
+		for _, m := range members {
+			if m.UserID <= 0 {
+				continue
+			}
+			if _, ok := seen[m.UserID]; ok {
+				continue
+			}
+			seen[m.UserID] = struct{}{}
+			memberUserIDs = append(memberUserIDs, m.UserID)
+		}
+	}
+
+	return &event.GroupClosed{
+		BaseEvent:     event.BaseEvent{At: time.Now().UTC()},
+		GroupID:       groupID,
+		GroupTitle:    title,
+		OwnerUserID:   ownerUserID,
+		MemberUserIDs: memberUserIDs,
+	}, nil
+}
+
+func (s *GroupPlanService) publishGroupClosed(ctx context.Context, closedEv *event.GroupClosed) {
+	if closedEv == nil || s.eventPub == nil {
+		return
+	}
+	if err := event.Publish(ctx, s.eventPub, *closedEv); err != nil {
+		log.Printf("[EVENTBUS WARNING] failed to publish GroupClosed for group %d: %v", closedEv.GroupID, err)
+	}
 }
 
 func (s *GroupPlanService) saveSettlementSnapshot(ctx context.Context, groupID int64) error {
@@ -221,6 +304,7 @@ func (s *GroupPlanService) processSettledGroups(ctx context.Context) {
 			return
 		}
 		for _, id := range ids {
+			var closedEv *event.GroupClosed
 			err := s.trx.WithTransaction(ctx, func(tx context.Context) error {
 				group, err := s.repo.FindGroup(tx, id, true)
 				if errors.Is(err, exception.ErrGroupNotFound) {
@@ -229,10 +313,13 @@ func (s *GroupPlanService) processSettledGroups(ctx context.Context) {
 				if err != nil {
 					return err
 				}
-				return s.closeGroupIfSettled(tx, group)
+				closedEv, err = s.closeGroupIfSettledWithEvent(tx, group)
+				return err
 			})
 			if err != nil && ctx.Err() == nil {
 				s.logger().Error(ctx, "close settled group failed", domainlogger.Int64("group_id", id), domainlogger.Error(err))
+			} else if err == nil {
+				s.publishGroupClosed(ctx, closedEv)
 			}
 		}
 		cursor = ids[len(ids)-1]

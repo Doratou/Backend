@@ -72,8 +72,11 @@ func run() error {
 		}
 	}()
 	defer logInfra.RedirectStandard(appLogger.With(domainlogger.String("component", "legacy")))()
-	gin.DefaultWriter = logInfra.Writer(appLogger.With(domainlogger.String("component", "gin")))
-	gin.DefaultErrorWriter = gin.DefaultWriter
+	isDevelopment := strings.EqualFold(strings.TrimSpace(cfg.Environment.Logger.Environment), "development")
+	if !isDevelopment {
+		gin.DefaultWriter = logInfra.Writer(appLogger.With(domainlogger.String("component", "gin")))
+		gin.DefaultErrorWriter = gin.DefaultWriter
+	}
 	ctx := domainlogger.ContextWithLogger(context.Background(), appLogger)
 	tracing, stopTracing := telemetry.Start(ctx, cfg.Environment.Telemetry, "api", cfg.Environment.Logger.Environment, appLogger)
 	defer stopTracing()
@@ -200,6 +203,7 @@ func run() error {
 	financialReportRepo := postgresRepo.NewFinancialReportRepository(postgresDB)
 	luckyDrawRepo := postgresRepo.NewLuckyDrawRepository(postgresDB)
 	notificationRepo := postgresRepo.NewNotificationRepository(postgresDB)
+	badgeRepo := postgresRepo.NewBadgeRepository(postgresDB)
 	cacheAsideStore := redisRepo.NewCacheAsideStore(redisCache)
 	tokenPriceRepo := redisRepo.NewCachedTokenPriceRepository(
 		postgresRepo.NewTokenPriceRepository(postgresDB),
@@ -390,7 +394,7 @@ func run() error {
 		return errors.New("initialize AI client; see application log")
 	}
 	settlementService := decorator.NewSettlementLoggingDecorator(service.NewSettlementService(settlementRepo, financialReportRepo, userRepo, dbTrxManager, attachmentService, groupPlanService, friendshipRepo, eventBus), appLogger)
-	expenseService := decorator.NewExpenseLoggingDecorator(service.NewExpenseService(expenseRepo, userRepo, dbTrxManager, attachmentService), appLogger)
+	expenseService := decorator.NewExpenseLoggingDecorator(service.NewExpenseService(expenseRepo, userRepo, dbTrxManager, attachmentService, eventBus), appLogger)
 	readTrxManager := database.NewReadSnapshotTrxManager(postgresDB)
 	walletCfg := cfg.Environment.Wallet
 	walletService := decorator.NewWalletLoggingDecorator(service.NewWalletService(walletRepo, userRepo, tokenPriceRepo, pricingRepo, dbTrxManager, readTrxManager, randomInfra.NewCryptoGenerator(), service.WalletServiceConfig{
@@ -403,7 +407,7 @@ func run() error {
 	)
 	financialReportService := service.NewFinancialReportService(financialReportRepo, userRepo, readTrxManager, attachmentService, groupPlanRepo, friendshipRepo, settlementPlanner)
 	checklistService := decorator.NewChecklistLoggingDecorator(service.NewChecklistService(checklistRepo, dbTrxManager, readTrxManager, attachmentService, eventBus), appLogger)
-	galleryService := service.NewGalleryService(galleryRepo, groupPlanRepo, dbTrxManager, readTrxManager, rustfsStorage, attachmentService, mediaInfra.NewGalleryInspector(), cfg.Constant)
+	galleryService := service.NewGalleryService(galleryRepo, groupPlanRepo, dbTrxManager, readTrxManager, rustfsStorage, attachmentService, mediaInfra.NewGalleryInspector(), cfg.Constant, eventBus)
 	friendshipService := service.NewFriendshipService(
 		friendshipRepo,
 		userRepo,
@@ -467,10 +471,17 @@ func run() error {
 		llmClient, weatherService, tripSuggestionRepo, checklistRepo, aiModel, groupPlanService, dbTrxManager, rmqPublisher, eventBus,
 	), appLogger)
 
+	badgeService := decorator.NewBadgeLoggingDecorator(service.NewBadgeService(
+		badgeRepo, userRepo, groupRepo, dbTrxManager, attachmentService, eventBus, appLogger,
+	), appLogger)
+
 	if _, err := subscriber.RegisterNotificationSubscribers(eventBus, notificationService, groupRepo, userRepo); err != nil {
 		panic(err)
 	}
 	if _, err := subscriber.RegisterTelegramSubscribers(eventBus, telegramNotificationPublisher, groupRepo, userRepo); err != nil {
+		panic(err)
+	}
+	if _, err := subscriber.RegisterBadgeSubscribers(eventBus, badgeService); err != nil {
 		panic(err)
 	}
 	if err := eventBus.Validate(); err != nil {
@@ -526,6 +537,7 @@ func run() error {
 	luckyDrawHandler := handler.NewLuckyDrawHandler(luckyDrawService)
 	inviteHandler := handler.NewInviteHandler(inviteService)
 	notificationHandler := handler.NewNotificationHandler(notificationService)
+	badgeHandler := handler.NewBadgeHandler(badgeService)
 	tokenPriceHandler := handler.NewTokenPriceHandler(tokenPriceService)
 	walletHandler := handler.NewWalletHandler(walletService)
 	tgResolved, _ := cfg.ResolveTelegram()
@@ -587,6 +599,7 @@ func run() error {
 		AttachmentHandler:          attachmentHandler,
 		AdminReportHandler:         adminReportHandler,
 		NotificationHandler:        notificationHandler,
+		BadgeHandler:               badgeHandler,
 		TokenPriceHandler:          tokenPriceHandler,
 		WalletHandler:              walletHandler,
 		WSHandler:                  wsHandler,
@@ -610,6 +623,7 @@ func run() error {
 		EmailFontFiles:             emailFontFiles,
 		Logger:                     appLogger,
 		Telemetry:                  tracing,
+		DevGinLogger:               isDevelopment,
 		RateLimiters:               routeLimiters,
 	})
 
@@ -628,6 +642,9 @@ func run() error {
 	serverErrors := make(chan error, 1)
 	go func() {
 		appLogger.Info(ctx, "HTTP server listening", domainlogger.String("address", server.Addr))
+		if isDevelopment && !cfg.Environment.Logger.ConsoleEnabled {
+			fmt.Fprintf(gin.DefaultWriter, "[GIN-debug] Listening and serving HTTP on %s\n", server.Addr)
+		}
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			serverErrors <- err
 		}

@@ -35,7 +35,7 @@ func NewPollService(pollRepo domain_db.PollRepository, userRepo domain_db.UserRe
 		log = logs[0]
 	}
 	log = domainlogger.OrNop(log).With(domainlogger.String("component", "poll.service"))
-	event.Register(eventPub, event.PollCreated{}, event.PollClosed{})
+	event.Register(eventPub, event.PollCreated{}, event.PollClosed{}, event.PollVoted{})
 	return &pollService{pollRepo: pollRepo, userRepo: userRepo, dbTrx: dbTrx, eventPub: eventPub, log: log}
 }
 
@@ -175,6 +175,15 @@ func (s *pollService) Vote(ctx context.Context, userID, groupID, pollID int64, r
 	})
 	if err != nil {
 		return nil, err
+	}
+	if err := event.Publish(ctx, s.eventPub, event.PollVoted{
+		BaseEvent:   event.BaseEvent{At: time.Now().UTC()},
+		PollID:      pollID,
+		GroupID:     groupID,
+		VoterUserID: userID,
+		OptionIDs:   append([]int64(nil), req.OptionIDs...),
+	}); err != nil {
+		log.Printf("[EVENTBUS WARNING] failed to publish PollVoted for poll %d: %v", pollID, err)
 	}
 	s.log.Info(ctx, "poll vote saved", domainlogger.Int64("user_id", userID), domainlogger.Int64("group_id", groupID), domainlogger.Int64("poll_id", pollID))
 	return &response, nil

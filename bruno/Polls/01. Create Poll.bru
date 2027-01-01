@@ -5,7 +5,7 @@ meta {
 }
 
 post {
-  url: {{baseUrl}}/api/v1/groups/{{pollGroupId}}/polls
+  url: {{baseUrl}}/api/v1/groups/26/polls
   body: json
   auth: bearer
 }
@@ -33,50 +33,50 @@ body:json {
 
 docs {
   # Create Poll
-
+  
   **Method:** `POST`
   **Endpoint:** `/api/v1/groups/:groupID/polls`
   **Auth:** Required
   **Rate Limit:** Standard Rate Limit (see `Rate Limiter (PoW)`)
-
+  
   ## Description
-
+  
   Creates an ACTIVE poll and all options in one transaction. The creator is the authenticated caller's group membership. At least two distinct options are required. Question and option titles are trimmed; duplicate titles are rejected after trimming and case folding.
-
+  
   allow_multiple_choices=false permits exactly one selected option per member. true permits one or more distinct selected options, up to the number of options in this poll. Missing or null uses false. This setting, question, visibility and options cannot be edited after creation. Existing polls remain single-choice after migration.
-
+  
   Set pollGroupId manually in Local. After creation, copy data.id into pollId and put actual options[].id values in pollOptionIds as a JSON array, e.g. [801] or [801,802]. Save the environment. No poll response auto-fills these variables. This saved example creates a multi-choice PUBLIC poll; use false to test single-choice and PRIVATE to test privacy.
-
+  
   All endpoints require an ACTIVE account and ACTIVE membership in the addressed group. PUBLIC means visible to active members of this group, not to outsiders. PRIVATE exposes aggregate counts and the caller's selections without other voter identities.
-
+  
   Poll status values are ACTIVE and INACTIVE; visibility values are PUBLIC and PRIVATE. Enum strings are uppercase and case-sensitive. allow_multiple_choices is a JSON boolean, not an enum or a quoted string.
-
+  
   ## Request
-
+  
   ### Headers
-
+  
   | Field | Type | Required | Description |
   | --- | --- | --- | --- |
   | `Authorization` | `string` | Yes | Bearer access token (`Bearer <token>`) |
   | `Content-Type` | `string` | Yes | `application/json` |
-
+  
   ### Path Parameters
-
+  
   | Field | Type | Required | Description |
   | --- | --- | --- | --- |
   | `groupID` | `integer` | Yes | Positive BIGINT group ID; Bruno variable `pollGroupId` |
-
+  
   Path IDs must be from 1 to 9223372036854775807.
-
+  
   ### Body
-
+  
   | Field | Type | Required | Description |
   | --- | --- | --- | --- |
   | question | string | Yes | 1..500 Unicode characters both before and after trimming. |
   | visibility | string | Yes | Exactly PUBLIC or PRIVATE. |
   | allow_multiple_choices | boolean | No | true for multi-choice, false for single-choice; missing/null defaults to false. Immutable. |
   | options | array of strings | Yes | At least two titles, each 1..255 Unicode characters before/after trimming; non-blank and unique after trim/case folding. |
-
+  
   ```json
   {
     "question": "Which day works best?",
@@ -89,11 +89,11 @@ docs {
     ]
   }
   ```
-
+  
   ## Response
-
+  
   **`201 Created`**
-
+  
   ```json
   {
     "success": true,
@@ -132,11 +132,11 @@ docs {
     }
   }
   ```
-
+  
   ## Errors
-
+  
   Errors use the same envelope as the existing Auth and Friendships endpoints. Internal causes are not exposed.
-
+  
   | HTTP | code | error | When |
   | --- | --- | --- | --- |
   | 400 | `BAD_REQUEST` | `bad request payload or parameters` | Invalid path ID, JSON payload, required field, value type, filter or pagination. |
@@ -153,9 +153,9 @@ docs {
   | 400 | `POLL_DUPLICATE_OPTIONS` | `poll options must be unique` | Option titles repeat after trimming and case folding. |
   | 429 | `RATE_LIMIT_EXCEEDED` | `too many requests, please try again later` | Rate limit exceeded; wait `Retry-After` seconds before retrying. |
   | 500 | `INTERNAL_SERVER_ERROR` | `an internal server error occurred` | A database, transaction or Redis operation fails; internal details stay hidden. |
-
+  
   **Example: 400**
-
+  
   ```json
   {
     "success": false,

@@ -90,7 +90,7 @@ func TestGalleryIntegration(t *testing.T) {
 	plans := pg.NewGroupPlanRepository(databaseAdapter)
 	files := &galleryTestStorage{data: map[string][]byte{}}
 	limits := bootstrap.NewConstant()
-	svc := NewGalleryService(r, plans, database.NewTrxManager(databaseAdapter), database.NewReadSnapshotTrxManager(databaseAdapter), files, nil, mediaInfra.NewGalleryInspector(), limits)
+	svc := NewGalleryService(r, plans, database.NewTrxManager(databaseAdapter), database.NewReadSnapshotTrxManager(databaseAdapter), files, nil, mediaInfra.NewGalleryInspector(), limits, nil)
 	users := make([]entity.User, 4)
 	for i := range users {
 		email := fmt.Sprintf("gallery-%d@example.invalid", i)

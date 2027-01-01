@@ -199,7 +199,7 @@ func TestNotificationPreferenceService_FullCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetNotificationPreferences() unexpected error: %v", err)
 	}
-	if len(all.Platforms) != 2 || len(all.Platforms[0].Events) != 20 || len(all.Platforms[1].Events) != 11 {
+	if len(all.Platforms) != 2 || len(all.Platforms[0].Events) != 21 || len(all.Platforms[1].Events) != 11 {
 		t.Fatalf("unexpected catalog sizes: %+v", all)
 	}
 

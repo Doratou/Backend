@@ -25,3 +25,14 @@ type GroupAnnouncementCreated struct {
 }
 
 func (GroupAnnouncementCreated) EventType() EventType { return "group.announcement_created" }
+
+// GroupClosed is raised after a group transitions into the CLOSED status.
+type GroupClosed struct {
+	BaseEvent
+	GroupID       int64
+	GroupTitle    string
+	OwnerUserID   int64
+	MemberUserIDs []int64
+}
+
+func (GroupClosed) EventType() EventType { return "group.closed" }
