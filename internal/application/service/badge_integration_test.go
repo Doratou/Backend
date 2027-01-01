@@ -110,10 +110,12 @@ func TestBadgeSystemIntegration(t *testing.T) {
 	}
 
 	// 1. Concurrent atomic RecordProgress + idempotency + BRONZE notification
+	expDef, _ := entity.FindBadgeDefinition(enum.BadgeKeyExpenseLogger)
+	expBronze := int(expDef.Thresholds.Bronze)
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	upgrades := 0
-	for i := 0; i < 15; i++ {
+	for i := 0; i < expBronze; i++ {
 		sourceID := int64(5000 + i)
 		wg.Add(1)
 		go func(id int64) {
@@ -145,16 +147,19 @@ func TestBadgeSystemIntegration(t *testing.T) {
 		t.Fatalf("expected exactly 1 tier upgrade across concurrent calls, got %d", upgrades)
 	}
 
-	must(badgeSvc.RecordProgress(ctx, alice.ID, enum.BadgeKeyLuckyWinner, enum.BadgeSourceTypeLuckyDraw, 7001))
-	must(badgeSvc.RecordProgress(ctx, alice.ID, enum.BadgeKeyLuckyWinner, enum.BadgeSourceTypeLuckyDraw, 7002))
+	luckyDef, _ := entity.FindBadgeDefinition(enum.BadgeKeyLuckyWinner)
+	luckyBronze := int(luckyDef.Thresholds.Bronze)
+	for i := 0; i < luckyBronze; i++ {
+		must(badgeSvc.RecordProgress(ctx, alice.ID, enum.BadgeKeyLuckyWinner, enum.BadgeSourceTypeLuckyDraw, int64(7001+i)))
+	}
 
 	aliceBadges, err := badgeSvc.GetMyBadges(ctx, alice.ID)
 	must(err)
 	for _, b := range aliceBadges.Badges {
-		if b.BadgeKey == enum.BadgeKeyExpenseLogger && (b.ProgressCount != 15 || b.CurrentTier != enum.BadgeTierBronze) {
+		if b.BadgeKey == enum.BadgeKeyExpenseLogger && (b.ProgressCount != expDef.Thresholds.Bronze || b.CurrentTier != enum.BadgeTierBronze) {
 			t.Fatalf("unexpected EXPENSE_LOGGER badge state: %+v", b)
 		}
-		if b.BadgeKey == enum.BadgeKeyLuckyWinner && (b.ProgressCount != 2 || b.CurrentTier != enum.BadgeTierBronze) {
+		if b.BadgeKey == enum.BadgeKeyLuckyWinner && (b.ProgressCount != luckyDef.Thresholds.Bronze || b.CurrentTier != enum.BadgeTierBronze) {
 			t.Fatalf("unexpected LUCKY_WINNER badge state: %+v", b)
 		}
 	}

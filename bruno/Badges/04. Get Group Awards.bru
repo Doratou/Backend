@@ -11,7 +11,7 @@ get {
 }
 
 params:path {
-  groupID: 1
+  groupID: 26
 }
 
 auth:bearer {
@@ -20,40 +20,40 @@ auth:bearer {
 
 docs {
   # Get Group Awards
-
+  
   **Method:** `GET`
   **Endpoint:** `/api/v1/groups/:groupID/awards`
   **Auth:** Required
   **Rate Limit:** Standard Rate Limit (`rl.Read`; see `Rate Limiter (PoW)`)
-
+  
   ## Description
-
+  
   Returns the single-winner end-of-trip award scorecard (`group_awards`) for a group in **`CLOSED`** status. Each category has at most **one** winner chosen among active group members at close time, subject to minimum eligibility criteria and deterministic tie-breakers.
-
+  
   - Calling this endpoint while the group is `ACTIVE` or `SETTLING` fails with **`409 Conflict` (`GROUP_NOT_CLOSED`)**.
   - If no awards met their minimum eligibility thresholds in that group, `awards` is returned as `[]` with `200 OK`.
   - Site admins without active membership should call `GET /api/v1/admin/groups/:groupID/awards` instead.
-
+  
   ## Request
-
+  
   ### Headers
-
+  
   | Field | Type | Required | Description |
   | --- | --- | --- | --- |
   | `Authorization` | `string` | Yes | Bearer access token (`Bearer <token>`). Caller must have an `ACTIVE` account and be an active member of the group. |
-
+  
   ### Path Parameters
-
+  
   | Field | Type | Required | Description |
   | --- | --- | --- | --- |
   | `groupID` | `integer` | Yes | Positive signed 64-bit group ID. |
-
+  
   ### Query Parameters & Body
-
+  
   This endpoint accepts no query parameters or request body.
-
+  
   ## Response
-
+  
   **`200 OK`**
   ```json
   {
@@ -91,9 +91,9 @@ docs {
     }
   }
   ```
-
+  
   ### Response Fields & `metric_value` Units
-
+  
   | Field | Type | Description |
   | --- | --- | --- |
   | `group_id` | `integer` | Closed group ID. |
@@ -110,9 +110,9 @@ docs {
   | `awards[].avatar_url` | `string \| null` | Resolved avatar URL when available. |
   | `awards[].metric_value` | `integer` | Score unit varies by `award_key`: `GROUP_SPONSOR` = Toman paid, `GROUP_FAST_SETTLER` = seconds from group creation to final confirmation, `GROUP_ACCOUNTANT` = expense count, `GROUP_ALL_ROUNDER` = claimed `GROUP` checklist items, `GROUP_PHOTOGRAPHER` = `GALLERY_IMAGE` count, `GROUP_DEMOCRAT` = `created + distinct_voted` polls, `GROUP_LUCKY_ONE` = lucky draw wins, `GROUP_SPECIAL_GUEST` = Toman paid directly. |
   | `awards[].awarded_at` | `string (RFC 3339)` | Award issuance timestamp. |
-
+  
   ## Errors
-
+  
   * `400 Bad Request` — `BAD_REQUEST`: `:groupID` is not a positive integer
   * `401 Unauthorized` — `MISSING_TOKEN` / `TOKEN_EXPIRED` / `INVALID_TOKEN`: Missing or invalid bearer token
   * `403 Forbidden` — `USER_INACTIVE` (deactivated account) or `GROUP_FORBIDDEN` (caller is not an active group member)

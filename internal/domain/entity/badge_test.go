@@ -63,17 +63,17 @@ func TestEvaluateBadgeTierAndNextTier(t *testing.T) {
 		wantThreshold int64
 		wantHasNext   bool
 	}{
-		{enum.BadgeKeyGroupRegular, -1, enum.BadgeTierNone, enum.BadgeTierBronze, 3, true},
-		{enum.BadgeKeyGroupRegular, 0, enum.BadgeTierNone, enum.BadgeTierBronze, 3, true},
-		{enum.BadgeKeyGroupRegular, 2, enum.BadgeTierNone, enum.BadgeTierBronze, 3, true},
-		{enum.BadgeKeyGroupRegular, 3, enum.BadgeTierBronze, enum.BadgeTierSilver, 10, true},
-		{enum.BadgeKeyGroupRegular, 9, enum.BadgeTierBronze, enum.BadgeTierSilver, 10, true},
-		{enum.BadgeKeyGroupRegular, 10, enum.BadgeTierSilver, enum.BadgeTierGold, 25, true},
-		{enum.BadgeKeyGroupRegular, 25, enum.BadgeTierGold, enum.BadgeTierDiamond, 60, true},
-		{enum.BadgeKeyGroupRegular, 60, enum.BadgeTierDiamond, "", 0, false},
-		{enum.BadgeKeyGroupRegular, 100, enum.BadgeTierDiamond, "", 0, false},
-		{enum.BadgeKeyLuckyWinner, 2, enum.BadgeTierBronze, enum.BadgeTierSilver, 6, true},
-		{enum.BadgeKeyGalleryPhotographer, 250, enum.BadgeTierGold, enum.BadgeTierDiamond, 750, true},
+		{enum.BadgeKeyGroupRegular, -1, enum.BadgeTierNone, enum.BadgeTierBronze, 10, true},
+		{enum.BadgeKeyGroupRegular, 0, enum.BadgeTierNone, enum.BadgeTierBronze, 10, true},
+		{enum.BadgeKeyGroupRegular, 9, enum.BadgeTierNone, enum.BadgeTierBronze, 10, true},
+		{enum.BadgeKeyGroupRegular, 10, enum.BadgeTierBronze, enum.BadgeTierSilver, 35, true},
+		{enum.BadgeKeyGroupRegular, 34, enum.BadgeTierBronze, enum.BadgeTierSilver, 35, true},
+		{enum.BadgeKeyGroupRegular, 35, enum.BadgeTierSilver, enum.BadgeTierGold, 150, true},
+		{enum.BadgeKeyGroupRegular, 150, enum.BadgeTierGold, enum.BadgeTierDiamond, 750, true},
+		{enum.BadgeKeyGroupRegular, 750, enum.BadgeTierDiamond, "", 0, false},
+		{enum.BadgeKeyGroupRegular, 1000, enum.BadgeTierDiamond, "", 0, false},
+		{enum.BadgeKeyLuckyWinner, 15, enum.BadgeTierBronze, enum.BadgeTierSilver, 50, true},
+		{enum.BadgeKeyGalleryPhotographer, 2000, enum.BadgeTierGold, enum.BadgeTierDiamond, 12000, true},
 	}
 	for _, tc := range cases {
 		got := entity.EvaluateBadgeTier(tc.key, tc.count)

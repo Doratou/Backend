@@ -188,7 +188,7 @@ func TestBadgeServiceGetUserBadgesAndAccess(t *testing.T) {
 				UserID:         2,
 				BadgeKey:       enum.BadgeKeyGroupRegular,
 				CurrentTier:    enum.BadgeTierBronze,
-				ProgressCount:  6,
+				ProgressCount:  14,
 				FirstEarnedAt:  &now,
 				TierUpgradedAt: &now,
 				UpdatedAt:      now,
@@ -197,7 +197,7 @@ func TestBadgeServiceGetUserBadgesAndAccess(t *testing.T) {
 				UserID:         2,
 				BadgeKey:       enum.BadgeKeyLuckyWinner,
 				CurrentTier:    enum.BadgeTierDiamond,
-				ProgressCount:  50,
+				ProgressCount:  1250,
 				FirstEarnedAt:  &now,
 				TierUpgradedAt: &now,
 				UpdatedAt:      now,
@@ -222,7 +222,7 @@ func TestBadgeServiceGetUserBadgesAndAccess(t *testing.T) {
 			lucky = &resp.Badges[i]
 		}
 	}
-	if regular.NextTier == nil || *regular.NextTier != enum.BadgeTierSilver || *regular.NextThreshold != 10 || regular.RemainingToNext != 4 || regular.ProgressPercent != 60 {
+	if regular.NextTier == nil || *regular.NextTier != enum.BadgeTierSilver || *regular.NextThreshold != 35 || regular.RemainingToNext != 21 || regular.ProgressPercent != 40 {
 		t.Fatalf("unexpected regular badge progression: %+v", regular)
 	}
 	if lucky.NextTier != nil || lucky.NextThreshold != nil || lucky.RemainingToNext != 0 || lucky.ProgressPercent != 100 {

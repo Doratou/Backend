@@ -10,15 +10,15 @@ The Doratou badge system rewards user participation automatically via domain eve
 
 | `badge_key` | Persian Title | Bronze | Silver | Gold | Diamond | Source Trigger (`EventBus`) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
-| `GROUP_REGULAR` | پایه‌ثابت | 3 | 10 | 25 | 60 | `GroupClosed` per active member at close time |
-| `GROUP_MANAGER` | مدیر | 2 | 6 | 15 | 40 | `GroupClosed` for `OwnerUserID` |
-| `FAST_SETTLER` | خوش‌حساب | 5 | 15 | 45 | 120 | `SettlementResponded` (`SUCCESS`, `0 <= confirmed_at - created_at <= 24h`) |
-| `EXPENSE_LOGGER` | دونگ‌نویس | 15 | 50 | 150 | 400 | `ExpenseCreated` |
-| `CHECKLIST_HELPER` | تدارکات‌چی | 8 | 25 | 75 | 200 | `ChecklistUpdated` (`Action == "claimed"`, shared `GROUP` items only) |
-| `GALLERY_PHOTOGRAPHER` | پاپاراتزی | 20 | 75 | 250 | 750 | `GalleryMediaAdded` (`Kind == "IMAGE"` only; videos and previews excluded) |
-| `POLL_PARTICIPANT` | مردمی | 10 | 30 | 90 | 250 | `PollCreated` + `PollVoted` (deduped by `(user_id, POLL_PARTICIPANT, POLL_VOTE, poll_id)`) |
-| `SOCIAL_CONNECTOR` | رفیقِ رفیق‌ها | 5 | 15 | 40 | 100 | `FriendRequestResponded` (`ACCEPTED`, credited to both requester and responder) |
-| `LUCKY_WINNER` | خوش‌شانس | 2 | 6 | 18 | 45 | `LuckyDrawCompleted` when `Winner.Type == USER` |
+| `GROUP_REGULAR` | پایه‌ثابت | 10 | 35 | 150 | 750 | `GroupClosed` per active member at close time |
+| `GROUP_MANAGER` | مدیر | 6 | 20 | 80 | 400 | `GroupClosed` for `OwnerUserID` |
+| `FAST_SETTLER` | خوش‌حساب | 25 | 90 | 360 | 1800 | `SettlementResponded` (`SUCCESS`, `0 <= confirmed_at - created_at <= 24h`) |
+| `EXPENSE_LOGGER` | دونگ‌نویس | 100 | 400 | 2000 | 13000 | `ExpenseCreated` |
+| `CHECKLIST_HELPER` | تدارکات‌چی | 35 | 130 | 650 | 3600 | `ChecklistUpdated` (`Action == "claimed"`, shared `GROUP` items only) |
+| `GALLERY_PHOTOGRAPHER` | پاپاراتزی | 100 | 400 | 2000 | 12000 | `GalleryMediaAdded` (`Kind == "IMAGE"` only; videos and previews excluded) |
+| `POLL_PARTICIPANT` | مردمی | 50 | 200 | 900 | 5500 | `PollCreated` + `PollVoted` (deduped by `(user_id, POLL_PARTICIPANT, POLL_VOTE, poll_id)`) |
+| `SOCIAL_CONNECTOR` | رفیقِ رفیق‌ها | 40 | 140 | 600 | 3000 | `FriendRequestResponded` (`ACCEPTED`, credited to both requester and responder) |
+| `LUCKY_WINNER` | خوش‌شانس | 15 | 50 | 220 | 1200 | `LuckyDrawCompleted` when `Winner.Type == USER` |
 
 ## Per-Group Closing Awards Rules
 
