@@ -20,11 +20,25 @@ docs {
   **Method:** `GET`
   **Endpoint:** `/api/v1/badges/catalog`
   **Auth:** Required
-  **Rate Limit:** Standard Read (`rl.Read`)
+  **Rate Limit:** Standard Rate Limit (`rl.Read`; see `Rate Limiter (PoW)`)
 
   ## Description
 
-  Returns the static domain catalog containing all 9 permanent profile badge definitions (with their `bronze`, `silver`, `gold`, and `diamond` thresholds) and all 8 per-group closing award definitions.
+  Returns the domain-defined catalog of all **9 permanent profile badges** (with Persian titles, counting criteria, and `bronze` / `silver` / `gold` / `diamond` thresholds) alongside all **8 per-group closing awards** (`group_awards`) and their minimum eligibility rules.
+
+  Frontend clients can cache this response per session and pair `key` values with user progress (`GET /api/v1/users/me/badges`, `GET /api/v1/users/:id/badges`) and group scorecards (`GET /api/v1/groups/:groupID/awards`).
+
+  ## Request
+
+  ### Headers
+
+  | Field | Type | Required | Description |
+  | --- | --- | --- | --- |
+  | `Authorization` | `string` | Yes | Bearer access token (`Bearer <token>`). Caller account must be `ACTIVE`. |
+
+  ### Path Parameters, Query Parameters & Body
+
+  This endpoint accepts no path parameters, query parameters, or request body.
 
   ## Response
 
@@ -38,12 +52,55 @@ docs {
           "key": "GROUP_REGULAR",
           "title_fa": "پایه‌ثابت",
           "criteria_fa": "اکیپ‌های به‌پایان‌رسیده (CLOSED) که کاربر عضوش بوده",
-          "thresholds": {
-            "bronze": 3,
-            "silver": 10,
-            "gold": 25,
-            "diamond": 60
-          }
+          "thresholds": { "bronze": 3, "silver": 10, "gold": 25, "diamond": 60 }
+        },
+        {
+          "key": "GROUP_MANAGER",
+          "title_fa": "مدیر",
+          "criteria_fa": "اکیپ‌های به‌پایان‌رسیده (CLOSED) که کاربر سازنده‌ش بوده",
+          "thresholds": { "bronze": 2, "silver": 6, "gold": 15, "diamond": 40 }
+        },
+        {
+          "key": "FAST_SETTLER",
+          "title_fa": "خوش‌حساب",
+          "criteria_fa": "تسویه‌هایی که زیر ۲۴ ساعت پرداخت و تایید (SUCCESS) شدن",
+          "thresholds": { "bronze": 5, "silver": 15, "gold": 45, "diamond": 120 }
+        },
+        {
+          "key": "EXPENSE_LOGGER",
+          "title_fa": "دونگ‌نویس",
+          "criteria_fa": "هزینه‌های ثبت‌شده توسط کاربر",
+          "thresholds": { "bronze": 15, "silver": 50, "gold": 150, "diamond": 400 }
+        },
+        {
+          "key": "CHECKLIST_HELPER",
+          "title_fa": "تدارکات‌چی",
+          "criteria_fa": "آیتم‌های چک‌لیست گروهی که کاربر برداشته",
+          "thresholds": { "bronze": 8, "silver": 25, "gold": 75, "diamond": 200 }
+        },
+        {
+          "key": "GALLERY_PHOTOGRAPHER",
+          "title_fa": "پاپاراتزی",
+          "criteria_fa": "عکس‌های آپلودشده در گالری اکیپ‌ها",
+          "thresholds": { "bronze": 20, "silver": 75, "gold": 250, "diamond": 750 }
+        },
+        {
+          "key": "POLL_PARTICIPANT",
+          "title_fa": "مردمی",
+          "criteria_fa": "نظرسنجی‌هایی که کاربر توش رأی داده یا ساخته",
+          "thresholds": { "bronze": 10, "silver": 30, "gold": 90, "diamond": 250 }
+        },
+        {
+          "key": "SOCIAL_CONNECTOR",
+          "title_fa": "رفیقِ رفیق‌ها",
+          "criteria_fa": "دوستی‌های تاییدشده در دوراتو",
+          "thresholds": { "bronze": 5, "silver": 15, "gold": 40, "diamond": 100 }
+        },
+        {
+          "key": "LUCKY_WINNER",
+          "title_fa": "خوش‌شانس",
+          "criteria_fa": "برد در قرعه‌کشی‌های اکیپ",
+          "thresholds": { "bronze": 2, "silver": 6, "gold": 18, "diamond": 45 }
         }
       ],
       "group_awards": [
@@ -52,9 +109,73 @@ docs {
           "title_fa": "مادرخرجِ اکیپ",
           "criteria_fa": "بیشترین مجموع مبلغ پرداخت‌شده به عنوان پرداخت‌کننده هزینه",
           "minimum_eligibility_fa": "حداقل ۲ هزینه در اکیپ ثبت شده باشه"
+        },
+        {
+          "key": "GROUP_FAST_SETTLER",
+          "title_fa": "خوش‌حساب",
+          "criteria_fa": "اولین نفری که تمام بدهی‌های خودش رو کامل تسویه کرده",
+          "minimum_eligibility_fa": "حداقل ۱ بدهکار و تسویه موفق وجود داشته باشه"
+        },
+        {
+          "key": "GROUP_ACCOUNTANT",
+          "title_fa": "حسابدار",
+          "criteria_fa": "بیشترین تعداد هزینه ثبت‌شده (ترجیحاً با رسید)",
+          "minimum_eligibility_fa": "حداقل ۳ هزینه توسط برنده ثبت شده باشه"
+        },
+        {
+          "key": "GROUP_ALL_ROUNDER",
+          "title_fa": "همه‌کاره‌ی اکیپ",
+          "criteria_fa": "بیشترین آیتم چک‌لیست گروهی برداشته‌شده",
+          "minimum_eligibility_fa": "حداقل ۲ آیتم توسط برنده انجام شده باشه"
+        },
+        {
+          "key": "GROUP_PHOTOGRAPHER",
+          "title_fa": "عکاس‌باشیِ سفر",
+          "criteria_fa": "بیشترین تعداد عکس آپلودشده در گالری اکیپ",
+          "minimum_eligibility_fa": "حداقل ۵ عکس آپلود کرده باشه"
+        },
+        {
+          "key": "GROUP_DEMOCRAT",
+          "title_fa": "دموکراتِ اکیپ",
+          "criteria_fa": "بیشترین مشارکت در نظرسنجی‌ها (ساخت + رأی)",
+          "minimum_eligibility_fa": "حداقل ۲ نظرسنجی در اکیپ بوده باشه"
+        },
+        {
+          "key": "GROUP_LUCKY_ONE",
+          "title_fa": "خوش‌شانسِ اکیپ",
+          "criteria_fa": "بیشترین تعداد برد در قرعه‌کشی‌های این اکیپ",
+          "minimum_eligibility_fa": "حداقل ۱ قرعه‌کشی انجام شده باشه"
+        },
+        {
+          "key": "GROUP_SPECIAL_GUEST",
+          "title_fa": "مهمونِ ویژه",
+          "criteria_fa": "کمترین مبلغ پرداخت مستقیم بین اعضای فعال (به شرط تسویه کامل و مشارکت در هزینه)",
+          "minimum_eligibility_fa": "اکیپ حداقل ۳ عضو فعال و ۲ هزینه داشته باشه"
         }
       ]
     }
   }
   ```
+
+  ### Response Fields
+
+  | Field | Type | Description |
+  | --- | --- | --- |
+  | `badges` | `array` | Ordered list of all 9 permanent profile badge definitions. |
+  | `badges[].key` | `string` | `badge_key` uppercase enum value. |
+  | `badges[].title_fa` | `string` | Persian display title for UI cards. |
+  | `badges[].criteria_fa` | `string` | Persian description of what increments this badge. |
+  | `badges[].thresholds` | `object` | Integer thresholds for `bronze`, `silver`, `gold`, and `diamond`. |
+  | `group_awards` | `array` | Ordered list of all 8 per-group closing award definitions. |
+  | `group_awards[].key` | `string` | `group_award_key` uppercase enum value. |
+  | `group_awards[].title_fa` | `string` | Persian display title for the award. |
+  | `group_awards[].criteria_fa` | `string` | Persian explanation of the winning rule. |
+  | `group_awards[].minimum_eligibility_fa` | `string` | Minimum group/member eligibility requirement for issuance. |
+
+  ## Errors
+
+  * `401 Unauthorized` — `MISSING_TOKEN` / `TOKEN_EXPIRED` / `INVALID_TOKEN`: Missing or invalid bearer token
+  * `403 Forbidden` — `USER_INACTIVE`: Authenticated user account is deactivated or blocked
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Read rate limit exceeded; wait `Retry-After` seconds
+  * `500 Internal Server Error` — `INTERNAL_SERVER_ERROR`: Unexpected server error
 }

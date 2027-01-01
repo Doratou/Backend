@@ -24,16 +24,73 @@ docs {
   **Method:** `GET`
   **Endpoint:** `/api/v1/users/:id/badges`
   **Auth:** Required
-  **Rate Limit:** Proof-of-Work (PoW) + Lookup Limit (`rl.LookupPoW`)
+  **Rate Limit:** Proof-of-Work (`rl.LookupPoW`) + Standard Rate Limit (see `Rate Limiter (PoW)`)
 
   ## Description
 
-  Retrieves all 9 permanent profile badges and progress for an active user identified by `:id`. Inactive or deleted target users return `404 Not Found` (`USER_NOT_FOUND`).
+  Retrieves all **9 permanent profile badges** and progress metrics for an active user identified by `:id`. This uses the same lookup Proof-of-Work protection tier as `GET /api/v1/users/:id`. Inactive or soft-deleted target users return `404 Not Found` (`USER_NOT_FOUND`).
+
+  ## Request
+
+  ### Headers
+
+  | Field | Type | Required | Description |
+  | --- | --- | --- | --- |
+  | `Authorization` | `string` | Yes | Bearer access token (`Bearer <token>`). Caller account must be `ACTIVE`. |
+  | `X-PoW-Challenge-ID` | `string` | No | Proof-of-Work challenge ID returned by `423`/`422` when lookup PoW is triggered. |
+  | `X-PoW-Nonce` | `string` | No | Proof-of-Work solution nonce matching the active challenge difficulty. |
+
+  ### Path Parameters
+
+  | Field | Type | Required | Description |
+  | --- | --- | --- | --- |
+  | `id` | `integer` | Yes | Positive signed 64-bit target user ID (e.g. from `data.id` in user preview responses). |
+
+  ### Query Parameters & Body
+
+  This endpoint accepts no query parameters or request body.
+
+  ## Response
+
+  **`200 OK`**
+  ```json
+  {
+    "success": true,
+    "data": {
+      "user_id": 1,
+      "earned_count": 1,
+      "total_count": 9,
+      "badges": [
+        {
+          "badge_key": "GROUP_REGULAR",
+          "title_fa": "پایه‌ثابت",
+          "criteria_fa": "اکیپ‌های به‌پایان‌رسیده (CLOSED) که کاربر عضوش بوده",
+          "current_tier": "BRONZE",
+          "progress_count": 3,
+          "thresholds": { "bronze": 3, "silver": 10, "gold": 25, "diamond": 60 },
+          "next_tier": "SILVER",
+          "next_threshold": 10,
+          "remaining_to_next": 7,
+          "progress_percent": 30,
+          "first_earned_at": "2026-12-15T12:00:00Z",
+          "tier_upgraded_at": "2026-12-15T12:00:00Z",
+          "updated_at": "2026-12-15T12:00:00Z"
+        }
+      ]
+    }
+  }
+  ```
+
+  *(Returns all 9 badge items with the exact same `UserBadgeProgressResponse` structure documented in `02. Get My Badges`.)*
 
   ## Errors
 
-  * `400 Bad Request` — Invalid `:id` parameter
-  * `401 Unauthorized` — Missing or invalid token
-  * `404 Not Found` — Target user not found or inactive
-  * `422 / 423 / 429` — PoW challenge or lookup rate limit responses
+  * `400 Bad Request` — `BAD_REQUEST`: `:id` is not a positive integer
+  * `401 Unauthorized` — `MISSING_TOKEN` / `TOKEN_EXPIRED` / `INVALID_TOKEN`: Missing or invalid bearer token
+  * `403 Forbidden` — `USER_INACTIVE`: Caller account is deactivated or blocked
+  * `404 Not Found` — `USER_NOT_FOUND`: Target user does not exist, was deleted, or is inactive
+  * `422 Unprocessable Entity` — `POW_CHALLENGE_INVALID`: Submitted PoW solution is invalid or expired (returns fresh challenge)
+  * `423 Locked` — `POW_CHALLENGE_REQUIRED`: Proof-of-Work challenge required; solve challenge and retry with `X-PoW-*` headers
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Lookup rate limit exceeded; wait `Retry-After` seconds
+  * `500 Internal Server Error` — `INTERNAL_SERVER_ERROR`: Unexpected database or service failure
 }

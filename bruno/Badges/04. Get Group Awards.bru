@@ -23,12 +23,34 @@ docs {
 
   **Method:** `GET`
   **Endpoint:** `/api/v1/groups/:groupID/awards`
-  **Auth:** Required (active group member)
-  **Rate Limit:** Standard Read (`rl.Read`)
+  **Auth:** Required
+  **Rate Limit:** Standard Rate Limit (`rl.Read`; see `Rate Limiter (PoW)`)
 
   ## Description
 
-  Returns the single-winner closing award scorecard for a group in `CLOSED` status. Awards are only issued after the group reaches `CLOSED`.
+  Returns the single-winner end-of-trip award scorecard (`group_awards`) for a group in **`CLOSED`** status. Each category has at most **one** winner chosen among active group members at close time, subject to minimum eligibility criteria and deterministic tie-breakers.
+
+  - Calling this endpoint while the group is `ACTIVE` or `SETTLING` fails with **`409 Conflict` (`GROUP_NOT_CLOSED`)**.
+  - If no awards met their minimum eligibility thresholds in that group, `awards` is returned as `[]` with `200 OK`.
+  - Site admins without active membership should call `GET /api/v1/admin/groups/:groupID/awards` instead.
+
+  ## Request
+
+  ### Headers
+
+  | Field | Type | Required | Description |
+  | --- | --- | --- | --- |
+  | `Authorization` | `string` | Yes | Bearer access token (`Bearer <token>`). Caller must have an `ACTIVE` account and be an active member of the group. |
+
+  ### Path Parameters
+
+  | Field | Type | Required | Description |
+  | --- | --- | --- | --- |
+  | `groupID` | `integer` | Yes | Positive signed 64-bit group ID. |
+
+  ### Query Parameters & Body
+
+  This endpoint accepts no query parameters or request body.
 
   ## Response
 
@@ -39,7 +61,7 @@ docs {
     "data": {
       "group_id": 1,
       "group_title": "North Trip",
-      "closed_at": "2027-01-02T12:00:00Z",
+      "closed_at": "2027-01-01T18:30:00Z",
       "awards": [
         {
           "award_key": "GROUP_SPONSOR",
@@ -48,21 +70,54 @@ docs {
           "member_id": 10,
           "user_id": 1,
           "name": "Ali",
+          "avatar_attachment_id": 42,
+          "avatar_url": "https://cdn.doratou.local/avatars/42.jpg",
+          "metric_value": 1850000,
+          "awarded_at": "2027-01-01T18:30:01Z"
+        },
+        {
+          "award_key": "GROUP_FAST_SETTLER",
+          "title_fa": "خوش‌حساب",
+          "criteria_fa": "اولین نفری که تمام بدهی‌های خودش رو کامل تسویه کرده",
+          "member_id": 11,
+          "user_id": 2,
+          "name": "Sara",
           "avatar_attachment_id": null,
           "avatar_url": null,
-          "metric_value": 500000,
-          "awarded_at": "2027-01-02T12:00:01Z"
+          "metric_value": 7240,
+          "awarded_at": "2027-01-01T18:30:01Z"
         }
       ]
     }
   }
   ```
 
+  ### Response Fields & `metric_value` Units
+
+  | Field | Type | Description |
+  | --- | --- | --- |
+  | `group_id` | `integer` | Closed group ID. |
+  | `group_title` | `string` | Group display title. |
+  | `closed_at` | `string (RFC 3339)` | Group closure timestamp (`omitempty`). |
+  | `awards` | `array` | List of awarded titles (`0..8` items). |
+  | `awards[].award_key` | `string` | One of the 8 `group_award_key` enum values. |
+  | `awards[].title_fa` | `string` | Persian title for the award card. |
+  | `awards[].criteria_fa` | `string` | Persian description of the award rule. |
+  | `awards[].member_id` | `integer` | Winning `group_members.id`. |
+  | `awards[].user_id` | `integer` | Winning `users.id`. |
+  | `awards[].name` | `string` | Winning user's display name. |
+  | `awards[].avatar_attachment_id` | `integer \| null` | Winner's profile avatar attachment ID if set. |
+  | `awards[].avatar_url` | `string \| null` | Resolved avatar URL when available. |
+  | `awards[].metric_value` | `integer` | Score unit varies by `award_key`: `GROUP_SPONSOR` = Toman paid, `GROUP_FAST_SETTLER` = seconds from group creation to final confirmation, `GROUP_ACCOUNTANT` = expense count, `GROUP_ALL_ROUNDER` = claimed `GROUP` checklist items, `GROUP_PHOTOGRAPHER` = `GALLERY_IMAGE` count, `GROUP_DEMOCRAT` = `created + distinct_voted` polls, `GROUP_LUCKY_ONE` = lucky draw wins, `GROUP_SPECIAL_GUEST` = Toman paid directly. |
+  | `awards[].awarded_at` | `string (RFC 3339)` | Award issuance timestamp. |
+
   ## Errors
 
-  * `400 Bad Request` — Invalid `:groupID`
-  * `401 Unauthorized` — Missing or invalid token
-  * `403 Forbidden` — Caller is not an active member of the group (`GROUP_FORBIDDEN`)
-  * `404 Not Found` — Group not found (`GROUP_NOT_FOUND`)
-  * `409 Conflict` — Group is not closed yet (`GROUP_NOT_CLOSED`)
+  * `400 Bad Request` — `BAD_REQUEST`: `:groupID` is not a positive integer
+  * `401 Unauthorized` — `MISSING_TOKEN` / `TOKEN_EXPIRED` / `INVALID_TOKEN`: Missing or invalid bearer token
+  * `403 Forbidden` — `USER_INACTIVE` (deactivated account) or `GROUP_FORBIDDEN` (caller is not an active group member)
+  * `404 Not Found` — `GROUP_NOT_FOUND`: Group does not exist or was soft-deleted
+  * `409 Conflict` — `GROUP_NOT_CLOSED`: Group is still `ACTIVE` or `SETTLING`; awards are only available when `CLOSED`
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Read rate limit exceeded; wait `Retry-After` seconds
+  * `500 Internal Server Error` — `INTERNAL_SERVER_ERROR`: Unexpected server error
 }

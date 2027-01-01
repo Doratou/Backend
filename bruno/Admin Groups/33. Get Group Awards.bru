@@ -17,12 +17,72 @@ auth:bearer {
 docs {
   # Admin Get Group Awards
 
-  - **Method:** `GET`
-  - **Endpoint:** `/api/v1/admin/groups/:groupID/awards`
-  - **Auth:** Bearer access token with system role `ADMIN` (`groupadmin.Read` scoped).
-  - **Rate Limit:** Admin rate limit (`rl.Admin`).
+  **Method:** `GET`
+  **Endpoint:** `/api/v1/admin/groups/:groupID/awards`
+  **Auth:** Required (`ADMIN` system role; scoped with `groupadmin.Read`)
+  **Rate Limit:** Admin Rate Limit (`rl.Admin`; see `Rate Limiter (PoW)`)
 
   ## Description
 
-  Read the per-group closing award winners for a `CLOSED` group from the admin moderation dashboard without joining the group. Returns `409 Conflict` (`GROUP_NOT_CLOSED`) if the group has not yet transitioned to `CLOSED`.
+  Allows a system `ADMIN` to inspect the closing award scorecard (`group_awards`) for any **`CLOSED`** group from the admin moderation dashboard without joining the group.
+
+  Returns `409 Conflict` (`GROUP_NOT_CLOSED`) while the target group is in `ACTIVE` or `SETTLING` state.
+
+  ## Request
+
+  ### Headers
+
+  | Field | Type | Required | Description |
+  | --- | --- | --- | --- |
+  | `Authorization` | `string` | Yes | Bearer access token belonging to an `ACTIVE` `ADMIN` account. |
+
+  ### Path Parameters
+
+  | Field | Type | Required | Description |
+  | --- | --- | --- | --- |
+  | `groupID` | `integer` | Yes | Positive group ID (Bruno variable `adminGroupId`). |
+
+  ### Query Parameters & Body
+
+  This endpoint accepts no query parameters or request body.
+
+  ## Response
+
+  **`200 OK`**
+  ```json
+  {
+    "success": true,
+    "data": {
+      "group_id": 1,
+      "group_title": "North Trip",
+      "closed_at": "2027-01-01T18:30:00Z",
+      "awards": [
+        {
+          "award_key": "GROUP_SPONSOR",
+          "title_fa": "مادرخرجِ اکیپ",
+          "criteria_fa": "بیشترین مجموع مبلغ پرداخت‌شده به عنوان پرداخت‌کننده هزینه",
+          "member_id": 10,
+          "user_id": 1,
+          "name": "Ali",
+          "avatar_attachment_id": null,
+          "avatar_url": null,
+          "metric_value": 1850000,
+          "awarded_at": "2027-01-01T18:30:01Z"
+        }
+      ]
+    }
+  }
+  ```
+
+  See `Badges / 04. Get Group Awards` for the complete field table and per-award `metric_value` units.
+
+  ## Errors
+
+  * `400 Bad Request` — `BAD_REQUEST`: `:groupID` is not a positive integer
+  * `401 Unauthorized` — `MISSING_TOKEN` / `TOKEN_EXPIRED` / `INVALID_TOKEN`: Missing or invalid bearer token
+  * `403 Forbidden` — `FORBIDDEN_ROLE` / `USER_INACTIVE`: Caller lacks `ADMIN` role or account is inactive
+  * `404 Not Found` — `GROUP_NOT_FOUND`: Requested group does not exist
+  * `409 Conflict` — `GROUP_NOT_CLOSED`: Group is not yet in `CLOSED` status
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Admin rate limit exceeded; wait `Retry-After` seconds
+  * `500 Internal Server Error` — `INTERNAL_SERVER_ERROR`: Unexpected server error
 }

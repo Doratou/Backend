@@ -20,11 +20,28 @@ docs {
   **Method:** `GET`
   **Endpoint:** `/api/v1/users/me/badges`
   **Auth:** Required
-  **Rate Limit:** Standard Read (`rl.Read`)
+  **Rate Limit:** Standard Rate Limit (`rl.Read`; see `Rate Limiter (PoW)`)
 
   ## Description
 
-  Returns all 9 permanent profile badges for the authenticated user, including cumulative progress count, current tier, next tier/threshold, remaining progress needed, and percentage toward the next milestone.
+  Returns all **9 permanent profile badges** for the currently authenticated user (`NONE` badges included so profile progress bars can render locked achievements alongside earned tiers).
+
+  - `earned_count` counts badges whose `current_tier != "NONE"`.
+  - `total_count` is always `9`.
+  - When a badge reaches `DIAMOND`, `next_tier` and `next_threshold` are `null`, `remaining_to_next` is `0`, and `progress_percent` is `100`.
+  - When a badge is still locked (`NONE`) with zero recorded progress, optional timestamp fields (`first_earned_at`, `tier_upgraded_at`, `updated_at`) are omitted.
+
+  ## Request
+
+  ### Headers
+
+  | Field | Type | Required | Description |
+  | --- | --- | --- | --- |
+  | `Authorization` | `string` | Yes | Bearer access token (`Bearer <token>`). Caller account must be `ACTIVE`. |
+
+  ### Path Parameters, Query Parameters & Body
+
+  This endpoint accepts no path parameters, query parameters, or request body.
 
   ## Response
 
@@ -34,7 +51,7 @@ docs {
     "success": true,
     "data": {
       "user_id": 1,
-      "earned_count": 1,
+      "earned_count": 2,
       "total_count": 9,
       "badges": [
         {
@@ -43,19 +60,86 @@ docs {
           "criteria_fa": "اکیپ‌های به‌پایان‌رسیده (CLOSED) که کاربر عضوش بوده",
           "current_tier": "BRONZE",
           "progress_count": 6,
-          "thresholds": {
-            "bronze": 3,
-            "silver": 10,
-            "gold": 25,
-            "diamond": 60
-          },
+          "thresholds": { "bronze": 3, "silver": 10, "gold": 25, "diamond": 60 },
           "next_tier": "SILVER",
           "next_threshold": 10,
           "remaining_to_next": 4,
-          "progress_percent": 60
+          "progress_percent": 60,
+          "first_earned_at": "2026-12-01T10:15:00Z",
+          "tier_upgraded_at": "2026-12-01T10:15:00Z",
+          "updated_at": "2026-12-28T18:30:00Z"
+        },
+        {
+          "badge_key": "GROUP_MANAGER",
+          "title_fa": "مدیر",
+          "criteria_fa": "اکیپ‌های به‌پایان‌رسیده (CLOSED) که کاربر سازنده‌ش بوده",
+          "current_tier": "NONE",
+          "progress_count": 1,
+          "thresholds": { "bronze": 2, "silver": 6, "gold": 15, "diamond": 40 },
+          "next_tier": "BRONZE",
+          "next_threshold": 2,
+          "remaining_to_next": 1,
+          "progress_percent": 50,
+          "updated_at": "2026-12-28T18:30:00Z"
+        },
+        {
+          "badge_key": "FAST_SETTLER",
+          "title_fa": "خوش‌حساب",
+          "criteria_fa": "تسویه‌هایی که زیر ۲۴ ساعت پرداخت و تایید (SUCCESS) شدن",
+          "current_tier": "NONE",
+          "progress_count": 0,
+          "thresholds": { "bronze": 5, "silver": 15, "gold": 45, "diamond": 120 },
+          "next_tier": "BRONZE",
+          "next_threshold": 5,
+          "remaining_to_next": 5,
+          "progress_percent": 0
+        },
+        {
+          "badge_key": "EXPENSE_LOGGER",
+          "title_fa": "دونگ‌نویس",
+          "criteria_fa": "هزینه‌های ثبت‌شده توسط کاربر",
+          "current_tier": "DIAMOND",
+          "progress_count": 412,
+          "thresholds": { "bronze": 15, "silver": 50, "gold": 150, "diamond": 400 },
+          "next_tier": null,
+          "next_threshold": null,
+          "remaining_to_next": 0,
+          "progress_percent": 100,
+          "first_earned_at": "2026-11-10T09:00:00Z",
+          "tier_upgraded_at": "2026-12-20T21:10:00Z",
+          "updated_at": "2026-12-29T14:00:00Z"
         }
       ]
     }
   }
   ```
+
+  *(Note: Only 4 of the 9 items are shown above for brevity; the API always returns all 9 `badge_key` items in catalog order.)*
+
+  ### Response Fields
+
+  | Field | Type | Description |
+  | --- | --- | --- |
+  | `user_id` | `integer` | Target user ID (caller ID). |
+  | `earned_count` | `integer` | Number of badges where `current_tier != "NONE"`. |
+  | `total_count` | `integer` | Total badge count (`9`). |
+  | `badges` | `array` | All 9 badge progress entries in catalog order. |
+  | `badges[].badge_key` | `string` | `badge_key` enum value. |
+  | `badges[].current_tier` | `string` | One of `NONE`, `BRONZE`, `SILVER`, `GOLD`, `DIAMOND`. |
+  | `badges[].progress_count` | `integer` | Non-negative cumulative count recorded for this user and badge. |
+  | `badges[].thresholds` | `object` | `{ bronze, silver, gold, diamond }` milestone counts. |
+  | `badges[].next_tier` | `string \| null` | Next achievable tier, or `null` at `DIAMOND`. |
+  | `badges[].next_threshold` | `integer \| null` | Milestone count needed for `next_tier`, or `null` at `DIAMOND`. |
+  | `badges[].remaining_to_next` | `integer` | Remaining actions needed for `next_threshold` (`0` at `DIAMOND`). |
+  | `badges[].progress_percent` | `number` | Percentage `[0..100]` toward `next_threshold` rounded to 2 decimal places (`100` at `DIAMOND`). |
+  | `badges[].first_earned_at` | `string (RFC 3339)` | Omitted until reaching `BRONZE` or higher. |
+  | `badges[].tier_upgraded_at` | `string (RFC 3339)` | Timestamp of latest tier promotion; omitted while `NONE`. |
+  | `badges[].updated_at` | `string (RFC 3339)` | Timestamp of latest progress update; omitted when never recorded. |
+
+  ## Errors
+
+  * `401 Unauthorized` — `MISSING_TOKEN` / `TOKEN_EXPIRED` / `INVALID_TOKEN`: Missing or invalid bearer token
+  * `403 Forbidden` — `USER_INACTIVE`: Authenticated user account is deactivated or blocked
+  * `429 Too Many Requests` — `RATE_LIMIT_EXCEEDED`: Read rate limit exceeded; wait `Retry-After` seconds
+  * `500 Internal Server Error` — `INTERNAL_SERVER_ERROR`: Unexpected database or service failure
 }
