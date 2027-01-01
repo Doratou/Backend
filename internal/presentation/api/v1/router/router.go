@@ -49,12 +49,18 @@ type Dependencies struct {
 	RateLimiters               RouteLimiters
 	Logger                     domainlogger.Logger
 	Telemetry                  *telemetry.Runtime
+	DevGinLogger               bool
 }
 
 // New builds the fully configured Gin engine with global middlewares and versioned routes.
 func New(deps Dependencies) *gin.Engine {
 	engine := gin.New()
-	engine.Use(middleware.Tracing(deps.Telemetry), middleware.RequestLogger(deps.Logger), middleware.CORS())
+	middlewares := []gin.HandlerFunc{middleware.Tracing(deps.Telemetry)}
+	if deps.DevGinLogger {
+		middlewares = append(middlewares, gin.Logger())
+	}
+	middlewares = append(middlewares, middleware.RequestLogger(deps.Logger), middleware.CORS())
+	engine.Use(middlewares...)
 	if deps.EmailFontFiles != nil {
 		RegisterEmailFontRoutes(engine, deps.EmailFontFiles)
 	}

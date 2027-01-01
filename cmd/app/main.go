@@ -72,8 +72,11 @@ func run() error {
 		}
 	}()
 	defer logInfra.RedirectStandard(appLogger.With(domainlogger.String("component", "legacy")))()
-	gin.DefaultWriter = logInfra.Writer(appLogger.With(domainlogger.String("component", "gin")))
-	gin.DefaultErrorWriter = gin.DefaultWriter
+	isDevelopment := strings.EqualFold(strings.TrimSpace(cfg.Environment.Logger.Environment), "development")
+	if !isDevelopment {
+		gin.DefaultWriter = logInfra.Writer(appLogger.With(domainlogger.String("component", "gin")))
+		gin.DefaultErrorWriter = gin.DefaultWriter
+	}
 	ctx := domainlogger.ContextWithLogger(context.Background(), appLogger)
 	tracing, stopTracing := telemetry.Start(ctx, cfg.Environment.Telemetry, "api", cfg.Environment.Logger.Environment, appLogger)
 	defer stopTracing()
@@ -620,6 +623,7 @@ func run() error {
 		EmailFontFiles:             emailFontFiles,
 		Logger:                     appLogger,
 		Telemetry:                  tracing,
+		DevGinLogger:               isDevelopment,
 		RateLimiters:               routeLimiters,
 	})
 
@@ -638,6 +642,9 @@ func run() error {
 	serverErrors := make(chan error, 1)
 	go func() {
 		appLogger.Info(ctx, "HTTP server listening", domainlogger.String("address", server.Addr))
+		if isDevelopment && !cfg.Environment.Logger.ConsoleEnabled {
+			fmt.Fprintf(gin.DefaultWriter, "[GIN-debug] Listening and serving HTTP on %s\n", server.Addr)
+		}
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			serverErrors <- err
 		}
